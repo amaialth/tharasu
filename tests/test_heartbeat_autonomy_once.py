@@ -13,6 +13,7 @@ import pytest
 
 @pytest.fixture
 def runs(monkeypatch):
+    monkeypatch.setenv("TRADINGAGENTS_INPROC_AUTONOMY", "1")
     monkeypatch.setenv("TRADINGAGENTS_HOME", tempfile.mkdtemp(prefix="ita-autonomy-"))
     from backend.db import ensure_db
 
@@ -50,4 +51,12 @@ def test_not_due_does_nothing(runs):
     from backend.heartbeat import Heartbeat
 
     assert Heartbeat()._maybe_autonomy({"autonomy_due": False}) is None
+    assert runs == []
+
+
+def test_inproc_autonomy_is_off_by_default(runs, monkeypatch):
+    from backend.heartbeat import Heartbeat
+
+    monkeypatch.delenv("TRADINGAGENTS_INPROC_AUTONOMY")
+    assert Heartbeat()._maybe_autonomy(DUE) is None
     assert runs == []

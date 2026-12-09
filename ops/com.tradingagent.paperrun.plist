@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.tradingagent.paperrun</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>~/Projects/indian-trading-agent/venv/bin/python</string>
+    <string>-m</string>
+    <string>backend.paper_scheduler</string>
+  </array>
+  <key>WorkingDirectory</key><string>~/Projects/indian-trading-agent</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>~/.hermes/hermes-agent/.hermes/bin:~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <!-- Every 15 min, all day. The job decides by IST clock whether anything is due, so US DST changes cannot shift it. -->
+  <key>StartInterval</key><integer>900</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>~/.tradingagents/logs/paper_scheduler.log</string>
+  <key>StandardErrorPath</key><string>~/.tradingagents/logs/paper_scheduler.log</string>
+</dict>
+</plist>

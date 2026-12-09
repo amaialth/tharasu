@@ -180,6 +180,13 @@ class Heartbeat:
         """After the close, on a trading day, open the day's paper trades once."""
         if not state["autonomy_due"]:
             return None
+        # The daily run now belongs to backend.paper_scheduler (a separate launchd
+        # job that retries, reports and survives web restarts). Running it here as
+        # well would open two batches, so this path is opt-in.
+        import os
+
+        if os.environ.get("TRADINGAGENTS_INPROC_AUTONOMY", "0") != "1":
+            return None
         today = _now_ist().date()
         if self._autonomy_ran_for == today:
             return None

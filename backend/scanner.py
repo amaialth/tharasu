@@ -17,7 +17,7 @@ NIFTY_50 = [
     "ITC", "INDUSINDBK", "INFY", "JSWSTEEL", "KOTAKBANK",
     "LT", "M&M", "MARUTI", "NESTLEIND", "NTPC",
     "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", "SBIN",
-    "SUNPHARMA", "TCS", "TATACONSUM", "TATAMOTORS", "TATASTEEL",
+    "SUNPHARMA", "TCS", "TATACONSUM", "TMPV", "TATASTEEL",
     "TECHM", "TITAN", "TRENT", "ULTRACEMCO", "WIPRO",
 ]
 
@@ -78,9 +78,10 @@ def _fetch_stock_data(ticker: str, period: str = "3mo") -> dict | None:
     """Fetch OHLCV data for a single stock."""
     try:
         symbol = f"{ticker}.NS"
-        t = yf.Ticker(symbol)
-        hist = t.history(period=period)
-        if hist.empty or len(hist) < 5:
+        from backend.market_cache import history
+
+        hist = history(symbol, period)
+        if hist is None or hist.empty or len(hist) < 5:
             return None
         return {
             "ticker": ticker,

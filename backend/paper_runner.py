@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 # Open this many trades at most per run. The recommender can return dozens of
 # BUYs on a strong day; logging all of them would drown the win-rate sample in
@@ -124,7 +125,7 @@ def run_daily_paper_trades(
             confidence=rec.get("confidence"),
             success_probability=rec.get("success_probability"),
             triggered_signals=rec.get("signals"),
-            notes=f"auto-opened by daily paper runner on {date.today().isoformat()}",
+            notes=f"auto-opened by daily paper runner on {datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()}",
         )
         if result.get("ok"):
             opened.append({
