@@ -83,12 +83,23 @@ def run_daily_paper_trades(
     why, and how many active trades were repriced. Never raises on a single
     ticker's failure — a bad price fetch skips that trade and is reported.
     """
+    from backend import paper_rules
+    from backend.db import get_db, paper_trade_quantity
+    from backend.market_cache import history
     from backend.recommender import recommend
     from backend.simulation import open_paper_trade, refresh_paper_trade_prices
+    from tradingagents.utils.ticker import normalize_ticker
 
     started = datetime.now().isoformat(timespec="seconds")
+    rules = paper_rules.load_rules()
+    gate = paper_rules.check_account(rules)
+    state = gate.get("state") or paper_rules.account_state(rules)
+    today_ist = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    with get_db() as conn:
+        opened_today = conn.execute("SELECT COUNT(*) FROM paper_trades WHERE entry_date = ?", (today_ist,)).fetchone()[0]
+
     recommendation = recommend(universe=universe)
-    candidates = _picks(recommendation)
+    candidates = _picks(recommendation) if gate["ok"] else []
 
     opened: list[dict] = []
     skipped: list[dict] = []
@@ -102,6 +113,15 @@ def run_daily_paper_trades(
             continue
 
         aligned = _aligned_count(rec)
+        # Safety limits first: they are the brakes, so they come before any signal logic.
+        bars = history(normalize_ticker(ticker), "5d")
+        price = float(bars["Close"].dropna().iloc[-1]) if bars is not None and not bars.empty else 0.0
+        notional = paper_trade_quantity(price) * price if price else 0.0
+        refusal = (f"no price for {ticker}" if not price
+                   else paper_rules.check_trade(price, notional, state, opened_today, rules))
+        if refusal:
+            skipped.append({"ticker": ticker, "reason": f"rule: {refusal}"})
+            continue
         if aligned < min_aligned:
             skipped.append({"ticker": ticker, "reason": f"only {aligned} aligned signal(s)"})
             continue
@@ -128,6 +148,8 @@ def run_daily_paper_trades(
             notes=f"auto-opened by daily paper runner on {datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()}",
         )
         if result.get("ok"):
+            opened_today += 1
+            state = {**state, "cash": state["cash"] - float(result.get("invested") or 0)}
             opened.append({
                 "ticker": ticker,
                 "trade_id": result.get("trade_id"),
@@ -157,6 +179,8 @@ def run_daily_paper_trades(
         "skipped": skipped,
         "repriced": repriced,
         "dry_run": dry_run,
+        "blocked": None if gate["ok"] else gate["reason"],
+        "account": state,
     }
 
 

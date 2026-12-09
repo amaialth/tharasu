@@ -128,6 +128,11 @@ def format_report(day: date, result: dict, attempts: int) -> str:
     skipped = result.get("skipped", [])
     lines = [f"Paper trades {day.isoformat()}: {len(opened)} opened, {len(skipped)} skipped, "
              f"{result.get('repriced', 0)} repriced (attempt {attempts})"]
+    if result.get("blocked"):
+        lines.append(f"BLOCKED: {result['blocked']}")
+    acct = result.get("account") or {}
+    if acct:
+        lines.append(f"Account: cash Rs {acct.get('cash', 0):,.0f}, equity Rs {acct.get('equity', 0):,.0f}")
     for o in opened:
         lines.append(f"+ {o['ticker']} {o.get('direction','')} @ {o.get('entry_price','?')} (score {o.get('score')})")
     reasons: dict[str, int] = {}
@@ -178,6 +183,35 @@ def run_for_today(force: bool = False, now: datetime | None = None) -> dict:
     return out
 
 
+def _once(key: str, token: str) -> bool:
+    """True the first time `token` is seen for `key` (stored in settings)."""
+    from backend.db import get_setting, set_setting
+
+    if get_setting(key) == token:
+        return False
+    set_setting(key, token)
+    return True
+
+
+def periodic(now: datetime) -> list[str]:
+    """Friday weekly review (17:15 IST) and first-trading-day-of-month safety check (17:00 IST)."""
+    from backend import paper_review
+    from tradingagents.utils.market_calendar import is_trading_day
+
+    sent = []
+    day = now.date()
+    if not is_trading_day(day):
+        return sent
+    if day.weekday() == 4 and now.time() >= dtime(17, 15) and _once("paper_review_last", day.isoformat()):
+        notify(paper_review.weekly_review(day))
+        sent.append("weekly_review")
+    first = all(not is_trading_day(day.replace(day=1) + timedelta(days=i)) for i in range((day - day.replace(day=1)).days))
+    if first and now.time() >= dtime(17, 0) and _once("paper_safety_last", day.strftime("%Y-%m")):
+        notify(paper_review.safety_check())
+        sent.append("safety_check")
+    return sent
+
+
 def missed_days(today: date, lookback: int = 7) -> list[str]:
     """Trading days in the last `lookback` days with no successful run. Reported only."""
     from backend.db import get_db
@@ -203,7 +237,23 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--force", action="store_true")
     p.add_argument("--status", action="store_true")
+    p.add_argument("--pause", action="store_true", help="kill switch: stop opening trades")
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--review", action="store_true", help="print the weekly review now")
+    p.add_argument("--safety-check", action="store_true", help="print the read-only safety check")
     args = p.parse_args(argv)
+    if args.pause or args.resume:
+        from backend.paper_rules import set_paused
+
+        set_paused(args.pause)
+        print("paused" if args.pause else "resumed")
+        notify("Paper trading PAUSED (kill switch on)." if args.pause else "Paper trading resumed.")
+        return 0
+    if args.review or args.safety_check:
+        from backend import paper_review
+
+        print(paper_review.weekly_review(now_ist().date()) if args.review else paper_review.safety_check())
+        return 0
     if args.status:
         from backend.db import get_db
 
@@ -214,6 +264,10 @@ def main(argv=None) -> int:
         print(json.dumps({"runs": rows, "missed_last_7_days": missed_days(now_ist().date())}, indent=1))
         return 0
     out = run_for_today(force=args.force)
+    try:
+        out["periodic"] = periodic(now_ist())
+    except Exception as exc:  # noqa: BLE001 - extras must never fail the run
+        out["periodic_error"] = repr(exc)
     print(json.dumps({k: (v if k != "result" else {"opened": len(v.get("opened", []))}) for k, v in out.items()}, default=str))
     return 0
 
