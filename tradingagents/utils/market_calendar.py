@@ -29,14 +29,25 @@ NSE_HOLIDAYS = {
     date(2025, 10, 22), # Diwali Balipratipada
     date(2025, 11, 5),  # Guru Nanak Jayanti
     date(2025, 12, 25), # Christmas
-    # 2026 (placeholder — update when NSE publishes)
+    # 2026 — checked against NSE bars (every weekday in the window either has a
+    # RELIANCE.NS bar or appears here). The earlier list was marked "approx"
+    # and was wrong in both directions: 30 Mar and 9 Nov were marked closed
+    # though NSE traded, and 20 Oct / 10 Nov / 24 Nov were missing entirely.
     date(2026, 1, 26),  # Republic Day
-    date(2026, 3, 3),   # Mahashivratri (approx)
-    date(2026, 3, 30),  # Holi (approx)
-    date(2026, 4, 3),   # Good Friday (approx)
+    date(2026, 3, 3),   # Mahashivratri
+    date(2026, 3, 26),  # Ram Navami
+    date(2026, 3, 31),  # Id-Ul-Fitr
+    date(2026, 4, 3),   # Good Friday
+    date(2026, 4, 14),  # Dr. Ambedkar Jayanti
+    date(2026, 5, 1),   # Maharashtra Day
+    date(2026, 5, 28),  # Bakri Id
+    date(2026, 6, 26),  # Muharram
     date(2026, 8, 15),  # Independence Day
+    date(2026, 9, 14),  # Ganesh Chaturthi
     date(2026, 10, 2),  # Gandhi Jayanti
-    date(2026, 11, 9),  # Diwali (approx)
+    date(2026, 10, 20), # Dussehra
+    date(2026, 11, 10), # Diwali Balipratipada
+    date(2026, 11, 24), # Guru Nanak Jayanti
     date(2026, 12, 25), # Christmas
 }
 

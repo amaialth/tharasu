@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tradingagents.utils.ticker import InvalidTickerError, normalize_ticker
 from tradingagents.utils.market_calendar import next_trading_day, is_trading_day
+from tradingagents.utils.india_costs import round_trip_cost
 from backend.scanner import UNIVERSES
 from backend.db import (
     add_paper_trade,
@@ -17,6 +18,7 @@ from backend.db import (
     update_paper_trade_status,
     save_recommender_backtest_row,
     get_db,
+    paper_trade_quantity,
 )
 
 
@@ -63,6 +65,10 @@ def open_paper_trade(
     if not strategy:
         strategy = SOURCE_STRATEGY_MAP.get(source, source)
 
+    entry_price = round(current_price, 2)
+    quantity = paper_trade_quantity(entry_price)
+    invested = round(quantity * entry_price, 2)
+
     trade_id = add_paper_trade({
         "ticker": ticker.upper(),
         "source": source,
@@ -73,8 +79,10 @@ def open_paper_trade(
         "confidence": confidence,
         "success_probability": success_probability,
         "triggered_signals": triggered_signals,
-        "entry_price": round(current_price, 2),
+        "entry_price": entry_price,
         "notes": notes,
+        "quantity": quantity,
+        "invested": invested,
     })
 
     return {
@@ -82,7 +90,9 @@ def open_paper_trade(
         "trade_id": trade_id,
         "ticker": ticker.upper(),
         "direction": direction,
-        "entry_price": round(current_price, 2),
+        "entry_price": entry_price,
+        "quantity": quantity,
+        "invested": invested,
         "strategy": strategy,
     }
 
@@ -137,29 +147,133 @@ def close_paper_trade(trade_id: int) -> dict:
 
 
 def _price_n_days_later(symbol: str, entry_date_str: str, n_trading_days: int) -> float | None:
-    """Get the close price N trading days after entry."""
+    """Get the close price N trading days after entry.
+
+    The N-th bar after entry is taken from the actual price history, not from
+    the holiday calendar: the calendar cannot know about an unscheduled closure
+    or a stale holiday list, and a single missed holiday shifts every horizon
+    onto the wrong bar. That happened here — 14 of 35 checked entry dates got
+    a price from the wrong day, which quietly corrupts pnl_5d_pct and every
+    win rate derived from it.
+    """
     try:
         entry = datetime.strptime(entry_date_str, "%Y-%m-%d").date()
-        # Move N trading days forward
-        target = entry
-        for _ in range(n_trading_days):
-            target = next_trading_day(target)
-
-        # Fetch a window around the target date
-        start = (target - timedelta(days=3)).strftime("%Y-%m-%d")
-        end = (target + timedelta(days=1)).strftime("%Y-%m-%d")
-        t = yf.Ticker(symbol)
-        hist = t.history(start=start, end=end)
+        # Wide enough to cover n trading days whatever holidays intervene.
+        start = entry.strftime("%Y-%m-%d")
+        end = (entry + timedelta(days=n_trading_days * 3 + 10)).strftime("%Y-%m-%d")
+        hist = yf.Ticker(symbol).history(start=start, end=end)
         if hist.empty:
             return None
 
-        # Find the close on or before target
-        for idx in reversed(hist.index):
-            if idx.date() <= target:
-                return round(float(hist.loc[idx, "Close"]), 2)
-        return None
+        # Bars strictly after the entry day, so bar n is the n-th trading day.
+        after = [idx for idx in hist.index if idx.date() > entry]
+        if len(after) < n_trading_days:
+            return None
+        return round(float(hist.loc[after[n_trading_days - 1], "Close"]), 2)
     except Exception:
         return None
+
+
+def _latest_closes(symbols: list[str], intraday: bool = True) -> dict[str, dict]:
+    """Last traded price per symbol, fetched in one batch.
+
+    One request for every open position rather than one per trade: a paper
+    book of eight names otherwise hammers Yahoo eight times to draw one table.
+
+    Intraday by default, because a "live" price that only moves once a day is
+    not live: the 1-minute bars move during the session. If Yahoo refuses the
+    intraday call, the daily close is used rather than showing nothing.
+    """
+    out: dict[str, dict] = {}
+    if not symbols:
+        return out
+
+    attempts = [("1d", "1m"), ("5d", "1d")] if intraday else [("5d", "1d")]
+    data = None
+    interval_used = None
+    for period, interval in attempts:
+        try:
+            data = yf.download(
+                tickers=" ".join(symbols),
+                period=period,
+                interval=interval,
+                group_by="ticker",
+                progress=False,
+                threads=True,
+                auto_adjust=False,
+            )
+            if data is not None and not data.empty:
+                interval_used = interval
+                break
+        except Exception:
+            data = None
+    if data is None or data.empty:
+        return out
+
+    for symbol in symbols:
+        try:
+            frame = data[symbol] if len(symbols) > 1 else data
+            closes = frame["Close"].dropna()
+            if closes.empty:
+                continue
+            last = closes.index[-1]
+            out[symbol] = {
+                "current_price": round(float(closes.iloc[-1]), 2),
+                "current_price_date": str(last.date()),
+                "current_price_time": last.isoformat(),
+                "price_interval": interval_used,
+            }
+        except Exception:
+            continue
+    return out
+
+
+def open_positions_with_live_pnl() -> list[dict]:
+    """Active paper trades with a current price and an unrealised P&L.
+
+    The table used to show only the fixed +1d/+3d/+5d/+10d checkpoints, which
+    are NULL until each horizon elapses — so an open position showed its entry
+    price and nothing else, and looked like it had no price at all.
+    """
+    trades = list_paper_trades(status="active")
+    if not trades:
+        return []
+
+    symbols: dict[str, str] = {}
+    for trade in trades:
+        try:
+            symbols[trade["ticker"]] = normalize_ticker(trade["ticker"])
+        except InvalidTickerError:
+            continue
+
+    live = _latest_closes(sorted(set(symbols.values())))
+
+    enriched = []
+    for trade in trades:
+        row = dict(trade)
+        quote = live.get(symbols.get(trade["ticker"], ""), {})
+        current = quote.get("current_price")
+        entry = trade.get("entry_price")
+        row["current_price"] = current
+        row["current_price_date"] = quote.get("current_price_date")
+        row["current_price_time"] = quote.get("current_price_time")
+        row["price_interval"] = quote.get("price_interval")
+        if current and entry:
+            # Long-only: a paper trade is bought, so the move is exit minus entry.
+            # Net of the round trip, because that is what closing would actually
+            # leave — a flat position is a small loss, not break-even.
+            # Sized by the trade's own share count, so the rupee figure is the
+            # position's and the flat per-order charges are spread correctly.
+            costs = round_trip_cost(entry, current, trade.get("quantity") or 1)
+            row["current_value"] = round(current * (trade.get("quantity") or 1), 2)
+            row["unrealized_pnl"] = costs["net_pnl"]
+            row["unrealized_pnl_pct"] = costs["net_pct"]
+            row["charges"] = costs["charges"]
+        else:
+            row["unrealized_pnl"] = None
+            row["unrealized_pnl_pct"] = None
+        enriched.append(row)
+    return enriched
 
 
 def refresh_paper_trade_prices(trade_id: int = None) -> dict:
@@ -227,11 +341,13 @@ def paper_trading_stats() -> dict:
         key = f"pnl_{horizon}_pct"
         valid = [t for t in trades if t.get(key) is not None]
         if not valid:
-            return {"count": 0, "win_rate": 0, "avg_return": 0, "best": 0, "worst": 0}
+            return {"count": 0, "win_rate": 0, "avg_return": 0, "best": 0, "worst": 0,
+                    "total_pnl_rs": 0}
         wins = sum(1 for t in valid if t[key] > 0)
         total_return = sum(t[key] for t in valid)
         return {
             "count": len(valid),
+            "total_pnl_rs": round(sum(t.get(f"pnl_{horizon}_rs") or 0 for t in valid), 2),
             "win_rate": round(wins / len(valid) * 100, 1),
             "avg_return": round(total_return / len(valid), 2),
             "best": round(max(t[key] for t in valid), 2),
@@ -242,6 +358,7 @@ def paper_trading_stats() -> dict:
         "total_trades": len(trades),
         "active": sum(1 for t in trades if t["status"] == "active"),
         "expired": sum(1 for t in trades if t["status"] == "expired"),
+        "invested_active": round(sum(t.get("invested") or 0 for t in trades if t["status"] == "active"), 2),
         "horizon_1d": compute_stats("1d"),
         "horizon_3d": compute_stats("3d"),
         "horizon_5d": compute_stats("5d"),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getMonthlySeasonality, getDayOfWeek, getSectorRotation, backtestSeasonal } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -200,11 +200,13 @@ interface EntryExitWindow {
   expectedReturn: string;
 }
 
-function generateEntryExitWindows(data: MonthlySeasonality): { windows: EntryExitWindow[]; summary: string } | null {
+// currentMonth is passed in, not read from the clock: reading the clock during
+// render gives the server and the browser different values (a hydration
+// mismatch). Callers hold it in state, set after mount.
+function generateEntryExitWindows(data: MonthlySeasonality, currentMonth: number): { windows: EntryExitWindow[]; summary: string } | null {
   if (!data || !data.months || data.months.length === 0) return null;
 
   const months = data.months;
-  const currentMonth = new Date().getMonth() + 1;
   const currentMonthData = months.find((m) => m.month === currentMonth);
 
   // Sort months by return to find clear entry/exit windows
@@ -343,6 +345,9 @@ const cyclicalHelp = [
 
 export default function CyclicalPage() {
   const [ticker, setTicker] = useState("");
+  // 1-12; 0 until mounted so server and browser render the same thing.
+  const [currentMonth, setCurrentMonth] = useState(0);
+  useEffect(() => setCurrentMonth(new Date().getMonth() + 1), []);
   const [loading, setLoading] = useState(false);
   const [monthlyData, setMonthlyData] = useState<MonthlySeasonality | null>(null);
   const [dowData, setDowData] = useState<DayOfWeekPattern | null>(null);
@@ -488,7 +493,7 @@ export default function CyclicalPage() {
 
                 {/* Entry/Exit Windows */}
                 {(() => {
-                  const analysis = generateEntryExitWindows(monthlyData);
+                  const analysis = generateEntryExitWindows(monthlyData, currentMonth);
                   if (!analysis) return null;
                   const confColors = { High: "bg-green-100 text-green-800", Medium: "bg-yellow-100 text-yellow-800", Low: "bg-gray-100 text-gray-600" };
                   return (
@@ -544,10 +549,10 @@ export default function CyclicalPage() {
                   </TableHeader>
                   <TableBody>
                     {(monthlyData.months || []).map((m) => (
-                      <TableRow key={m.month} className={m.month === new Date().getMonth() + 1 ? "bg-blue-50 dark:bg-blue-950/20" : ""}>
+                      <TableRow key={m.month} className={m.month === currentMonth ? "bg-blue-50 dark:bg-blue-950/20" : ""}>
                         <TableCell className="font-medium">
                           {m.month_name}
-                          {m.month === new Date().getMonth() + 1 && <Badge className="ml-2 bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-xs">Current</Badge>}
+                          {m.month === currentMonth && <Badge className="ml-2 bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-xs">Current</Badge>}
                         </TableCell>
                         <TableCell className={`text-right ${m.avg_return_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
                           {m.avg_return_pct >= 0 ? "+" : ""}{m.avg_return_pct}%

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useAnalysisStore } from "@/lib/store";
 import { DecisionCard } from "@/components/analysis/DecisionCard";
 import { AgentProgress } from "@/components/analysis/AgentProgress";
+import { AgentGraph } from "@/components/trace/AgentGraph";
 import { ReportPanel } from "@/components/analysis/ReportPanel";
 import { DebateView } from "@/components/analysis/DebateView";
 import { AnalysisOptions } from "@/components/analysis/AnalysisOptions";
@@ -47,9 +48,13 @@ function AnalysisPageInner() {
 
   // Local input state (pre-filled from URL or last analysis ticker)
   const [tickerInput, setTickerInput] = useState(defaultTicker || analysis.ticker || "");
-  const [tradeDateInput, setTradeDateInput] = useState(
-    analysis.tradeDate || new Date().toISOString().split("T")[0]
-  );
+  // Starts empty and is filled after mount: new Date() during render gives the
+  // server and the browser different values (a hydration mismatch).
+  const [tradeDateInput, setTradeDateInput] = useState(analysis.tradeDate || "");
+  useEffect(() => {
+    if (!tradeDateInput) setTradeDateInput(new Date().toISOString().split("T")[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Analysis options
   const [selectedAnalysts, setSelectedAnalysts] = useState<string[]>([
@@ -179,6 +184,11 @@ function AnalysisPageInner() {
       {/* Stats Card */}
       {analysis.stats && analysis.status === "completed" && (
         <StatsCard stats={analysis.stats} duration={analysis.duration} />
+      )}
+
+      {/* Live agent network — draws itself from the run's own events */}
+      {(analysis.status === "running" || analysis.status === "completed") && (
+        <AgentGraph runId={analysis.graphRunId} />
       )}
 
       {/* Main Content */}

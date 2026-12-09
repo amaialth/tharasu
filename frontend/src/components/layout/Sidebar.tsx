@@ -22,6 +22,8 @@ import {
   PieChart,
   LogOut,
   type LucideIcon,
+  Activity,
+  LayoutDashboard,
 } from "lucide-react";
 
 type NavItem = {
@@ -64,6 +66,8 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/performance", label: "Performance", icon: Award, hint: "Strategy win rates" },
       { href: "/simulation", label: "Simulation", icon: FlaskConical, hint: "Paper trade + backtest" },
+      { href: "/trace", label: "Agent Trace", icon: Activity, hint: "Watch a run live" },
+      { href: "/command-center", label: "Mission Control", icon: LayoutDashboard, hint: "Swarm command centre" },
       { href: "/insights", label: "Learning Insights", icon: Brain, hint: "What works for YOU" },
       { href: "/signals", label: "Signal Performance", icon: TrendingUp, hint: "Auto-tune recommender weights" },
       { href: "/verdict-calibration", label: "Verdict Calibration", icon: Target, hint: "Is the daily verdict accurate?" },

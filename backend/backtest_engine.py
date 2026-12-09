@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 from tradingagents.utils.ticker import normalize_ticker
 from tradingagents.utils.market_calendar import is_trading_day, next_trading_day
+from tradingagents.utils.india_costs import round_trip_cost
 
 
 def get_trading_dates(start_date: str, end_date: str, interval_days: int = 5) -> list[str]:
@@ -100,12 +101,30 @@ def calculate_trade_pnl(
         pnl_pct = 0.0
 
     pnl_amount = position_value * (pnl_pct / 100)
+
+    # Charges are real money and used to be missing entirely, so every result
+    # was gross. A round trip costs ~0.22% on a ₹1000 stock — more than the
+    # margin several signals produce — so the reported figure is now net and
+    # the gross one is kept beside it for comparison.
+    charges = 0.0
+    if signal in ("BUY", "OVERWEIGHT", "STRONG BUY", "SELL", "UNDERWEIGHT", "SHORT") and entry_price:
+        quantity = position_value / entry_price
+        costs = round_trip_cost(entry_price, exit_price, quantity)
+        charges = costs["charges"]
+        pnl_amount = costs["net_pnl"]
+        pnl_pct = (pnl_amount / position_value) * 100 if position_value else 0.0
+
     new_capital = capital + pnl_amount
 
     return {
         "pnl_pct": round(pnl_pct, 2),
         "pnl_amount": round(pnl_amount, 2),
         "new_capital": round(new_capital, 2),
+        "gross_pnl_pct": round(((exit_price - entry_price) / entry_price) * 100, 2)
+        if signal in ("BUY", "OVERWEIGHT", "STRONG BUY") and entry_price
+        else (round(((entry_price - exit_price) / entry_price) * 100, 2)
+              if signal in ("SELL", "UNDERWEIGHT", "SHORT") and entry_price else 0.0),
+        "charges": round(charges, 2),
     }
 
 

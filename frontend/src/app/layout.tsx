@@ -32,7 +32,11 @@ export default function RootLayout({
       <head>
         <ThemeScript />
       </head>
-      <body className="min-h-full flex">
+      {/* suppressHydrationWarning: the browser extension on this machine
+          (cz-shortcut-listen) injects an attribute into <body> after load.
+          React's attribute diff for this element is the only thing being
+          silenced; it does not cascade to children. */}
+      <body className="min-h-full flex" suppressHydrationWarning>
         <ThemeProvider>
           <AppShell>{children}</AppShell>
           <ThemedToaster />

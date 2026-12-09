@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   listPaperTrades,
+  listOpenPositions,
+  connectLivePricesWS,
   refreshPaperTrades,
   getPaperTradingStats,
   deletePaperTrade,
@@ -78,6 +80,21 @@ interface PaperTrade {
   pnl_3d_pct: number | null;
   pnl_5d_pct: number | null;
   pnl_10d_pct: number | null;
+  // Virtual position size (backend/db.py paper_trade_quantity) and the rupee
+  // P&L at each horizon, worked out from the % and the invested amount.
+  quantity: number | null;
+  invested: number | null;
+  pnl_1d_rs: number | null;
+  pnl_3d_rs: number | null;
+  pnl_5d_rs: number | null;
+  pnl_10d_rs: number | null;
+  // Only present on rows from /paper-trades/open — the live quote for the row.
+  current_price?: number | null;
+  current_price_date?: string | null;
+  current_price_time?: string | null;
+  price_interval?: string | null;
+  unrealized_pnl?: number | null;
+  unrealized_pnl_pct?: number | null;
   status: "active" | "expired" | "manually_closed";
   notes: string | null;
   regime_at_entry: string | null;
@@ -97,6 +114,7 @@ interface HorizonStats {
   avg_return: number;
   best: number;
   worst: number;
+  total_pnl_rs: number;
 }
 
 type Horizon = "1d" | "3d" | "5d" | "10d";
@@ -106,6 +124,7 @@ type PaperTradingStats = {
   total_trades: number;
   active: number;
   expired: number;
+  invested_active: number;
 } & Record<`horizon_${Horizon}`, HorizonStats>;
 
 // POST /api/simulation/paper-trades/refresh → refresh_paper_trade_prices()
@@ -235,13 +254,24 @@ const sourceConfig: Record<string, { label: string; icon: LucideIcon; color: str
   test: { label: "Test", icon: Target, color: statusColors.info },
 };
 
-function PnLCell({ value }: { value: number | null | undefined }) {
+function formatRs(value: number): string {
+  return `Rs.${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
+
+function signedRs(value: number): string {
+  return `${value >= 0 ? "+" : "-"}${formatRs(Math.abs(value))}`;
+}
+
+function PnLCell({ value, rupees }: { value: number | null | undefined; rupees?: number | null }) {
   if (value == null) return <span className="text-muted-foreground text-xs">—</span>;
   const color = value > 0 ? "text-green-600" : value < 0 ? "text-red-600" : "text-muted-foreground";
   return (
-    <span className={`font-semibold ${color}`}>
-      {value >= 0 ? "+" : ""}{value}%
-    </span>
+    <div className="leading-tight">
+      <span className={`font-semibold ${color}`}>
+        {value >= 0 ? "+" : ""}{value}%
+      </span>
+      {rupees != null && <div className={`text-[10px] ${color}`}>{signedRs(rupees)}</div>}
+    </div>
   );
 }
 
@@ -278,10 +308,45 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
           </span>
         </TableCell>
         <TableCell className="text-right text-sm">Rs.{t.entry_price}</TableCell>
-        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_1d_pct} /></TableCell>
-        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_3d_pct} /></TableCell>
-        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_5d_pct} /></TableCell>
-        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_10d_pct} /></TableCell>
+        <TableCell className="text-right text-sm">{t.quantity ?? "—"}</TableCell>
+        <TableCell className="text-right text-sm">{t.invested != null ? formatRs(t.invested) : "—"}</TableCell>
+        <TableCell className="text-right text-sm">
+          {t.current_price != null ? (
+            <div className="leading-tight">
+              <div>Rs.{t.current_price}</div>
+              {t.current_price_time && (
+                <div className="text-[9px] text-muted-foreground">
+                  {new Date(t.current_price_time).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {t.price_interval ? ` ${t.price_interval}` : ""}
+                </div>
+              )}
+              {t.unrealized_pnl_pct != null && (
+                <div
+                  className={`text-[10px] ${
+                    t.unrealized_pnl_pct > 0
+                      ? "text-green-600"
+                      : t.unrealized_pnl_pct < 0
+                        ? "text-red-600"
+                        : "text-muted-foreground"
+                  }`}
+                >
+                  {t.unrealized_pnl_pct > 0 ? "+" : ""}
+                  {t.unrealized_pnl_pct.toFixed(2)}%
+                  {t.unrealized_pnl != null && ` (${signedRs(t.unrealized_pnl)})`}
+                </div>
+              )}
+            </div>
+          ) : (
+            <span className="text-muted-foreground text-xs">{t.status === "active" ? "—" : ""}</span>
+          )}
+        </TableCell>
+        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_1d_pct} rupees={t.pnl_1d_rs} /></TableCell>
+        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_3d_pct} rupees={t.pnl_3d_rs} /></TableCell>
+        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_5d_pct} rupees={t.pnl_5d_rs} /></TableCell>
+        <TableCell className="text-right text-sm"><PnLCell value={t.pnl_10d_pct} rupees={t.pnl_10d_rs} /></TableCell>
         <TableCell>
           <Badge variant="outline" className="text-xs">
             {t.status}
@@ -304,7 +369,7 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
       {/* Expandable detail row */}
       {expanded && hasDetails && (
         <TableRow className="bg-muted/30">
-          <TableCell colSpan={13} className="py-3">
+          <TableCell colSpan={15} className="py-3">
             <div className="space-y-2 text-sm pl-6">
               {t.strategy && (
                 <div>
@@ -362,6 +427,9 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
 export default function SimulationPage() {
   const [tab, setTab] = useState("paper");
   const [trades, setTrades] = useState<PaperTrade[]>([]);
+  const [feedLive, setFeedLive] = useState(false);
+  const [marketOpen, setMarketOpen] = useState<boolean | null>(null);
+  const [lastPushAt, setLastPushAt] = useState<number | null>(null);
   const [stats, setStats] = useState<PaperTradingStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -373,6 +441,26 @@ export default function SimulationPage() {
   const [bt_result, setBtResult] = useState<RecommenderBacktestResult | null>(null);
   const [bt_history, setBtHistory] = useState<RecommenderBacktestRun[]>([]);
 
+  // Live rows keyed by trade id: one place that applies a pushed snapshot.
+  const mergeLive = useCallback((liveRows: PaperTrade[]) => {
+    const byId = new Map(liveRows.map((t) => [t.id, t]));
+    if (!byId.size) return;
+    setTrades((rows) =>
+      rows.map((row) => {
+        const live = byId.get(row.id);
+        if (!live) return row;
+        return {
+          ...row,
+          current_price: live.current_price,
+          current_price_time: live.current_price_time,
+          price_interval: live.price_interval,
+          unrealized_pnl: live.unrealized_pnl,
+          unrealized_pnl_pct: live.unrealized_pnl_pct,
+        };
+      }),
+    );
+  }, []);
+
   const loadPaperData = async () => {
     setLoading(true);
     try {
@@ -380,8 +468,18 @@ export default function SimulationPage() {
         listPaperTrades(),
         getPaperTradingStats(),
       ])) as [PaperTradesResponse, PaperTradingStats];
-      setTrades(tradesRes.trades || []);
+      const stored = tradesRes.trades || [];
+      setTrades(stored);
       setStats(statsRes);
+
+      // The live quote is a separate, slower call: the history above must show
+      // immediately even when Yahoo is slow or down.
+      try {
+        const liveRes = (await listOpenPositions()) as { trades?: PaperTrade[] };
+        mergeLive(liveRes.trades || []);
+      } catch {
+        // Live prices are a convenience; the table stays usable without them.
+      }
     } catch {
       toast.error("Failed to load paper trades");
     } finally {
@@ -400,6 +498,24 @@ export default function SimulationPage() {
     loadPaperData();
     loadBacktestHistory();
   }, []);
+
+  // The server pushes a new snapshot whenever the book moves; this keeps the
+  // prices ticking without the page polling or reloading.
+  useEffect(() => {
+    const ws = connectLivePricesWS((event) => {
+      const msg = event as {
+        type?: string;
+        trades?: PaperTrade[];
+        market_open?: boolean;
+      };
+      if (msg.market_open !== undefined) setMarketOpen(msg.market_open);
+      setLastPushAt(Date.now());
+      if (msg.type === "prices" && msg.trades) mergeLive(msg.trades);
+    });
+    ws.onopen = () => setFeedLive(true);
+    ws.onclose = () => setFeedLive(false);
+    return () => ws.close();
+  }, [mergeLive]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -521,6 +637,9 @@ export default function SimulationPage() {
                   <p className="text-xs text-muted-foreground">Total Trades</p>
                   <p className="text-2xl font-bold">{stats.total_trades}</p>
                   <p className="text-xs text-muted-foreground">{stats.active} active</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {formatRs(stats.invested_active)} invested
+                  </p>
                 </CardContent>
               </Card>
               {(["1d", "3d", "5d", "10d"] as const).map((h) => {
@@ -533,6 +652,11 @@ export default function SimulationPage() {
                       <p className={`text-xs ${s.avg_return >= 0 ? "text-green-600" : "text-red-600"}`}>
                         avg {s.avg_return >= 0 ? "+" : ""}{s.avg_return}%
                       </p>
+                      {s.count > 0 && (
+                        <p className={`text-xs ${s.total_pnl_rs >= 0 ? "text-green-600" : "text-red-600"}`}>
+                          {signedRs(s.total_pnl_rs)} total
+                        </p>
+                      )}
                       <p className="text-[10px] text-muted-foreground">{s.count} closed</p>
                     </CardContent>
                   </Card>
@@ -636,6 +760,30 @@ export default function SimulationPage() {
                       <TableHead>Signal</TableHead>
                       <TableHead>Dir</TableHead>
                       <TableHead className="text-right">Entry</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">Invested</TableHead>
+                      <TableHead className="text-right">
+                        <span className="inline-flex items-center gap-1">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              feedLive ? "bg-green-500 animate-pulse" : "bg-muted-foreground/40"
+                            }`}
+                          />
+                          Live
+                          {marketOpen === false && (
+                            <span className="text-[10px] font-normal text-muted-foreground">(closed)</span>
+                          )}
+                          {lastPushAt != null && (
+                            <span className="text-[10px] font-normal text-muted-foreground">
+                              {new Date(lastPushAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                second: "2-digit",
+                              })}
+                            </span>
+                          )}
+                        </span>
+                      </TableHead>
                       <TableHead className="text-right">+1d</TableHead>
                       <TableHead className="text-right">+3d</TableHead>
                       <TableHead className="text-right">+5d</TableHead>
@@ -646,10 +794,10 @@ export default function SimulationPage() {
                   </TableHeader>
                   <TableBody>
                     {loading ? (
-                      <TableRow><TableCell colSpan={13} className="text-center py-6 text-muted-foreground">Loading...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={15} className="text-center py-6 text-muted-foreground">Loading...</TableCell></TableRow>
                     ) : trades.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={13} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={15} className="text-center py-8 text-muted-foreground">
                           No paper trades yet. Open one from the recommendations page.
                         </TableCell>
                       </TableRow>

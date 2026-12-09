@@ -8,6 +8,7 @@ from backend.simulation import (
     refresh_paper_trade_prices,
     paper_trading_stats,
     run_recommender_backtest,
+    open_positions_with_live_pnl,
 )
 from backend.db import (
     list_paper_trades,
@@ -53,6 +54,18 @@ def list_trades(status: str | None = Query(None, description="active | expired |
     """List paper trades (optionally filter by status)."""
     trades = list_paper_trades(status=status)
     return {"trades": trades, "count": len(trades)}
+
+
+@router.get("/paper-trades/open")
+def list_open_positions():
+    """Active paper trades with the live price and unrealised P&L.
+
+    Kept separate from /paper-trades because it hits Yahoo on every call; the
+    stored endpoint stays instant for history.
+    """
+    trades = open_positions_with_live_pnl()
+    total = sum((t.get("unrealized_pnl") or 0) for t in trades)
+    return {"trades": trades, "count": len(trades), "total_unrealized_pnl": round(total, 2)}
 
 
 @router.post("/paper-trades/refresh")

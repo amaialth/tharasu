@@ -67,11 +67,17 @@ def load_ohlcv(symbol: str, curr_date: str) -> pd.DataFrame:
         f"{safe_path_component(symbol)}-YFin-data-{start_str}-{end_str}.csv",
     )
 
+    # Resolve the symbol once: the agents pass the bare NSE symbol ("RELIANCE")
+    # and yfinance returns nothing for it. Imported here rather than at module
+    # level because y_finance imports this module.
+    from tradingagents.dataflows.y_finance import resolve_yf_symbol
+    yf_symbol = resolve_yf_symbol(symbol)
+
     if os.path.exists(data_file):
         data = pd.read_csv(data_file, on_bad_lines="skip")
     else:
         data = yf_retry(lambda: yf.download(
-            symbol,
+            yf_symbol,
             start=start_str,
             end=end_str,
             multi_level_index=False,

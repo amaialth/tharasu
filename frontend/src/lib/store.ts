@@ -40,6 +40,7 @@ interface AnalysisState {
   heartbeat: string;
   lastUpdateAt: number;
   stats: AnalysisStats | null;
+  graphRunId: string | null;
 
   start: (ticker: string, tradeDate: string, options?: AnalysisOptions) => Promise<void>;
   reset: () => void;
@@ -60,6 +61,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   heartbeat: "",
   lastUpdateAt: 0,
   stats: null,
+  graphRunId: null,
 
   start: async (ticker: string, tradeDate: string, options: AnalysisOptions = {}) => {
     // Close existing WS if any
@@ -83,6 +85,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       heartbeat: "Initializing pipeline...",
       lastUpdateAt: Date.now(),
       stats: null,
+      graphRunId: null,
     });
 
     try {
@@ -113,6 +116,9 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
             break;
           case "signal":
             set({ signal: event.decision!, lastUpdateAt: Date.now() });
+            break;
+          case "graph":
+            set({ graphRunId: event.run_id ?? null, lastUpdateAt: Date.now() });
             break;
           case "stats":
             set({

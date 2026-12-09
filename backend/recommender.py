@@ -33,7 +33,23 @@ DEFAULT_WEIGHTS = {
     "rsi_overbought": -1.0,    # RSI > 70 = overbought pullback risk
     "uptrend_strong": 1.0,     # Price above 50 SMA and 200 SMA
     "downtrend_strong": -1.0,  # Price below 50 SMA and 200 SMA
+    "ema9_above_ema21": 1.0,   # 9 EMA crossed above 21 EMA today
+    "ema9_below_ema21": -1.0,  # 9 EMA crossed below 21 EMA today
+    "rsi_ema_bull": 2.0,       # EMA cross up confirmed by RSI > 50
+    "rsi_ema_bear": -2.0,      # EMA cross down confirmed by RSI < 50
+    # Alpha101 factors. Deliberately at the floor: nothing here has been
+    # measured on this app's own trades yet, so they must earn any more weight
+    # through calibration rather than start level with rules that have been.
+    "alpha_001": 0.5,
+    "alpha_003": 0.5,
+    "alpha_006": 0.5,
+    "alpha_012": 0.5,
+    "alpha_101": 0.5,
 }
+
+# EMA periods for the crossover signal (short-term swing horizon).
+EMA_FAST = 9
+EMA_SLOW = 21
 
 
 # Live-tuned overrides loaded from the settings table at the start of each
@@ -78,6 +94,23 @@ def _refresh_active_weights() -> None:
 _ACTIVE_REGIME: str | None = None
 
 
+def _compute_ema(values, period):
+    """Exponential moving average, seeded with the first value (no warm-up gap).
+
+    Returns a float array the same length as *values*. Written as a loop rather
+    than a vectorised form so the seeding is explicit and reproducible.
+    """
+    values = np.asarray(values, dtype=float)
+    if len(values) == 0:
+        return values
+    alpha = 2.0 / (period + 1.0)
+    out = np.empty_like(values)
+    out[0] = values[0]
+    for i in range(1, len(values)):
+        out[i] = values[i] * alpha + out[i - 1] * (1.0 - alpha)
+    return out
+
+
 def _compute_rsi(closes, period=14):
     """Simple RSI calculation."""
     deltas = np.diff(closes)
@@ -88,6 +121,50 @@ def _compute_rsi(closes, period=14):
         return 100
     rs = up / down
     return 100 - 100 / (1 + rs)
+
+
+def _apply_alpha_signals(result: dict, panel: dict, alphas: dict) -> dict:
+    """Add today's Alpha101 signals to a stock's result and re-score.
+
+    The signals are appended to the same list the hand-written rules use, so
+    they carry weight in the score and are win-rated by the calibration loop
+    like any other rule. Counts are recomputed rather than incremented, because
+    the gate reads them.
+    """
+    from tradingagents.factors.alpha_signals import alpha_signals_for
+
+    ticker = result.get("ticker")
+    try:
+        extra = alpha_signals_for(ticker, panel, alphas)
+    except Exception:
+        return result
+    if not extra:
+        return result
+
+    result["signals"] = list(result.get("signals") or []) + extra
+    result["score"] = round(
+        float(result.get("score") or 0) + sum(s["weight"] for s in extra), 2
+    )
+    result["bullish_signal_count"] = sum(
+        1 for s in result["signals"] if s.get("direction") == "BULLISH"
+    )
+    result["bearish_signal_count"] = sum(
+        1 for s in result["signals"] if s.get("direction") == "BEARISH"
+    )
+
+    # The direction follows the score, the same rule _analyze_stock applies.
+    score = result["score"]
+    if score >= 4:
+        result["direction"] = "STRONG BUY"
+    elif score >= 2:
+        result["direction"] = "BUY"
+    elif score <= -4:
+        result["direction"] = "STRONG SELL"
+    elif score <= -2:
+        result["direction"] = "SELL"
+    else:
+        result["direction"] = "NEUTRAL"
+    return result
 
 
 def _analyze_stock(ticker: str) -> dict | None:
@@ -191,6 +268,27 @@ def _analyze_stock(ticker: str) -> dict | None:
         else:
             rsi = None
 
+        # === EMA CROSSOVER (9/21) ===
+        # A crossover is a transition, not a state: it fires on the day the fast
+        # EMA crosses the slow one, so it does not re-fire every day the EMAs
+        # stay apart. That is what makes its win rate measurable.
+        ema_cross = None
+        if len(closes) >= EMA_SLOW + 2:
+            ema_fast_series = _compute_ema(closes, EMA_FAST)
+            ema_slow_series = _compute_ema(closes, EMA_SLOW)
+            fast_now, slow_now = ema_fast_series[-1], ema_slow_series[-1]
+            fast_prev, slow_prev = ema_fast_series[-2], ema_slow_series[-2]
+            spread_pct = (fast_now - slow_now) / slow_now * 100 if slow_now else 0.0
+
+            if fast_prev <= slow_prev and fast_now > slow_now:
+                ema_cross = "BULLISH"
+                score += _ACTIVE_WEIGHTS["ema9_above_ema21"]
+                signals.append({"type": "EMA 9/21 Cross Up", "direction": "BULLISH", "value": f"9EMA {spread_pct:+.2f}% vs 21EMA", "weight": _ACTIVE_WEIGHTS["ema9_above_ema21"]})
+            elif fast_prev >= slow_prev and fast_now < slow_now:
+                ema_cross = "BEARISH"
+                score += _ACTIVE_WEIGHTS["ema9_below_ema21"]
+                signals.append({"type": "EMA 9/21 Cross Down", "direction": "BEARISH", "value": f"9EMA {spread_pct:+.2f}% vs 21EMA", "weight": _ACTIVE_WEIGHTS["ema9_below_ema21"]})
+
         # === CYCLICAL (MONTHLY) ===
         current_month = datetime.now().month
         hist_copy = hist.copy()
@@ -216,6 +314,18 @@ def _analyze_stock(ticker: str) -> dict | None:
             elif current_close < sma50 < sma200:
                 score += _ACTIVE_WEIGHTS["downtrend_strong"]
                 signals.append({"type": "Strong Downtrend", "direction": "BEARISH", "value": "Price < 50 SMA < 200 SMA", "weight": _ACTIVE_WEIGHTS["downtrend_strong"]})
+
+        # === RSI x EMA CROSSOVER CONFLUENCE ===
+        # The same crossover, counted only when RSI agrees with it. Scored as
+        # its own signal (not folded into the raw cross) so Signal Performance
+        # can show whether the confluence is worth more than the cross alone.
+        if ema_cross is not None and rsi is not None:
+            if ema_cross == "BULLISH" and rsi > 50:
+                score += _ACTIVE_WEIGHTS["rsi_ema_bull"]
+                signals.append({"type": "RSI Confirmed Cross Up", "direction": "BULLISH", "value": f"RSI {rsi:.1f} > 50", "weight": _ACTIVE_WEIGHTS["rsi_ema_bull"]})
+            elif ema_cross == "BEARISH" and rsi < 50:
+                score += _ACTIVE_WEIGHTS["rsi_ema_bear"]
+                signals.append({"type": "RSI Confirmed Cross Down", "direction": "BEARISH", "value": f"RSI {rsi:.1f} < 50", "weight": _ACTIVE_WEIGHTS["rsi_ema_bear"]})
 
         # === DETERMINE OVERALL RECOMMENDATION ===
         if score >= 4.0:
@@ -479,10 +589,26 @@ def recommend(
         except Exception as e:
             print(f"[Recommender] Concentration check failed: {e}", flush=True)
 
+    # Alpha101 is cross-sectional, so it is computed once for the whole universe
+    # rather than per stock. It is best-effort: a missing feed must not stop the
+    # scan, it just means these signals are absent for the day.
+    alpha_panel: dict = {}
+    alpha_values: dict = {}
+    try:
+        from tradingagents.factors.alpha_signals import build_panel, compute_alphas, ALPHA_SET
+
+        alpha_panel = build_panel(stocks)
+        if alpha_panel:
+            alpha_values = compute_alphas(alpha_panel, ALPHA_SET)
+    except Exception as e:
+        print(f"[Recommender] Alpha101 panel skipped: {e}", flush=True)
+
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = {executor.submit(_analyze_stock, ticker): ticker for ticker in stocks}
         for f in as_completed(futures):
             result = f.result()
+            if result and alpha_values:
+                result = _apply_alpha_signals(result, alpha_panel, alpha_values)
             if result and (result["bullish_signal_count"] >= min_signals or result["bearish_signal_count"] >= min_signals):
                 # Apply market bias
                 if market_bias:

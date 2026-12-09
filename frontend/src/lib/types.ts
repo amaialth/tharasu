@@ -157,7 +157,7 @@ export interface AnalysisStatsSummary {
 
 /** Events on the analysis WebSocket (routers/analysis._run_analysis_sync). */
 export interface WSEvent {
-  type: "report" | "debate" | "risk_debate" | "signal" | "agent_status" | "complete" | "error" | "stats" | "heartbeat";
+  type: "report" | "debate" | "risk_debate" | "signal" | "agent_status" | "complete" | "error" | "stats" | "heartbeat" | "graph";
   section?: string;
   content?: string;
   side?: string;
@@ -171,6 +171,8 @@ export interface WSEvent {
   tool_calls?: number;
   tokens_in?: number;
   tokens_out?: number;
+  // "graph" events: the agent-graph run id to subscribe to
+  run_id?: string;
   // "heartbeat" events
   chunk?: number;
   last_activity?: string;

@@ -5,6 +5,24 @@ import pandas as pd
 import yfinance as yf
 import os
 from .stockstats_utils import StockstatsUtils, _clean_dataframe, yf_retry, load_ohlcv, filter_financials_by_date
+from tradingagents.utils.ticker import normalize_ticker, InvalidTickerError
+
+
+def resolve_yf_symbol(symbol: str) -> str:
+    """Return the yfinance symbol for *symbol*, adding the NSE suffix if needed.
+
+    Every yfinance call in this module goes through here. The agents pass the
+    bare NSE symbol ("RELIANCE") and yfinance returns nothing for that: it
+    wants "RELIANCE.NS". A symbol that already carries .NS/.BO, an index name
+    (NIFTY50 -> ^NSEI) or an index symbol is handled by normalize_ticker.
+    Anything normalize_ticker rejects is returned verbatim so the caller sees
+    yfinance's own error rather than ours.
+    """
+    try:
+        return normalize_ticker(symbol)
+    except InvalidTickerError:
+        return symbol
+
 
 def get_YFin_data_online(
     symbol: Annotated[str, "ticker symbol of the company"],
@@ -15,8 +33,10 @@ def get_YFin_data_online(
     datetime.strptime(start_date, "%Y-%m-%d")
     datetime.strptime(end_date, "%Y-%m-%d")
 
-    # Create ticker object
-    ticker = yf.Ticker(symbol.upper())
+    # Create ticker object. The agents hand us the bare NSE symbol, so resolve
+    # it once and report the resolved symbol in the header the agents read.
+    yf_symbol = resolve_yf_symbol(symbol)
+    ticker = yf.Ticker(yf_symbol)
 
     # Fetch historical data for the specified date range
     data = yf_retry(lambda: ticker.history(start=start_date, end=end_date))
@@ -41,7 +61,7 @@ def get_YFin_data_online(
     csv_string = data.to_csv()
 
     # Add header information
-    header = f"# Stock data for {symbol.upper()} from {start_date} to {end_date}\n"
+    header = f"# Stock data for {yf_symbol} from {start_date} to {end_date}\n"
     header += f"# Total records: {len(data)}\n"
     header += f"# Data retrieved on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n"
 
@@ -251,7 +271,7 @@ def get_fundamentals(
 ):
     """Get company fundamentals overview from yfinance."""
     try:
-        ticker_obj = yf.Ticker(ticker.upper())
+        ticker_obj = yf.Ticker(resolve_yf_symbol(ticker))
         info = yf_retry(lambda: ticker_obj.info)
 
         if not info:
@@ -309,7 +329,7 @@ def get_balance_sheet(
 ):
     """Get balance sheet data from yfinance."""
     try:
-        ticker_obj = yf.Ticker(ticker.upper())
+        ticker_obj = yf.Ticker(resolve_yf_symbol(ticker))
 
         if freq.lower() == "quarterly":
             data = yf_retry(lambda: ticker_obj.quarterly_balance_sheet)
@@ -341,7 +361,7 @@ def get_cashflow(
 ):
     """Get cash flow data from yfinance."""
     try:
-        ticker_obj = yf.Ticker(ticker.upper())
+        ticker_obj = yf.Ticker(resolve_yf_symbol(ticker))
 
         if freq.lower() == "quarterly":
             data = yf_retry(lambda: ticker_obj.quarterly_cashflow)
@@ -373,7 +393,7 @@ def get_income_statement(
 ):
     """Get income statement data from yfinance."""
     try:
-        ticker_obj = yf.Ticker(ticker.upper())
+        ticker_obj = yf.Ticker(resolve_yf_symbol(ticker))
 
         if freq.lower() == "quarterly":
             data = yf_retry(lambda: ticker_obj.quarterly_income_stmt)
@@ -403,7 +423,7 @@ def get_insider_transactions(
 ):
     """Get insider transactions data from yfinance."""
     try:
-        ticker_obj = yf.Ticker(ticker.upper())
+        ticker_obj = yf.Ticker(resolve_yf_symbol(ticker))
         data = yf_retry(lambda: ticker_obj.insider_transactions)
         
         if data is None or data.empty:

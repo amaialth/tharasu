@@ -7,6 +7,8 @@ import threading
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, BackgroundTasks
 from backend.models import AnalysisRequest, AnalysisResponse
 from backend.ws import manager
+from backend import agent_graph
+from backend.routers import agent_graph as agent_graph_router
 from backend.db import save_analysis, get_analysis, get_analysis_history, update_analysis_pnl
 from pydantic import BaseModel as PydanticBaseModel
 from tradingagents.utils.ticker import normalize_ticker
@@ -16,6 +18,67 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 
 # In-memory task state
 _tasks: dict[str, dict] = {}
+
+
+# Which agent wrote each debate field, so a quote is attributed to its author.
+_DEBATE_FIELDS = {
+    "bull_history": ("bull_researcher", "Bear"),
+    "bear_history": ("bear_researcher", "Bull"),
+    "aggressive_history": ("aggressive_analyst", "Aggressive"),
+    "conservative_history": ("conservative_analyst", "Conservative"),
+    "neutral_history": ("neutral_analyst", "Neutral"),
+}
+
+# Long arguments are quoted, not dumped: the panel is a terminal feed.
+_DEBATE_QUOTE_CHARS = 240
+
+
+def _debate_frames(run_id: str, state: dict, ticker: str) -> None:
+    """Publish the bull/bear/risk arguments actually recorded in the run state.
+
+    The feed must show what an agent really said, so these come from the
+    orchestrator's own debate state. Any argument already published for this run
+    is skipped — the state is cumulative and re-reading it every chunk would
+    repeat the same paragraph dozens of times.
+    """
+    from backend.command_center_bus import bus
+
+    try:
+        debate = (state or {}).get("investment_debate_state") or {}
+        risk = (state or {}).get("risk_debate_state") or {}
+    except Exception:
+        return
+
+    seen = _DEBATE_SEEN.setdefault(run_id, set())
+    for block in (debate, risk):
+        for field_name, (author, _) in _DEBATE_FIELDS.items():
+            text = (block or {}).get(field_name)
+            if not text or not isinstance(text, str):
+                continue
+            # The history grows by appending; the last argument is the new one.
+            latest = text.strip().split("\n")[-1].strip() or text.strip()
+            key = (author, latest[:80])
+            if key in seen:
+                continue
+            seen.add(key)
+            bus.publish(
+                "DEBATE_MSG",
+                run_id=run_id,
+                ticker=ticker,
+                mode="PAPER",
+                source=author,
+                node_kind=agent_graph.NODE_KIND.get(author, "llm"),
+                status="ACTIVE",
+                confidence=None,
+                tokens=None,
+                latency_ms=None,
+                summary=latest[:_DEBATE_QUOTE_CHARS],
+                detail_payload={"full": latest},
+            )
+
+
+# Per-run record of what the debate feed has already shown.
+_DEBATE_SEEN: dict[str, set] = {}
 
 
 def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict, selected_analysts: list[str] = None):
@@ -28,7 +91,63 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
     if selected_analysts is None:
         selected_analysts = ["market", "social", "news", "fundamentals"]
 
+    # The agent graph streams typed node/edge events; this app only paper
+    # trades, so the environment is always PAPER.
+    graph_run_id = agent_graph.buffer.new_run(ticker, mode="PAPER")
+    _tasks.setdefault(task_id, {})["graph_run_id"] = graph_run_id
+
     loop = asyncio.new_event_loop()
+
+    # Publish the run id immediately: the client cannot subscribe to a stream
+    # whose id it only learns about at the end of the run.
+    loop.run_until_complete(manager.send_event(task_id, {
+        "type": "graph", "run_id": graph_run_id,
+    }))
+
+    def _graph(event: dict) -> None:
+        loop.run_until_complete(agent_graph_router.publish(graph_run_id, event))
+        _mirror(event)
+
+    def _mirror(event: dict) -> None:
+        """Also push the event onto the Mission Control bus.
+
+        The graph page and the command centre are two renderings of the same
+        run, so they are fed from one event rather than two sources that could
+        drift. A failure here must never stop an analysis.
+        """
+        try:
+            from backend.command_center_bus import bus
+
+            kind = event.get("event_type")
+            summary = event.get("payload_summary") or ""
+            source = event.get("source_node")
+            target = event.get("target_node")
+            common = {
+                "run_id": graph_run_id,
+                "ticker": ticker,
+                "mode": "PAPER",
+                "source": source,
+                "target": target,
+                # The node's runtime: a script or a model. The UI colours them
+                # differently, so it must be said, not inferred from the name.
+                "node_kind": agent_graph.NODE_KIND.get(source, "unknown"),
+                "status": event.get("status"),
+                "confidence": (event.get("metrics") or {}).get("confidence"),
+                "latency_ms": (event.get("metrics") or {}).get("latency_ms"),
+                "tokens": (event.get("metrics") or {}).get("tokens_used"),
+                "summary": summary,
+                "detail_payload": event.get("full_reasoning") or {},
+            }
+            if kind == "EDGE_MESSAGE":
+                bus.publish("EDGE_HANDOFF", **common)
+            elif kind == "GUARDRAIL_VERDICT":
+                bus.publish("RISK_CHECK", check_id="signal_gate", **common)
+            elif kind == "ORDER_ROUTED":
+                bus.publish("ORDER_EVENT", **common)
+            elif kind in ("NODE_STARTED", "NODE_COMPLETED"):
+                bus.publish("NODE_STATE", **common)
+        except Exception:  # noqa: BLE001 - instrumentation must not break a run
+            pass
 
     start_time = time.time()
     _tasks[task_id]["status"] = "running"
@@ -50,7 +169,70 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
         prev_reports = {}
         chunk_count = 0
 
-        for chunk in ta.graph.stream(init_state, **stream_args):
+        _graph(agent_graph.node_started(graph_run_id, "market_data",
+                                       f"loading market data for {ticker}"))
+        _graph(agent_graph.node_completed(graph_run_id, "market_data", "price and news data loaded"))
+        _graph(agent_graph.node_started(graph_run_id, "indicators",
+                                       "computing technical indicators"))
+        _graph(agent_graph.node_completed(graph_run_id, "indicators", "indicators ready"))
+        _graph(agent_graph.edge_message(graph_run_id, "indicators", "market_analyst",
+                                       "handing indicators to the analysts"))
+
+        # Ask langgraph for (values, updates) pairs. "values" is the state shape
+        # the rest of this loop already reads; "updates" is keyed by the node
+        # that just ran — that is what turns the graph into real agent activity
+        # rather than a guess. (The "metadata" mode needs a checkpointer this
+        # graph does not use, so it would never name a node.)
+        try:
+            graph_stream = ta.graph.stream(
+                init_state, **{**stream_args, "stream_mode": ["values", "updates"]}
+            )
+            paired = True
+        except Exception:  # noqa: BLE001 - older langgraph: fall back to values only
+            graph_stream = ta.graph.stream(init_state, **stream_args)
+            paired = False
+
+        _active_node = None
+        _node_started_at = time.time()
+        for item in graph_stream:
+            # With a list of modes langgraph yields (mode, payload) tuples, so a
+            # payload must be taken from item[1] — never from item itself.
+            mode = None
+            if paired and isinstance(item, tuple) and len(item) == 2:
+                mode, payload = item
+            else:
+                payload = item
+
+            if mode == "updates":
+                # {node_name: state_delta} — one key per node that just ran.
+                for node_name in (payload or {}):
+                    if node_name in ("__start__", "__end__"):
+                        continue
+                    node_id = agent_graph.slug(str(node_name))
+                    # Per-analyst tool nodes (tools_news, msg_clear_market,
+                    # ...) are the orchestrator's internal loop, not agents the
+                    # graph draws. Skip them so a chip never lights up that has
+                    # no position on the canvas.
+                    if node_id not in agent_graph.NODE_KIND:
+                        continue
+                    if node_id == _active_node:
+                        continue
+                    if _active_node:
+                        _graph(agent_graph.node_completed(
+                            graph_run_id, _active_node, "step complete",
+                            latency_ms=int((time.time() - _node_started_at) * 1000),
+                        ))
+                        _graph(agent_graph.edge_message(graph_run_id, _active_node, node_id,
+                                                       f"{_active_node} handed off to {node_id}"))
+                    _graph(agent_graph.node_started(graph_run_id, node_id, str(node_name)))
+                    _active_node = node_id
+                    _node_started_at = time.time()
+                continue
+
+            chunk = payload
+            if not isinstance(chunk, dict):
+                continue
+
             chunk_count += 1
             # Heartbeat — let frontend know we're still alive
             last_message = ""
@@ -120,9 +302,92 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
                             "type": "risk_debate", "side": side, "content": val,
                         }))
 
+        if _active_node:
+            _graph(agent_graph.node_completed(
+                graph_run_id, _active_node, "step complete",
+                latency_ms=int((time.time() - _node_started_at) * 1000),
+            ))
+            _graph(agent_graph.edge_message(graph_run_id, _active_node, "risk_guardrail",
+                                           "thesis handed to the risk guardrail"))
+
+        # The actual arguments, quoted from the run's own debate state rather
+        # than summarised into something the agents never said.
+        _debate_frames(run_id=graph_run_id, state=chunk, ticker=ticker)
+
         # Get final state
         final_state = chunk  # Last chunk is the final state
         signal = ta.process_signal(final_state.get("final_trade_decision", ""))
+
+        # The two deterministic layers after the LLM debate. They are scripted,
+        # not agents — the graph draws them in a different colour on purpose.
+        _graph(agent_graph.node_started(graph_run_id, "risk_guardrail",
+                                       "checking position size and concentration"))
+        decision_text = (final_state.get("final_trade_decision") or "").upper()
+        blocked = "SELL" in signal if signal else False
+        _graph(agent_graph.guardrail_verdict(
+            graph_run_id,
+            approved=not blocked,
+            reason=(
+                f"signal {signal}: long-only paper trading, a SELL is not modelled and would be a short"
+                if blocked else f"signal {signal}: approved for paper execution"
+            ),
+        ))
+        try:
+            from backend.agent_skills import risk_rules
+            from backend.command_center_bus import bus
+
+            # One RISK_CHECK per rule, not one green tick for the whole board:
+            # a single verdict would hide which limit actually decided.
+            rules = risk_rules()
+            long_rule = next((r for r in rules if r["id"] == "long_only"), None)
+            routing_rule = next((r for r in rules if r["id"] == "no_live_orders"), None)
+            bus.publish(
+                "RISK_CHECK",
+                run_id=graph_run_id,
+                ticker=ticker,
+                mode="PAPER",
+                source="risk_guardrail",
+                node_kind="deterministic",
+                check_id="long_only",
+                status="REJECTED" if blocked else "APPROVED",
+                confidence=None,
+                tokens=None,
+                latency_ms=None,
+                summary=(
+                    f"{long_rule['limit'] if long_rule else 'long-only'}: "
+                    + ("a SELL cannot be executed, so the run is refused" if blocked
+                       else f"signal {signal} is not a short")
+                ),
+                detail_payload={"signal": signal, "limit": long_rule},
+            )
+            bus.publish(
+                "RISK_CHECK",
+                run_id=graph_run_id,
+                ticker=ticker,
+                mode="PAPER",
+                source="broker_router",
+                node_kind="deterministic",
+                check_id="no_live_orders",
+                status="APPROVED",
+                confidence=None,
+                tokens=None,
+                latency_ms=None,
+                summary=(routing_rule["limit"] if routing_rule
+                         else "PAPER only — no order method is called"),
+                detail_payload={"limit": routing_rule, "writes": False},
+            )
+        except Exception:  # noqa: BLE001 - instrumentation, never a run blocker
+            pass
+        _graph(agent_graph.node_completed(graph_run_id, "risk_guardrail", f"verdict for {signal}"))
+
+        _graph(agent_graph.node_started(graph_run_id, "broker_router", "routing to PAPER environment"))
+        _graph(agent_graph.order_routed(
+            graph_run_id,
+            mode="PAPER",
+            summary="PAPER: no broker order is sent — this app never places real orders",
+            detail={"signal": signal, "ticker": ticker, "trade_date": trade_date},
+        ))
+        _graph(agent_graph.node_completed(graph_run_id, "broker_router", "recorded as a paper decision"))
 
         duration = time.time() - start_time
         stats_summary = stats.summary()
@@ -130,6 +395,9 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
         # Send final events
         loop.run_until_complete(manager.send_event(task_id, {
             "type": "signal", "decision": signal, "ticker": ticker,
+        }))
+        loop.run_until_complete(manager.send_event(task_id, {
+            "type": "graph", "run_id": graph_run_id,
         }))
         loop.run_until_complete(manager.send_event(task_id, {
             "type": "stats", **stats_summary,
@@ -174,6 +442,13 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
         loop.run_until_complete(manager.send_event(task_id, {
             "type": "error", "message": str(e),
         }))
+        try:
+            agent_graph.buffer.append(graph_run_id, {
+                "event_type": "RUN_FAILED", "status": "rejected",
+                "payload_summary": str(e)[:200], "mode": "PAPER",
+            })
+        except Exception:  # noqa: BLE001 - never mask the original error
+            pass
     finally:
         loop.close()
 

@@ -13,6 +13,8 @@ import json
 from datetime import datetime
 from contextlib import contextmanager
 
+from tradingagents.utils.india_costs import round_trip_cost
+
 DEFAULT_HOME = os.path.join(os.path.expanduser("~"), ".tradingagents")
 
 
@@ -187,7 +189,9 @@ def ensure_db():
                 pnl_10d_pct REAL,
                 status TEXT DEFAULT 'active',       -- active | expired | manually_closed
                 notes TEXT,
-                updated_at TEXT DEFAULT (datetime('now'))
+                updated_at TEXT DEFAULT (datetime('now')),
+                quantity INTEGER,                   -- virtual shares bought
+                invested REAL                       -- quantity * entry_price, in Rs.
             );
 
             -- Daily Verdict snapshots — measures whether the verdict actually predicted Nifty's move
@@ -685,8 +689,9 @@ def add_paper_trade(data: dict) -> int:
         cursor = conn.execute(
             """INSERT INTO paper_trades
             (ticker, source, strategy, direction, signal, score, confidence,
-             success_probability, triggered_signals, entry_price, notes, regime_at_entry)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             success_probability, triggered_signals, entry_price, notes, regime_at_entry,
+             quantity, invested)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 data.get("ticker"),
                 data.get("source", "manual"),
@@ -700,6 +705,8 @@ def add_paper_trade(data: dict) -> int:
                 data.get("entry_price"),
                 data.get("notes"),
                 regime_at_entry,
+                data.get("quantity"),
+                data.get("invested"),
             ),
         )
         return cursor.lastrowid
@@ -714,12 +721,47 @@ def _migrate_paper_trades_columns():
             ("confidence", "TEXT"),
             ("triggered_signals", "TEXT"),
             ("regime_at_entry", "TEXT"),  # Market regime when trade was opened
+            ("quantity", "INTEGER"),      # Virtual shares bought
+            ("invested", "REAL"),         # quantity * entry_price, in Rs.
         ]:
             if col not in existing:
                 try:
                     conn.execute(f"ALTER TABLE paper_trades ADD COLUMN {col} {ddl}")
                 except Exception:
                     pass
+        # Trades opened before sizing existed get the default size, so every
+        # row has a share count and a rupee P&L.
+        for row in conn.execute(
+            "SELECT id, entry_price FROM paper_trades WHERE quantity IS NULL AND entry_price > 0"
+        ).fetchall():
+            qty = paper_trade_quantity(row["entry_price"])
+            conn.execute(
+                "UPDATE paper_trades SET quantity = ?, invested = ? WHERE id = ?",
+                (qty, round(qty * row["entry_price"], 2), row["id"]),
+            )
+
+
+# Capital put into each paper trade, in Rs. A stock priced above this still
+# gets one share, so its invested amount is the share price.
+PAPER_TRADE_CAPITAL = 10_000
+
+
+def paper_trade_quantity(entry_price: float, capital: float = PAPER_TRADE_CAPITAL) -> int:
+    """Whole shares that ``capital`` buys at ``entry_price`` (at least one)."""
+    if not entry_price or entry_price <= 0:
+        return 0
+    return max(1, int(capital // entry_price))
+
+
+def _add_rupee_pnl(trade: dict) -> dict:
+    """Rupee P&L at each horizon, from the stored % and the invested amount."""
+    invested = trade.get("invested")
+    for h in ("1d", "3d", "5d", "10d"):
+        pct = trade.get(f"pnl_{h}_pct")
+        trade[f"pnl_{h}_rs"] = (
+            round(invested * pct / 100, 2) if invested and pct is not None else None
+        )
+    return trade
 
 
 def list_paper_trades(status: str | None = None) -> list[dict]:
@@ -742,7 +784,7 @@ def list_paper_trades(status: str | None = None) -> list[dict]:
                     d["triggered_signals"] = json.loads(d["triggered_signals"])
                 except Exception:
                     pass
-            result.append(d)
+            result.append(_add_rupee_pnl(d))
         return result
 
 
@@ -758,8 +800,21 @@ def update_paper_trade_prices(trade_id: int, prices: dict):
         multiplier = 1 if direction == "LONG" else -1
 
         def calc_pnl(exit_price):
+            """Net of the round-trip charges, not the raw price move.
+
+            A flat trade used to store 0.00% and read as break-even; after STT,
+            exchange, SEBI, stamp duty and GST it is about -0.22%. Reporting
+            the gross number would keep the win rate flattering itself.
+            """
             if not exit_price or not entry:
                 return None
+            if multiplier == 1:
+                # Charges are costed on the trade's real share count: some are
+                # flat per order, so costing one share would overstate them.
+                qty = row["quantity"] or 1
+                return round(round_trip_cost(entry, exit_price, qty)["net_pct"], 2)
+            # A short is not modelled here (paper trades are long-only), so
+            # keep the plain formula rather than inventing a cost model for it.
             return round(multiplier * (exit_price - entry) / entry * 100, 2)
 
         conn.execute(

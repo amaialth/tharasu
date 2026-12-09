@@ -56,6 +56,7 @@ def get_open_positions() -> list[dict]:
             "entry_date": pt.get("entry_date"),
             "source": "paper_trade",
             "strategy": pt.get("strategy"),
+            "position_value": pt.get("invested"),
         })
 
     # Real analyses with open status

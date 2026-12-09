@@ -311,6 +311,25 @@ export const openPaperTrade = (data: {
 export const listPaperTrades = (status?: string) =>
   fetchAPI(`/api/simulation/paper-trades${status ? `?status=${status}` : ""}`);
 
+// Live price + unrealised P&L for the open book. This one hits Yahoo, so the
+// page asks for it on its own and never blocks the stored history on it.
+export const listOpenPositions = () => fetchAPI(`/api/simulation/paper-trades/open`);
+
+// Live book over a WebSocket: the server pushes a new snapshot whenever the
+// market moves, so the table ticks instead of sitting on a number from load.
+export const connectLivePricesWS = (onEvent: (event: unknown) => void) => {
+  const url = `${getWebSocketBase()}/api/simulation/prices/ws`;
+  const ws = new WebSocket(url);
+  ws.onmessage = (raw) => {
+    try {
+      onEvent(JSON.parse(raw.data));
+    } catch {
+      // A malformed frame must not break the stream.
+    }
+  };
+  return ws;
+};
+
 export const refreshPaperTrades = () =>
   fetchAPI(`/api/simulation/paper-trades/refresh`, { method: "POST" });
 

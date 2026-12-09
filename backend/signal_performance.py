@@ -47,7 +47,23 @@ SIGNAL_TYPE_TO_KEY = {
     "Cyclical (Bearish Month)": "cyclical_bearish",
     "Strong Uptrend": "uptrend_strong",
     "Strong Downtrend": "downtrend_strong",
+    "EMA 9/21 Cross Up": "ema9_above_ema21",
+    "EMA 9/21 Cross Down": "ema9_below_ema21",
+    "RSI Confirmed Cross Up": "rsi_ema_bull",
+    "RSI Confirmed Cross Down": "rsi_ema_bear",
+    # Alpha101 signals carry their id and quintile in the label, e.g.
+    # "Alpha101 012 (top quintile)". Each alpha is calibrated on its own so a
+    # factor that never pays is visible instead of hiding in an average.
+    "Alpha101 001": "alpha_001",
+    "Alpha101 003": "alpha_003",
+    "Alpha101 006": "alpha_006",
+    "Alpha101 012": "alpha_012",
+    "Alpha101 101": "alpha_101",
 }
+
+# Alpha signal labels end in the quintile the ticker landed in, which is part of
+# how the signal was formed, not part of which factor it is.
+_ALPHA_LABEL_SUFFIXES = (" (top quintile)", " (bottom quintile)")
 
 # Minimum trades required before we'll suggest a weight change.
 # Below this, we report stats but mark them as "insufficient data".
@@ -172,6 +188,11 @@ def compute_signal_performance_by_regime(window_days: int = 180) -> dict:
             seen_in_trade.add(sig_type)
 
             key = SIGNAL_TYPE_TO_KEY.get(sig_type)
+            if not key:
+                for suffix in _ALPHA_LABEL_SUFFIXES:
+                    if sig_type.endswith(suffix):
+                        key = SIGNAL_TYPE_TO_KEY.get(sig_type[: -len(suffix)])
+                        break
             if not key:
                 continue
 

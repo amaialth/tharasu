@@ -146,7 +146,9 @@ def test_api_key(provider: str, key: str | None = None) -> dict:
             client = OpenAI(api_key=key)
             resp = client.chat.completions.create(
                 model="gpt-5.4-mini",
-                max_tokens=10,
+                # GPT-5.x rejects max_tokens with a 400; the current name for
+                # a reply-length cap is max_completion_tokens.
+                max_completion_tokens=16,
                 messages=[{"role": "user", "content": "Say hi"}],
             )
             return {"ok": True, "model": "gpt-5.4-mini", "message": "API key works!"}

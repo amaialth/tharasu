@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsMounted } from "@/lib/useIsMounted";
+
 import { MarketOverview } from "@/components/dashboard/MarketOverview";
 import { Watchlist } from "@/components/dashboard/Watchlist";
 import { RecentAnalyses } from "@/components/dashboard/RecentAnalyses";
@@ -13,16 +15,19 @@ import { ConcentrationWidget } from "@/components/dashboard/ConcentrationWidget"
 import { DailyVerdict } from "@/components/dashboard/DailyVerdict";
 import { RegimeBadge } from "@/components/dashboard/RegimeBadge";
 
-function getGreeting() {
-  const hour = new Date().getHours();
+// Both helpers take the clock as an argument rather than reading it: a
+// component that calls new Date() during render produces different HTML on the
+// server and in the browser, which React reports as a hydration mismatch.
+function getGreeting(now: Date) {
+  const hour = now.getHours();
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
 }
 
-function getDayContext() {
-  const hour = new Date().getHours();
-  const minute = new Date().getMinutes();
+function getDayContext(now: Date) {
+  const hour = now.getHours();
+  const minute = now.getMinutes();
   const totalMin = hour * 60 + minute;
   // IST: pre-market 9:00-9:15, open 9:15-15:30, post 15:30-16:00
   if (totalMin < 9 * 60) return "Market opens at 9:15 AM. Good time to plan your trades.";
@@ -35,12 +40,22 @@ function getDayContext() {
 }
 
 export default function DashboardPage() {
+  // False on the server and on the first client render, true afterwards: the
+  // greeting and market-phase line depend on the visitor's clock, so they are
+  // rendered only once mounted. Both renders then agree and the space is
+  // reserved so nothing jumps.
+  const mounted = useIsMounted();
+
   return (
     <div className="p-6 space-y-5 max-w-7xl">
       {/* Greeting */}
-      <div>
-        <h1 className="text-2xl font-bold">{getGreeting()}</h1>
-        <p className="text-sm text-muted-foreground mt-1">{getDayContext()}</p>
+      <div className="min-h-[3.25rem]">
+        {mounted && (
+          <>
+            <h1 className="text-2xl font-bold">{getGreeting(new Date())}</h1>
+            <p className="text-sm text-muted-foreground mt-1">{getDayContext(new Date())}</p>
+          </>
+        )}
       </div>
 
       {/* Market Status Bar */}

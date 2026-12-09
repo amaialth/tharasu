@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useIsMounted } from "@/lib/useIsMounted";
 import { getCalendarToday, getCalendarUpcoming } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -82,9 +83,11 @@ const impactColors: Record<string, string> = {
   LOW: "bg-gray-100 text-gray-700 border-gray-200 dark:bg-muted dark:text-muted-foreground dark:border-border",
 };
 
-function formatDateRelative(dateStr: string): string {
+// today is passed in rather than read here: a function that calls new Date()
+// while rendering gives the server and the browser different answers.
+function formatDateRelative(dateStr: string, now: Date): string {
   try {
-    const today = new Date();
+    const today = new Date(now);
     today.setHours(0, 0, 0, 0);
     const target = new Date(dateStr);
     target.setHours(0, 0, 0, 0);
@@ -100,6 +103,9 @@ function formatDateRelative(dateStr: string): string {
 
 export function CalendarBanner() {
   const [today, setToday] = useState<CalendarToday | null>(null);
+  // The "In N days" labels read the clock, so they render only once mounted;
+  // the server has no visitor clock to agree with.
+  const mounted = useIsMounted();
   const [upcoming, setUpcoming] = useState<CalendarUpcoming | null>(null);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -234,7 +240,7 @@ export function CalendarBanner() {
                             {e.ticker && <Badge variant="outline" className="text-xs">{e.ticker}</Badge>}
                           </div>
                           <span className="text-xs text-muted-foreground">
-                            {formatDateRelative(dateStr)}
+                            {mounted ? formatDateRelative(dateStr, new Date()) : dateStr}
                           </span>
                         </div>
                       );
