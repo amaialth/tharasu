@@ -233,6 +233,27 @@ def missed_days(today: date, lookback: int = 7) -> list[str]:
     return missed
 
 
+def live_report() -> str:
+    """Open paper trades marked to live prices (Kite if logged in today, else delayed Yahoo). Read-only."""
+    from backend import live_quotes
+    from backend.db import get_db
+
+    with get_db() as conn:
+        trades = [dict(r) for r in conn.execute(
+            "SELECT ticker, entry_price, quantity, entry_date FROM paper_trades WHERE status='active' ORDER BY entry_date, ticker")]
+    mtm = live_quotes.mark_to_market(trades)
+    lines = [f"Open paper trades: {mtm['count']}, priced {mtm['priced']}, live from Kite {mtm['live']}"]
+    for r in mtm["rows"]:
+        if r["price"] is None:
+            lines.append(f"  {r['ticker']:<12} no price")
+        else:
+            lines.append(f"  {r['ticker']:<12} {r['entry_price']:>9.2f} -> {r['price']:>9.2f}  {r['pnl_pct']:+6.2f}%  Rs {r['pnl']:+9.2f}  [{r['source']}]")
+    lines.append(f"Unrealised P&L: Rs {mtm['pnl']:+.2f} on Rs {mtm['invested']:.0f} invested")
+    if mtm["live"] < mtm["priced"]:
+        lines.append("Note: some prices are delayed Yahoo closes. Log in to Kite today for live quotes.")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--force", action="store_true")
@@ -241,6 +262,7 @@ def main(argv=None) -> int:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--review", action="store_true", help="print the weekly review now")
     p.add_argument("--safety-check", action="store_true", help="print the read-only safety check")
+    p.add_argument("--live", action="store_true", help="mark open paper trades to live prices (read-only)")
     args = p.parse_args(argv)
     if args.pause or args.resume:
         from backend.paper_rules import set_paused
@@ -253,6 +275,9 @@ def main(argv=None) -> int:
         from backend import paper_review
 
         print(paper_review.weekly_review(now_ist().date()) if args.review else paper_review.safety_check())
+        return 0
+    if args.live:
+        print(live_report())
         return 0
     if args.status:
         from backend.db import get_db
