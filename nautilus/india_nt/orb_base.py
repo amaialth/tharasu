@@ -1,0 +1,169 @@
+"""Opening-range-breakout base for intraday PAPER strategies (index futures, equities).
+
+Shared rules (numbers come from app settings, see subclasses):
+  * Opening range = high/low of 09:15-09:30 IST. Entries only 09:30-14:30 IST.
+  * Buy when the ask breaks above the range high, sell when the bid breaks below the range low.
+  * Stop at the opposite side of the range. Target at rr x range. One trade per instrument per day.
+  * Everything is squared off at 15:15 IST. A daily loss cap (after fees) stops new entries.
+Orders go to Nautilus's sandbox venue: simulated fills against live quotes, never to a broker.
+This is a plain baseline to exercise the whole path, not a claim of edge.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, time as dtime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from nautilus_trader.model.data import QuoteTick
+from nautilus_trader.model.enums import OrderSide
+from nautilus_trader.model.events import PositionClosed, PositionOpened
+from nautilus_trader.model.identifiers import InstrumentId
+from nautilus_trader.model.objects import Quantity
+from nautilus_trader.trading.strategy import Strategy
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from backend import paper_exits as px            # noqa: E402  (stdlib only)
+from india_nt import fno_store as store           # noqa: E402
+
+IST = ZoneInfo("Asia/Kolkata")
+OR_START, OR_END, ENTRY_END, SQUARE_OFF = dtime(9, 15), dtime(9, 30), dtime(14, 30), dtime(15, 15)
+
+
+class ORBBase(Strategy):
+    TABLE = "fno_paper_trades"
+    EVENT = "fno"
+    ALLOW_SHORT = True
+    MAX_RANGE_PCT = 0.02
+
+    def __init__(self, config):
+        super().__init__(config)
+        self._st: dict[InstrumentId, dict] = {}
+        self.log_trades: list[tuple] = []
+
+    # ---- to be provided by subclasses ----
+    def _universe(self) -> list[tuple]:
+        """[(instrument, meta dict)] to trade."""
+        raise NotImplementedError
+
+    def _settings(self) -> dict:
+        """{'on': bool, 'rr': float, 'cap': float, ...}"""
+        raise NotImplementedError
+
+    def _units(self, s: dict, entry: float, rng: float) -> int:
+        """Order size in units (0 = skip)."""
+        raise NotImplementedError
+
+    def _max_open(self) -> int:
+        return 10**6
+
+    # ---- setup ----
+    def on_start(self) -> None:
+        store.ensure()
+        px.ensure_tables()
+        n = store.orphan_open_trades(self.TABLE)
+        if n:
+            self.log.warning(f"{n} trade(s) were open when the node last stopped; marked orphaned")
+        for inst, meta in self._universe():
+            self._st[inst.id] = {**meta, "hi": None, "lo": None, "day": None, "phase": "wait", "side": None,
+                                 "stop": None, "target": None, "db": None, "why": None}
+            self.subscribe_quote_ticks(inst.id)
+            self.log.info(f"trading {inst.id} ({meta})")
+
+    def _now(self) -> datetime:
+        return datetime.fromtimestamp(self.clock.timestamp_ns() / 1e9, tz=IST)
+
+    def _utc(self) -> str:
+        return self._now().astimezone(timezone.utc).isoformat(timespec="seconds")
+
+    # ---- data ----
+    def on_quote_tick(self, tick: QuoteTick) -> None:
+        s = self._st.get(tick.instrument_id)
+        if s is None:
+            return
+        now = self._now()
+        if self.config.force_market_hours and now.weekday() >= 5:
+            return
+        t, day = now.time(), now.date().isoformat()
+        if s["day"] != day:
+            s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None)
+        bid, ask = float(tick.bid_price), float(tick.ask_price)
+        if OR_START <= t < OR_END:
+            s["hi"] = ask if s["hi"] is None else max(s["hi"], ask)
+            s["lo"] = bid if s["lo"] is None else min(s["lo"], bid)
+            return
+        if s["phase"] == "in":
+            self._manage(tick.instrument_id, s, bid, ask, t)
+        elif s["phase"] == "wait" and OR_END <= t < ENTRY_END and s["hi"] and s["lo"]:
+            self._maybe_enter(tick.instrument_id, s, bid, ask, day)
+
+    def _open_count(self) -> int:
+        return sum(1 for v in self._st.values() if v["phase"] in ("pending", "in", "closing"))
+
+    def _maybe_enter(self, iid: InstrumentId, s: dict, bid: float, ask: float, day: str) -> None:
+        cfg = self._settings()
+        rng = s["hi"] - s["lo"]
+        if (not cfg["on"] or rng <= 0 or rng / s["hi"] > self.MAX_RANGE_PCT or self._open_count() >= self._max_open()
+                or store.realised_today_ist(day, self.TABLE) <= -cfg["cap"]):
+            return
+        if ask > s["hi"]:
+            side, ref = OrderSide.BUY, ask
+        elif bid < s["lo"] and self.ALLOW_SHORT:
+            side, ref = OrderSide.SELL, bid
+        else:
+            return
+        units = self._units(s, ref, rng)
+        if units <= 0:
+            s["phase"] = "done"
+            return
+        s.update(phase="pending", side=side)
+        self.submit_order(self.order_factory.market(instrument_id=iid, order_side=side, quantity=Quantity.from_int(units)))
+
+    def _manage(self, iid: InstrumentId, s: dict, bid: float, ask: float, t: dtime) -> None:
+        if t >= SQUARE_OFF:
+            why = "squareoff"
+        elif s["side"] == OrderSide.BUY:
+            why = "stop" if bid <= s["stop"] else "target" if bid >= s["target"] else None
+        else:
+            why = "stop" if ask >= s["stop"] else "target" if ask <= s["target"] else None
+        if why:
+            s.update(phase="closing", why=why)
+            for pos in self.cache.positions_open(instrument_id=iid):
+                self.close_position(pos)
+
+    # ---- fills ----
+    def on_position_opened(self, event: PositionOpened) -> None:
+        s = self._st.get(event.instrument_id)
+        if s is None:
+            return
+        cfg = self._settings()
+        entry = float(event.avg_px_open)
+        rng = s["hi"] - s["lo"]
+        long = event.entry == OrderSide.BUY
+        s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL,
+                 stop=s["lo"] if long else s["hi"], target=entry + cfg["rr"] * rng if long else entry - cfg["rr"] * rng)
+        units = int(event.quantity)
+        lot = s.get("lot", 1)
+        s["db"] = store.open_trade(str(event.instrument_id), s.get("und", event.instrument_id.symbol.value), "LONG" if long else "SHORT",
+                                   units, units // lot, entry, s["stop"], s["target"], self._utc(), self.TABLE)
+        px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_open", entry,
+                        f"{'LONG' if long else 'SHORT'} {units} units at {entry:.2f}, stop {s['stop']:.2f}, target {s['target']:.2f} (paper)")
+
+    def on_position_closed(self, event: PositionClosed) -> None:
+        s = self._st.get(event.instrument_id)
+        if s is None or s["db"] is None:
+            return
+        pnl = float(event.realized_pnl.as_decimal())           # already net of the modelled commissions
+        exit_px = float(event.avg_px_close) if event.avg_px_close is not None else 0.0
+        store.close_trade(s["db"], exit_px, s["why"] or "closed", pnl, 0.0, self._utc(), self.TABLE)
+        px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_close", exit_px,
+                        f"closed at {exit_px:.2f} ({s['why']}), P&L Rs {pnl:+,.0f} after fees (paper)")
+        self.log_trades.append((str(event.instrument_id.symbol), s["why"], pnl))
+        s.update(phase="done", db=None)
+
+    def on_order_rejected(self, event) -> None:
+        for s in self._st.values():
+            if s["phase"] == "pending":
+                s["phase"] = "done"
+                self.log.error(f"order rejected: {event.reason}")

@@ -1,0 +1,193 @@
+"""Historical backtests of the intraday strategies on Upstox 1-minute candles, using the SAME Strategy classes
+as the live node, inside Nautilus's BacktestEngine.
+
+Honest limits, printed with every report:
+  * 1-minute candles carry no order of events inside the minute. Each candle becomes 4 quotes: bullish O,L,H,C and
+    bearish O,H,L,C (the usual convention), so a stop and a target inside one minute resolve against bullish/bearish bars.
+  * Index futures are proxied by the SPOT index (futures trade at a small premium) with the CURRENT lot size.
+  * Spread is a flat assumption; costs are approximations (see instruments_fno / instruments).
+  * No market impact, no partial fills, no circuit limits.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+import tempfile
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "nautilus"))
+TMP = tempfile.mkdtemp(prefix="bt_")
+os.environ["TRADING_AGENT_DB"] = os.path.join(TMP, "bt.db")           # backtests never touch the real database
+
+from nautilus_trader.backtest.engine import BacktestEngine            # noqa: E402
+from nautilus_trader.config import BacktestEngineConfig, LoggingConfig  # noqa: E402
+from nautilus_trader.model.currencies import INR                       # noqa: E402
+from nautilus_trader.model.data import QuoteTick                       # noqa: E402
+from nautilus_trader.model.enums import AccountType, OmsType           # noqa: E402
+from nautilus_trader.model.objects import Money, Price, Quantity       # noqa: E402
+
+from india_nt import history                                           # noqa: E402
+from india_nt.instruments_fno import NFO, load_index_futures           # noqa: E402
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def candles_to_ticks(iid, candles, spread: float, precision: int = 2) -> list[QuoteTick]:
+    ticks = []
+    half = spread / 2
+    for ts, o, h, l, c, _v in candles:
+        t0 = datetime.fromisoformat(ts).timestamp()
+        path = (o, l, h, c) if c >= o else (o, h, l, c)
+        for i, p in enumerate(path):
+            ns = int((t0 + i * 15) * 1e9)
+            ticks.append(QuoteTick(iid, Price(p - half, precision), Price(p + half, precision),
+                                   Quantity.from_int(1000), Quantity.from_int(1000), ns, ns))
+    return ticks
+
+
+def fresh_db(settings: dict | None = None) -> str:
+    path = os.environ["TRADING_AGENT_DB"]
+    if os.path.exists(path):
+        os.remove(path)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    for k, v in (settings or {}).items():
+        con.execute("INSERT INTO settings VALUES (?,?)", (k, str(v)))
+    con.commit()
+    con.close()
+    return path
+
+
+def metrics(rows: list[tuple]) -> dict:
+    """rows: (exit_ts, pnl) net of fees, oldest first."""
+    pnls = [r[1] for r in rows]
+    if not pnls:
+        return {"trades": 0}
+    wins, losses = [p for p in pnls if p > 0], [p for p in pnls if p <= 0]
+    eq = peak = dd = 0.0
+    for p in pnls:
+        eq += p
+        peak = max(peak, eq)
+        dd = max(dd, peak - eq)
+    by_month = defaultdict(float)
+    for ts, p in rows:
+        by_month[ts[:7]] += p
+    return {"trades": len(pnls), "win_rate": round(100 * len(wins) / len(pnls), 1), "net": round(sum(pnls)),
+            "avg_win": round(sum(wins) / len(wins)) if wins else 0, "avg_loss": round(sum(losses) / len(losses)) if losses else 0,
+            "profit_factor": round(sum(wins) / -sum(losses), 2) if losses and sum(losses) < 0 else None,
+            "max_drawdown": round(dd), "months": {k: round(v) for k, v in sorted(by_month.items())}}
+
+
+def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr: float = 1.5, lots: int = 1) -> dict:
+    import importlib
+    import backend.paper_exits as px
+    import india_nt.fno_orb as orb
+    import india_nt.fno_store as fs
+    for m in (px, fs, orb):
+        importlib.reload(m)
+    fresh_db({"fno_rr": rr, "fno_lots": lots, "fno_daily_loss_cap": 10**9})   # cap off: measure the raw rule
+    candles = history.load(index_key, start, end)
+    fc, _key, lot = next(v for k, v in load_index_futures((und,), months=1, now_ms=datetime(2026, 5, 1, tzinfo=IST).timestamp() * 1000).items())
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(10_000_000, INR)], default_leverage=Decimal(1))
+    eng.add_instrument(fc)
+    eng.add_data(candles_to_ticks(fc.id, candles, spread))
+    eng.add_strategy(orb.IndexFutORB(orb.IndexFutORBConfig(underlyings=(und,), roll_days=0)))
+    eng.run()
+    eng.dispose()
+    con = sqlite3.connect(os.environ["TRADING_AGENT_DB"])
+    rows = con.execute("SELECT exit_ts, pnl, reason, side FROM fno_paper_trades WHERE status='closed' ORDER BY exit_ts").fetchall()
+    con.close()
+    out = metrics([(r[0], r[1]) for r in rows])
+    out["reasons"] = {k: sum(1 for r in rows if r[2] == k) for k in {r[2] for r in rows}}
+    out["long_short"] = {"LONG": sum(1 for r in rows if r[3] == "LONG"), "SHORT": sum(1 for r in rows if r[3] == "SHORT")}
+    out["days"] = len({c[0][:10] for c in candles})
+    out["lot"] = lot
+    return out
+
+
+def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5) -> dict:
+    import importlib
+    import backend.paper_exits as px
+    import india_nt.eq_orb as eq
+    import india_nt.fno_store as fs
+    import india_nt.orb_base as ob
+    for m in (px, fs, ob, eq):
+        importlib.reload(m)
+    from india_nt.instruments import NSE, load_equities
+    fresh_db({"eq_rr": rr, "eq_daily_loss_cap": 10**9, "eq_max_positions": 3})
+    eqs = load_equities(list(symbols))
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NSE, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(10_000_000, INR)], default_leverage=Decimal(1))
+    days = set()
+    ticks = []
+    for sym in symbols:
+        inst, key = eqs[sym]
+        eng.add_instrument(inst)
+        candles = history.load(key, start, end)
+        days |= {c[0][:10] for c in candles}
+        ref = candles[len(candles) // 2][4]
+        ticks += candles_to_ticks(inst.id, candles, round(ref * spread_pct, 2))
+    ticks.sort(key=lambda t: t.ts_init)
+    eng.add_data(ticks)
+    eng.add_strategy(eq.EquityIntradayORB(eq.EquityIntradayORBConfig(symbols=tuple(symbols))))
+    eng.run()
+    eng.dispose()
+    con = sqlite3.connect(os.environ["TRADING_AGENT_DB"])
+    rows = con.execute("SELECT exit_ts, pnl, reason, side, instrument FROM eq_intraday_trades WHERE status='closed' ORDER BY exit_ts").fetchall()
+    con.close()
+    out = metrics([(r[0], r[1]) for r in rows])
+    out["reasons"] = {k: sum(1 for r in rows if r[2] == k) for k in {r[2] for r in rows}}
+    out["long_short"] = {"LONG": sum(1 for r in rows if r[3] == "LONG"), "SHORT": sum(1 for r in rows if r[3] == "SHORT")}
+    out["days"] = len(days)
+    return out
+
+
+def split_halves(und, key, start, end, spread, rr=1.5):
+    mid = start + (end - start) / 2
+    return run_fno(und, key, start, mid, spread, rr), run_fno(und, key, mid + timedelta(days=1), end, spread, rr)
+
+
+def fmt(name: str, m: dict) -> str:
+    if not m.get("trades"):
+        return f"{name}: no trades"
+    return (f"{name}: {m['trades']} trades over {m.get('days', '?')} days, win {m['win_rate']}%, net Rs {m['net']:+,}, "
+            f"avg win {m['avg_win']:+,} / avg loss {m['avg_loss']:+,}, profit factor {m['profit_factor']}, max drawdown Rs {m['max_drawdown']:,}, "
+            f"exits {m.get('reasons')}, long/short {m.get('long_short')}")
+
+
+def main_equity(start: date, end: date) -> None:
+    from india_nt.eq_orb import DEFAULT_UNIVERSE
+    mid = start + (end - start) / 2
+    full = run_equity(DEFAULT_UNIVERSE, start, end)
+    print(fmt(f"EQUITY intraday ({len(DEFAULT_UNIVERSE)} stocks) {start}..{end}", full))
+    print(fmt("EQUITY first half ", run_equity(DEFAULT_UNIVERSE, start, mid)))
+    print(fmt("EQUITY second half", run_equity(DEFAULT_UNIVERSE, mid + timedelta(days=1), end)))
+    print("  monthly net:", full.get("months"))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "equity":
+        main_equity(date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 6, 1),
+                    date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date(2026, 12, 11))
+        sys.exit(0)
+    start = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else date(2026, 6, 1)
+    end = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 12, 11)
+    for und, key, spread in (("NIFTY", "NSE_INDEX|Nifty 50", 1.0), ("BANKNIFTY", "NSE_INDEX|Nifty Bank", 2.0)):
+        a, b = split_halves(und, key, start, end, spread)
+        full = run_fno(und, key, start, end, spread)
+        print(fmt(f"{und} full  {start}..{end}", full))
+        print(fmt(f"{und} first half ", a))
+        print(fmt(f"{und} second half", b))
+        print("  monthly net:", full.get("months"))
+        for rr in (1.0, 2.0):
+            print(fmt(f"{und} rr={rr}", run_fno(und, key, start, end, spread, rr)))

@@ -1,0 +1,204 @@
+"""EquityIntradayORB and IndexOptionsORB under Nautilus's BacktestEngine with synthetic quotes."""
+import importlib
+import sqlite3
+import sys
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "nautilus"))
+sys.path.insert(0, str(ROOT))
+
+from nautilus_trader.backtest.engine import BacktestEngine
+from nautilus_trader.config import BacktestEngineConfig, LoggingConfig
+from nautilus_trader.model.currencies import INR
+from nautilus_trader.model.data import QuoteTick
+from nautilus_trader.model.enums import AccountType, OmsType
+from nautilus_trader.model.identifiers import InstrumentId, Symbol
+from nautilus_trader.model.instruments import Equity
+from nautilus_trader.model.objects import Money, Price, Quantity
+
+from india_nt.instruments import EQ_FEE, MIS_MARGIN, NSE
+from india_nt.instruments_fno import NFO, load_index_futures
+from india_nt.instruments_opt import load_index_options
+
+DAY = "2026-12-15"
+NOW_MS = datetime.fromisoformat("2026-12-14T00:00:00+05:30").timestamp() * 1000
+
+
+def ist(hhmm):
+    return datetime.fromisoformat(f"{DAY}T{hhmm}:00+05:30")
+
+
+def q(inst_id, hhmm, bid, ask, sec=0):
+    ns = int((ist(hhmm).timestamp() + sec) * 1e9)
+    return QuoteTick(inst_id, Price(bid, 2), Price(ask, 2), Quantity.from_int(500), Quantity.from_int(500), ns, ns)
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    path = tmp_path / "t.db"
+    monkeypatch.setenv("TRADING_AGENT_DB", str(path))
+    import backend.paper_exits as px
+    import india_nt.fno_store as fs
+    import india_nt.orb_base as ob
+    import india_nt.eq_orb as eq
+    import india_nt.opt_orb as op
+    for m in (px, fs, ob, eq, op):
+        importlib.reload(m)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    con.commit(); con.close()
+    return px, fs, eq, op, path
+
+
+def sql(path, query):
+    con = sqlite3.connect(path)
+    rows = con.execute(query).fetchall()
+    con.close()
+    return rows
+
+
+# ---------------- equity intraday ----------------
+def equity(sym="RELIANCE"):
+    return Equity(InstrumentId(Symbol(sym), NSE), Symbol(sym), INR, 2, Price(0.05, 2), Quantity.from_int(1), 0, 0,
+                  margin_init=MIS_MARGIN, margin_maint=MIS_MARGIN, maker_fee=EQ_FEE, taker_fee=EQ_FEE)
+
+
+def run_eq(eq, ticks_fn, symbols=("RELIANCE",)):
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NSE, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(1_000_000, INR)], default_leverage=Decimal(1))
+    insts = {s: equity(s) for s in symbols}
+    for i in insts.values():
+        eng.add_instrument(i)
+    data = [t for s, i in insts.items() for t in ticks_fn(i.id)]
+    data.sort(key=lambda t: t.ts_init)
+    eng.add_data(data)
+    eng.add_strategy(eq.EquityIntradayORB(eq.EquityIntradayORBConfig(symbols=tuple(symbols))))
+    eng.run()
+    eng.dispose()
+
+
+RANGE_EQ = lambda i: [q(i, "09:15", 2999.5, 3000.5), q(i, "09:20", 3019.5, 3020.5), q(i, "09:25", 2989.5, 2990.5), q(i, "09:29", 3000, 3001)]   # range 2989.5..3020.5 (31)
+
+
+def test_equity_long_breakout_is_sized_by_risk_and_hits_target(env):
+    px, fs, eq, op, path = env
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5), q(i, "10:30", 3080, 3081)])
+    side, units, entry, exit_, why, pnl = sql(path, "SELECT side, units, entry_price, exit_price, reason, pnl FROM eq_intraday_trades")[0]
+    assert (side, why) == ("LONG", "target")
+    assert units == int(1000 // 31) and pnl > 0                     # risk Rs 1,000 / range 31 = 32 shares
+
+
+def test_equity_short_breakdown_stops_out(env):
+    px, fs, eq, op, path = env
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 2984, 2985), q(i, "10:30", 3030, 3031)])
+    side, why, pnl = sql(path, "SELECT side, reason, pnl FROM eq_intraday_trades")[0]
+    assert (side, why) == ("SHORT", "stop") and pnl < 0
+
+
+def test_equity_squares_off_at_1515_and_trades_once_a_day(env):
+    px, fs, eq, op, path = env
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5), q(i, "11:00", 3030, 3031), q(i, "12:00", 2900, 2901), q(i, "15:16", 3035, 3036)])
+    rows = sql(path, "SELECT reason, status FROM eq_intraday_trades")
+    assert len(rows) == 1 and rows[0] in {("squareoff", "closed"), ("stop", "closed")}
+
+
+def test_equity_max_three_positions_at_once(env):
+    px, fs, eq, op, path = env
+    syms = ("RELIANCE", "TCS", "INFY", "SBIN", "ITC")
+    def ticks(i):
+        return RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5)]
+    run_eq(eq, ticks, syms)
+    assert len(sql(path, "SELECT 1 FROM eq_intraday_trades")) == 3
+
+
+def test_equity_disabled_switch(env):
+    px, fs, eq, op, path = env
+    con = sqlite3.connect(path); con.execute("INSERT INTO settings VALUES ('eq_enabled','0')"); con.commit(); con.close()
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5)])
+    assert sql(path, "SELECT 1 FROM eq_intraday_trades") == []
+
+
+# ---------------- options ----------------
+def run_opt(op, fut_quotes, opt_quotes_fn):
+    futs = load_index_futures(("NIFTY",), months=1, now_ms=NOW_MS)
+    fc, _k, lot = futs["NIFTY29DEC26"]
+    opts = load_index_options(26000.0, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(1_000_000, INR)], default_leverage=Decimal(1))
+    eng.add_instrument(fc)
+    for oc, _k, _l in opts.values():
+        eng.add_instrument(oc)
+    data = [q(fc.id, h, b, a) for h, b, a in fut_quotes]
+    data += opt_quotes_fn(opts)
+    data.sort(key=lambda t: t.ts_init)
+    eng.add_data(data)
+    strat = op.IndexOptionsORB(op.IndexOptionsORBConfig(underlying="NIFTY"))
+    eng.add_strategy(strat)
+    eng.run()
+    eng.dispose()
+    return opts
+
+
+FUT_RANGE = [("09:15", 25999.5, 26000.5), ("09:20", 26039.5, 26040.5), ("09:25", 25959.5, 25960.5), ("09:29", 26000, 26001)]
+
+
+def option_series(opts, kind, points):
+    """quotes for every loaded option of `kind` at the given (hh:mm, bid, ask), starting a second after the signal."""
+    out = []
+    for sym, (oc, _k, _l) in opts.items():
+        if sym.endswith(kind):
+            out += [q(oc.id, h, b, a, 1) for h, b, a in points]
+    return out
+
+
+def test_up_break_buys_a_call_and_books_target(env):
+    px, fs, eq, op, path = env
+    run_opt(op, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 100, 101), ("10:00", 130, 131), ("10:30", 165, 166)]))
+    inst, side, units, entry, exit_, why, pnl, status = sql(path, "SELECT instrument, side, units, entry_price, exit_price, reason, pnl, status FROM opt_paper_trades")[0]
+    assert inst.endswith("CE.NFO") and side == "LONG" and status == "closed" and why == "target" and pnl > 0 and units == 65
+
+
+def test_down_break_buys_a_put_and_stops_at_minus_30pct(env):
+    px, fs, eq, op, path = env
+    run_opt(op, FUT_RANGE + [("09:40", 25940, 25941)], lambda o: option_series(o, "PE", [("09:40", 100, 101), ("10:00", 65, 66)]))
+    inst, why, pnl = sql(path, "SELECT instrument, reason, pnl FROM opt_paper_trades")[0]
+    assert inst.endswith("PE.NFO") and why == "stop" and pnl < 0
+
+
+def test_loss_is_capped_at_the_premium(env):
+    px, fs, eq, op, path = env
+    run_opt(op, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 100, 101), ("10:00", 1, 2)]))
+    pnl, units, entry = sql(path, "SELECT pnl, units, entry_price FROM opt_paper_trades")[0]
+    assert pnl >= -(entry * units) * 1.01                         # never worse than the premium paid (plus a hair of fees)
+
+
+def test_wide_spread_or_dear_premium_is_skipped(env):
+    px, fs, eq, op, path = env
+    run_opt(op, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 80, 101)]))          # 23% spread
+    assert sql(path, "SELECT 1 FROM opt_paper_trades") == []
+    px2, fs2, eq2, op2, path2 = env
+    run_opt(op2, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 399, 400)]))        # 400 x 65 = 26,000 > cap
+    assert sql(path2, "SELECT 1 FROM opt_paper_trades") == []
+
+
+def test_only_options_two_or_more_days_out(env):
+    futs = load_index_options(26000.0, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
+    exp = {o.expiration_ns for o, _k, _l in futs.values()}
+    assert len(exp) == 1 and min(exp) > (NOW_MS + 2 * 86400_000) * 1e6          # tomorrow's (Dec 15) expiry is excluded
+
+
+def test_no_broker_path_anywhere():
+    for f in ("opt_orb.py", "eq_orb.py", "orb_base.py", "fno_orb.py"):
+        src = (ROOT / "nautilus/india_nt" / f).read_text().lower()
+        for banned in ("urllib", "requests", "api.upstox", "kiteconnect", "place_order"):
+            assert banned not in src, (f, banned)
+    live = (ROOT / "nautilus/india_nt/run_live.py").read_text()
+    assert live.count("SandboxExecutionClientConfig(venue=") == 2 and 'venue="NFO"' in live and 'venue="NSE"' in live
+    assert "KiteConnect" not in live and "/order" not in live

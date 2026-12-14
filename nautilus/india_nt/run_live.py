@@ -18,18 +18,25 @@ def build() -> TradingNode:
         logging=LoggingConfig(log_level="INFO", use_pyo3=False),
         data_clients={UPSTOX: UpstoxDataClientConfig(symbols=())},       # empty = every NSE equity is loadable
         # Only a SANDBOX venue for index futures (simulated fills on live quotes). Equities have no execution client.
-        exec_clients={"NFO": SandboxExecutionClientConfig(
-            venue="NFO", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN")},
+        exec_clients={
+            "NFO": SandboxExecutionClientConfig(venue="NFO", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN"),
+            "NSE": SandboxExecutionClientConfig(venue="NSE", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN"),
+        },
         strategies=[
             ImportableStrategyConfig(strategy_path="india_nt.reactor:Reactor", config_path="india_nt.reactor:ReactorConfig",
                                      config={"refresh_seconds": 60}),
             ImportableStrategyConfig(strategy_path="india_nt.fno_orb:IndexFutORB", config_path="india_nt.fno_orb:IndexFutORBConfig",
                                      config={"order_id_tag": "ORB"}),
+            ImportableStrategyConfig(strategy_path="india_nt.eq_orb:EquityIntradayORB", config_path="india_nt.eq_orb:EquityIntradayORBConfig",
+                                     config={"order_id_tag": "EQ"}),
+            ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
+                                     config={"order_id_tag": "OPT"}),
         ],
     )
     node = TradingNode(config=config)
     node.add_data_client_factory(UPSTOX, UpstoxLiveDataClientFactory)
     node.add_exec_client_factory("NFO", SandboxLiveExecClientFactory)
+    node.add_exec_client_factory("NSE", SandboxLiveExecClientFactory)
     node.build()
     return node
 

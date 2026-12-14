@@ -9,6 +9,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from decimal import Decimal
+
 from nautilus_trader.model.currencies import INR
 from nautilus_trader.model.identifiers import InstrumentId, Symbol, Venue
 from nautilus_trader.model.instruments import Equity
@@ -16,6 +18,8 @@ from nautilus_trader.model.objects import Price, Quantity
 
 NSE = Venue("NSE")
 URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+MIS_MARGIN = Decimal("0.20")      # intraday (MIS) margin about 5x leverage: an approximation, brokers vary by stock
+EQ_FEE = Decimal("0.00027")       # approx per side: brokerage, STT 0.025% on the sell side averaged, exchange, stamp, GST
 CACHE = Path(os.path.expanduser("~/.tradingagents/cache/NSE.json.gz"))
 
 
@@ -49,6 +53,7 @@ def load_equities(symbols: list[str] | None = None) -> dict[str, tuple[Equity, s
             instrument_id=iid, raw_symbol=Symbol(sym), currency=INR, price_precision=precision,
             price_increment=Price(tick, precision), lot_size=Quantity.from_int(1),
             isin=row.get("isin"), ts_event=0, ts_init=0,
+            margin_init=MIS_MARGIN, margin_maint=MIS_MARGIN, maker_fee=EQ_FEE, taker_fee=EQ_FEE,
         )
         out[sym] = (eq, row["instrument_key"])
     return out

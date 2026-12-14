@@ -121,7 +121,7 @@ def test_equity_reactor_and_data_client_place_no_orders_and_only_sandbox_execute
         for word in ("submit_order", "order_factory", "place_order", "cancel_order", "/order/"):
             assert word not in src, (f, word)
     live = (ROOT / "nautilus/india_nt/run_live.py").read_text()
-    assert "SandboxLiveExecClientFactory" in live and 'exec_clients={"NFO"' in live and live.count("exec_clients") == 1
+    assert "SandboxLiveExecClientFactory" in live and live.count("SandboxExecutionClientConfig(venue=") == 2
     for banned in ("upstox.com/v2/order", "api.upstox.com/v3/order", "KiteConnect"):
         assert banned not in live
 

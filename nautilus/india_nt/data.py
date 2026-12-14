@@ -26,6 +26,7 @@ from nautilus_trader.model.objects import Price, Quantity
 
 from india_nt.instruments import NSE, load_equities
 from india_nt.instruments_fno import load_index_futures
+from india_nt.instruments_opt import load_index_options
 
 UA = "Mozilla/5.0 (paper-trader; read-only quotes)"
 AUTH_URL = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
@@ -41,6 +42,19 @@ def read_token() -> str:
     finally:
         con.close()
     return (row[0] if row and row[0] else "").strip()
+
+
+def index_spot(key: str = "NSE_INDEX|Nifty 50", fallback: float = 26000.0) -> float:
+    """Latest index price (REST last-traded price) used only to choose which option strikes to load."""
+    import urllib.parse
+    try:
+        url = "https://api.upstox.com/v3/market-quote/ltp?" + urllib.parse.urlencode({"instrument_key": key})
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": UA, "Authorization": f"Bearer {read_token()}"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r)["data"]
+        return float(next(iter(data.values()))["last_price"])
+    except Exception:                                    # noqa: BLE001 - a wrong spot only shifts which strikes are loaded
+        return fallback
 
 
 def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
@@ -78,6 +92,9 @@ class UpstoxInstrumentProvider(InstrumentProvider):
         for sym, (fc, key, _lot) in load_index_futures().items():
             self.add(fc)
             self.keys[fc.id] = key
+        for sym, (oc, key, _lot) in load_index_options(index_spot()).items():
+            self.add(oc)
+            self.keys[oc.id] = key
 
 
 class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
