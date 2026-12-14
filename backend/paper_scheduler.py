@@ -233,6 +233,23 @@ def missed_days(today: date, lookback: int = 7) -> list[str]:
     return missed
 
 
+def flush_reactor_events() -> int:
+    """Send unsent reactor events (stop/target hits) to Telegram. Returns how many were sent."""
+    from backend import paper_exits
+
+    events = paper_exits.unsent_events()
+    if not events:
+        return 0
+    mode = paper_exits.rules()["mode"]
+    text = "Paper trade alert (" + mode + " mode)\n" + "\n".join(paper_exits.format_event(e) for e in events)
+    if mode == "alert":
+        text += "\nNothing was closed. Set reactor_mode=auto to let the reactor close paper trades."
+    if notify(text):
+        paper_exits.mark_sent([e["id"] for e in events])
+        return len(events)
+    return 0
+
+
 def live_report() -> str:
     """Open paper trades marked to live prices (Kite if logged in today, else delayed Yahoo). Read-only."""
     from backend import live_quotes
@@ -299,6 +316,10 @@ def main(argv=None) -> int:
                 "SELECT run_date,status,attempts,finished_at,error FROM paper_runs ORDER BY run_date DESC LIMIT 10")]
         print(json.dumps({"runs": rows, "missed_last_7_days": missed_days(now_ist().date())}, indent=1))
         return 0
+    try:
+        flush_reactor_events()
+    except Exception:  # noqa: BLE001 - alerts must never block the daily run
+        pass
     out = run_for_today(force=args.force)
     try:
         out["periodic"] = periodic(now_ist())

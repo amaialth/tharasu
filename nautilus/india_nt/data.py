@@ -1,0 +1,176 @@
+"""Upstox market-data adapter for Nautilus (data only, read-only). Prices come from Upstox's Market Data
+Feed V3 websocket with a read-only extended/analytics token saved in the app. There is no execution client:
+when fills are needed later they will be simulated by Nautilus's sandbox venue, never sent to a broker."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+import urllib.request
+import uuid
+from pathlib import Path
+
+import websockets
+from nautilus_trader.cache.cache import Cache
+from nautilus_trader.common.component import LiveClock, MessageBus
+from nautilus_trader.common.providers import InstrumentProvider
+from nautilus_trader.config import InstrumentProviderConfig
+from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
+from nautilus_trader.live.config import LiveDataClientConfig
+from nautilus_trader.live.data_client import LiveMarketDataClient
+from nautilus_trader.live.factories import LiveDataClientFactory
+from nautilus_trader.model.data import QuoteTick
+from nautilus_trader.model.identifiers import ClientId, InstrumentId
+from nautilus_trader.model.objects import Price, Quantity
+
+from india_nt.instruments import NSE, load_equities
+
+UA = "Mozilla/5.0 (paper-trader; read-only quotes)"
+AUTH_URL = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
+DB = Path("~/.tradingagents/trading_agent.db").expanduser()
+UPSTOX = "UPSTOX"
+
+
+def read_token() -> str:
+    """The token lives in the app's settings table. Never logged."""
+    con = sqlite3.connect(DB, timeout=10)
+    try:
+        row = con.execute("SELECT value FROM settings WHERE key='upstox_analytics_token'").fetchone()
+    finally:
+        con.close()
+    return (row[0] if row and row[0] else "").strip()
+
+
+def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
+    """Protobuf FeedResponse -> {instrument_key: (bid, ask, bid_qty, ask_qty, ltt_ms)}. Skips feeds with no price."""
+    from upstox_client.feeder.proto import MarketDataFeedV3_pb2 as pb
+    msg = pb.FeedResponse()
+    msg.ParseFromString(raw)
+    out = {}
+    for key, feed in msg.feeds.items():
+        ltpc = feed.fullFeed.marketFF.ltpc if feed.HasField("fullFeed") else feed.ltpc
+        ltp = float(ltpc.ltp)
+        if ltp <= 0:
+            continue
+        bid = ask = ltp
+        bq = aq = 1
+        levels = feed.fullFeed.marketFF.marketLevel.bidAskQuote if feed.HasField("fullFeed") else []
+        if len(levels):
+            q = levels[0]
+            if q.bidP > 0 and q.askP > 0 and q.bidP <= q.askP:
+                bid, ask, bq, aq = float(q.bidP), float(q.askP), max(int(q.bidQ), 1), max(int(q.askQ), 1)
+        out[key] = (bid, ask, bq, aq, int(ltpc.ltt or 0))
+    return out
+
+
+class UpstoxInstrumentProvider(InstrumentProvider):
+    def __init__(self, symbols: list[str]):
+        super().__init__(config=InstrumentProviderConfig(load_all=True))
+        self._symbols = symbols
+        self.keys: dict[InstrumentId, str] = {}
+
+    async def load_all_async(self, filters: dict | None = None) -> None:
+        for sym, (eq, key) in load_equities(self._symbols or None).items():
+            self.add(eq)
+            self.keys[eq.id] = key
+
+
+class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
+    symbols: tuple[str, ...] = ()
+
+
+class UpstoxDataClient(LiveMarketDataClient):
+    def __init__(self, loop, msgbus: MessageBus, cache: Cache, clock: LiveClock, provider: UpstoxInstrumentProvider, config):
+        super().__init__(loop=loop, client_id=ClientId(UPSTOX), venue=NSE, msgbus=msgbus, cache=cache, clock=clock,
+                         instrument_provider=provider, config=config)
+        self._provider = provider
+        self._ws = None
+        self._runner: asyncio.Task | None = None
+        self._wanted: set[str] = set()
+        self._by_key: dict[str, InstrumentId] = {}
+        self._last: dict[str, tuple] = {}
+        self._ticks = 0
+        self._next_log = 0.0
+
+    async def _connect(self) -> None:
+        await self._instrument_provider.initialize()
+        for inst in self._provider.list_all():
+            self._handle_data(inst)
+        self._by_key = {key: iid for iid, key in self._provider.keys.items()}
+        self._runner = self.create_task(self._run(), log_msg="upstox feed")
+
+    async def _disconnect(self) -> None:
+        if self._runner:
+            self._runner.cancel()
+        if self._ws:
+            await self._ws.close()
+
+    async def _subscribe_quote_ticks(self, command: SubscribeQuoteTicks) -> None:
+        key = self._provider.keys.get(command.instrument_id)
+        if not key:
+            self._log.error(f"no Upstox key for {command.instrument_id}")
+            return
+        self._wanted.add(key)
+        await self._send("sub", [key])
+
+    async def _unsubscribe_quote_ticks(self, command: UnsubscribeQuoteTicks) -> None:
+        key = self._provider.keys.get(command.instrument_id)
+        if key:
+            self._wanted.discard(key)
+            await self._send("unsub", [key])
+
+    async def _send(self, method: str, keys: list[str]) -> None:
+        if self._ws is None or not keys:
+            return
+        msg = {"guid": uuid.uuid4().hex[:20], "method": method, "data": {"mode": "full", "instrumentKeys": keys}}
+        await self._ws.send(json.dumps(msg).encode())          # binary frame, as the API requires
+
+    def _authorize(self) -> str:
+        req = urllib.request.Request(AUTH_URL, headers={"Accept": "application/json", "User-Agent": UA,
+                                                        "Authorization": f"Bearer {read_token()}"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.load(r)["data"]["authorized_redirect_uri"]
+
+    async def _run(self) -> None:
+        delay = 2
+        while True:
+            try:
+                uri = await self._loop.run_in_executor(None, self._authorize)
+                async with websockets.connect(uri, max_size=None, ping_interval=20) as ws:
+                    self._ws = ws
+                    delay = 2
+                    self._log.info(f"Upstox feed connected, {len(self._wanted)} instruments")
+                    await self._send("sub", sorted(self._wanted))
+                    async for raw in ws:
+                        if isinstance(raw, bytes):
+                            self._on_feed(raw)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:                            # noqa: BLE001 - reconnect on anything
+                self._log.warning(f"Upstox feed dropped ({type(exc).__name__}); retry in {delay}s")
+            finally:
+                self._ws = None
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+    def _on_feed(self, raw: bytes) -> None:
+        now = self._clock.timestamp_ns()
+        if now / 1e9 > self._next_log:
+            self._next_log = now / 1e9 + 30
+            self._log.info(f"Upstox feed alive: {self._ticks} quote ticks so far, {len(self._wanted)} instruments")
+        for key, row in decode_feed(raw).items():
+            iid = self._by_key.get(key)
+            if iid is None or self._last.get(key) == row:
+                continue
+            self._last[key] = row
+            bid, ask, bq, aq, _ = row
+            self._ticks += 1
+            self._handle_data(QuoteTick(iid, Price(bid, 2), Price(ask, 2), Quantity.from_int(bq), Quantity.from_int(aq), now, now))
+
+
+class UpstoxLiveDataClientFactory(LiveDataClientFactory):
+    @staticmethod
+    def create(loop, name, config, msgbus, cache, clock):
+        provider = UpstoxInstrumentProvider(list(config.symbols))
+        return UpstoxDataClient(loop, msgbus, cache, clock, provider, config)
