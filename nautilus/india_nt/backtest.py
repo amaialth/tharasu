@@ -157,6 +157,21 @@ def split_halves(und, key, start, end, spread, rr=1.5):
     return run_fno(und, key, start, mid, spread, rr), run_fno(und, key, mid + timedelta(days=1), end, spread, rr)
 
 
+OUT = Path("~/.tradingagents/backtests").expanduser()
+LIMITS = ["1-minute candles have no order of events inside the minute; each candle becomes 4 quotes (bullish O,L,H,C / bearish O,H,L,C).",
+          "Index futures are proxied by the SPOT index, with the current lot size; the real futures trade at a small premium.",
+          "Flat spread and approximate costs; no market impact, partial fills or circuit limits.",
+          "Rules were chosen before looking at these results; the first-half / second-half split is the only out-of-sample check."]
+
+
+def save(name: str, title: str, start, end, results: dict) -> None:
+    import json
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{name}.json").write_text(json.dumps({
+        "name": name, "title": title, "start": str(start), "end": str(end),
+        "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "limits": LIMITS, "results": results}, indent=1))
+
+
 def fmt(name: str, m: dict) -> str:
     if not m.get("trades"):
         return f"{name}: no trades"
@@ -170,9 +185,13 @@ def main_equity(start: date, end: date) -> None:
     mid = start + (end - start) / 2
     full = run_equity(DEFAULT_UNIVERSE, start, end)
     print(fmt(f"EQUITY intraday ({len(DEFAULT_UNIVERSE)} stocks) {start}..{end}", full))
-    print(fmt("EQUITY first half ", run_equity(DEFAULT_UNIVERSE, start, mid)))
-    print(fmt("EQUITY second half", run_equity(DEFAULT_UNIVERSE, mid + timedelta(days=1), end)))
+    h1 = run_equity(DEFAULT_UNIVERSE, start, mid)
+    h2 = run_equity(DEFAULT_UNIVERSE, mid + timedelta(days=1), end)
+    print(fmt("EQUITY first half ", h1))
+    print(fmt("EQUITY second half", h2))
     print("  monthly net:", full.get("months"))
+    save("equity_intraday", f"Equity intraday opening-range breakout, {len(DEFAULT_UNIVERSE)} stocks", start, end,
+         {"full period": full, "first half": h1, "second half": h2})
 
 
 if __name__ == "__main__":
@@ -185,6 +204,9 @@ if __name__ == "__main__":
     for und, key, spread in (("NIFTY", "NSE_INDEX|Nifty 50", 1.0), ("BANKNIFTY", "NSE_INDEX|Nifty Bank", 2.0)):
         a, b = split_halves(und, key, start, end, spread)
         full = run_fno(und, key, start, end, spread)
+        save(f"futures_{und.lower()}", f"{und} index futures opening-range breakout (spot proxy)", start, end,
+             {"full period": full, "first half": a, "second half": b,
+              "reward:risk 1.0": run_fno(und, key, start, end, spread, 1.0), "reward:risk 2.0": run_fno(und, key, start, end, spread, 2.0)})
         print(fmt(f"{und} full  {start}..{end}", full))
         print(fmt(f"{und} first half ", a))
         print(fmt(f"{und} second half", b))
