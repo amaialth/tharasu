@@ -82,7 +82,8 @@ def _upstox_ltp(symbols: list[str]) -> dict[str, float]:
         if not by_key:
             return {}
         url = LTP_URL + "?" + urllib.parse.urlencode({"instrument_key": ",".join(by_key)})
-        req = urllib.request.Request(url, headers={"Accept": "application/json", "Authorization": f"Bearer {token}"})
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "Authorization": f"Bearer {token}",
+                                                  "User-Agent": "Mozilla/5.0 (paper-trader; read-only quotes)"})
         with urllib.request.urlopen(req, timeout=15) as r:
             data = (json.load(r) or {}).get("data") or {}
     except Exception as exc:                           # noqa: BLE001 - bad token, network, rate limit

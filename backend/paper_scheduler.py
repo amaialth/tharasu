@@ -242,7 +242,7 @@ def live_report() -> str:
         trades = [dict(r) for r in conn.execute(
             "SELECT ticker, entry_price, quantity, entry_date FROM paper_trades WHERE status='active' ORDER BY entry_date, ticker")]
     mtm = live_quotes.mark_to_market(trades)
-    lines = [f"Open paper trades: {mtm['count']}, priced {mtm['priced']}, live from Kite {mtm['live']}"]
+    lines = [f"Open paper trades: {mtm['count']}, priced {mtm['priced']}, live broker quotes {mtm['live']}"]
     for r in mtm["rows"]:
         if r["price"] is None:
             lines.append(f"  {r['ticker']:<12} no price")
@@ -250,7 +250,7 @@ def live_report() -> str:
             lines.append(f"  {r['ticker']:<12} {r['entry_price']:>9.2f} -> {r['price']:>9.2f}  {r['pnl_pct']:+6.2f}%  Rs {r['pnl']:+9.2f}  [{r['source']}]")
     lines.append(f"Unrealised P&L: Rs {mtm['pnl']:+.2f} on Rs {mtm['invested']:.0f} invested")
     if mtm["live"] < mtm["priced"]:
-        lines.append("Note: some prices are delayed Yahoo closes. Log in to Kite today for live quotes.")
+        lines.append("Note: some prices are delayed Yahoo closes. Check the Upstox token or log in to Kite for live quotes.")
     return "\n".join(lines)
 
 
