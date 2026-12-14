@@ -242,12 +242,33 @@ def flush_reactor_events() -> int:
         return 0
     mode = paper_exits.rules()["mode"]
     text = "Paper trade alert (" + mode + " mode)\n" + "\n".join(paper_exits.format_event(e) for e in events)
-    if mode == "alert":
+    if mode == "alert" and any(e["kind"] in ("stop", "target", "time") for e in events):
         text += "\nNothing was closed. Set reactor_mode=auto to let the reactor close paper trades."
     if notify(text):
         paper_exits.mark_sent([e["id"] for e in events])
         return len(events)
     return 0
+
+
+def fno_report() -> str:
+    import sqlite3
+
+    from backend import paper_exits
+
+    con = sqlite3.connect(paper_exits.DB_PATH)
+    try:
+        rows = con.execute("SELECT instrument, side, units, entry_price, exit_price, reason, pnl, status, entry_ts "
+                           "FROM fno_paper_trades ORDER BY id DESC LIMIT 20").fetchall()
+        total = con.execute("SELECT COALESCE(SUM(pnl),0), COUNT(*) FROM fno_paper_trades WHERE status='closed'").fetchone()
+    except sqlite3.OperationalError:
+        return "No index-futures paper trades yet (the table is created when the node first runs)."
+    finally:
+        con.close()
+    lines = [f"Index futures paper trades: {total[1]} closed, net P&L Rs {total[0]:+,.0f} (after approximate fees)"]
+    for i, side, units, e, x, why, pnl, status, ts in rows:
+        lines.append(f"  {ts[:16]}  {i:<18} {side:<5} {units:>4}u  in {e:.2f}  out {x if x is None else format(x, '.2f')}  {why or status}  "
+                     f"{'' if pnl is None else format(pnl, '+,.0f')}")
+    return "\n".join(lines)
 
 
 def live_report() -> str:
@@ -280,6 +301,7 @@ def main(argv=None) -> int:
     p.add_argument("--review", action="store_true", help="print the weekly review now")
     p.add_argument("--safety-check", action="store_true", help="print the read-only safety check")
     p.add_argument("--live", action="store_true", help="mark open paper trades to live prices (read-only)")
+    p.add_argument("--fno", action="store_true", help="show index-futures paper trades (read-only)")
     p.add_argument("--set-upstox-token", action="store_true", help="read an Upstox analytics token from stdin and store it")
     args = p.parse_args(argv)
     if args.pause or args.resume:
@@ -303,6 +325,9 @@ def main(argv=None) -> int:
             return 1
         set_setting("upstox_analytics_token", token)          # never printed or logged
         print(f"Upstox analytics token saved ({len(token)} characters). Test with: --live")
+        return 0
+    if args.fno:
+        print(fno_report())
         return 0
     if args.live:
         print(live_report())

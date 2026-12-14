@@ -28,6 +28,10 @@ def _rows() -> list[dict]:
         return json.load(f)
 
 
+def instrument_rows() -> list[dict]:
+    return _rows()
+
+
 def load_equities(symbols: list[str] | None = None) -> dict[str, tuple[Equity, str]]:
     """symbol -> (Equity, Upstox instrument key). Prices tick in the exchange's own tick size."""
     want = {s.upper() for s in symbols} if symbols else None
@@ -38,7 +42,7 @@ def load_equities(symbols: list[str] | None = None) -> dict[str, tuple[Equity, s
         sym = row["trading_symbol"]
         if want is not None and sym not in want:
             continue
-        tick = float(row.get("tick_size") or 5) / 100.0 if float(row.get("tick_size") or 5) >= 1 else float(row["tick_size"])
+        tick = float(row.get("tick_size") or 5) / 100.0        # Upstox gives the tick in paise
         precision = 2
         iid = InstrumentId(Symbol(sym), NSE)
         eq = Equity(

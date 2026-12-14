@@ -1,8 +1,11 @@
-"""Live node: Upstox quotes in, Reactor watching the open paper trades. Paper only, no execution client.
+"""Live node: Upstox quotes in; Reactor (equity stop/target alerts) and IndexFutORB (index futures, simulated fills).
+Paper only: the only execution client is Nautilus's sandbox venue.
 
 Run:  nautilus/.venv-naut/bin/python -m india_nt.run_live      (from the nautilus/ folder)
 """
 
+from nautilus_trader.adapters.sandbox.config import SandboxExecutionClientConfig
+from nautilus_trader.adapters.sandbox.factory import SandboxLiveExecClientFactory
 from nautilus_trader.config import ImportableStrategyConfig, LoggingConfig, TradingNodeConfig
 from nautilus_trader.live.node import TradingNode
 
@@ -14,13 +17,19 @@ def build() -> TradingNode:
         trader_id="IND-PAPER-001",
         logging=LoggingConfig(log_level="INFO", use_pyo3=False),
         data_clients={UPSTOX: UpstoxDataClientConfig(symbols=())},       # empty = every NSE equity is loadable
-        exec_clients={},                                                  # NO execution client: nothing can trade
-        strategies=[ImportableStrategyConfig(
-            strategy_path="india_nt.reactor:Reactor", config_path="india_nt.reactor:ReactorConfig",
-            config={"refresh_seconds": 60})],
+        # Only a SANDBOX venue for index futures (simulated fills on live quotes). Equities have no execution client.
+        exec_clients={"NFO": SandboxExecutionClientConfig(
+            venue="NFO", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN")},
+        strategies=[
+            ImportableStrategyConfig(strategy_path="india_nt.reactor:Reactor", config_path="india_nt.reactor:ReactorConfig",
+                                     config={"refresh_seconds": 60}),
+            ImportableStrategyConfig(strategy_path="india_nt.fno_orb:IndexFutORB", config_path="india_nt.fno_orb:IndexFutORBConfig",
+                                     config={"order_id_tag": "ORB"}),
+        ],
     )
     node = TradingNode(config=config)
     node.add_data_client_factory(UPSTOX, UpstoxLiveDataClientFactory)
+    node.add_exec_client_factory("NFO", SandboxLiveExecClientFactory)
     node.build()
     return node
 

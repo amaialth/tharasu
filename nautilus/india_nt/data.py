@@ -25,6 +25,7 @@ from nautilus_trader.model.identifiers import ClientId, InstrumentId
 from nautilus_trader.model.objects import Price, Quantity
 
 from india_nt.instruments import NSE, load_equities
+from india_nt.instruments_fno import load_index_futures
 
 UA = "Mozilla/5.0 (paper-trader; read-only quotes)"
 AUTH_URL = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
@@ -74,6 +75,9 @@ class UpstoxInstrumentProvider(InstrumentProvider):
         for sym, (eq, key) in load_equities(self._symbols or None).items():
             self.add(eq)
             self.keys[eq.id] = key
+        for sym, (fc, key, _lot) in load_index_futures().items():
+            self.add(fc)
+            self.keys[fc.id] = key
 
 
 class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
@@ -82,7 +86,7 @@ class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
 
 class UpstoxDataClient(LiveMarketDataClient):
     def __init__(self, loop, msgbus: MessageBus, cache: Cache, clock: LiveClock, provider: UpstoxInstrumentProvider, config):
-        super().__init__(loop=loop, client_id=ClientId(UPSTOX), venue=NSE, msgbus=msgbus, cache=cache, clock=clock,
+        super().__init__(loop=loop, client_id=ClientId(UPSTOX), venue=None, msgbus=msgbus, cache=cache, clock=clock,
                          instrument_provider=provider, config=config)
         self._provider = provider
         self._ws = None

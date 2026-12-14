@@ -115,11 +115,15 @@ def test_no_move_no_event(db):
     assert events(path) == []
 
 
-def test_reactor_places_no_orders():
-    src = (ROOT / "nautilus/india_nt/reactor.py").read_text() + (ROOT / "nautilus/india_nt/data.py").read_text() \
-        + (ROOT / "nautilus/india_nt/run_live.py").read_text()
-    for word in ("submit_order", "order_factory", "place_order", "SandboxExecution", "exec_clients={\"", "cancel_order"):
-        assert word not in src
+def test_equity_reactor_and_data_client_place_no_orders_and_only_sandbox_executes():
+    for f in ("reactor.py", "data.py"):
+        src = (ROOT / "nautilus/india_nt" / f).read_text()
+        for word in ("submit_order", "order_factory", "place_order", "cancel_order", "/order/"):
+            assert word not in src, (f, word)
+    live = (ROOT / "nautilus/india_nt/run_live.py").read_text()
+    assert "SandboxLiveExecClientFactory" in live and 'exec_clients={"NFO"' in live and live.count("exec_clients") == 1
+    for banned in ("upstox.com/v2/order", "api.upstox.com/v3/order", "KiteConnect"):
+        assert banned not in live
 
 
 def test_decode_feed_reads_protobuf():
