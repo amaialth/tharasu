@@ -65,6 +65,8 @@ class ORBBase(Strategy):
         n = store.orphan_open_trades(self.TABLE)
         if n:
             self.log.warning(f"{n} trade(s) were open when the node last stopped; marked orphaned")
+        from india_nt import status
+        status.STRATS[type(self).__name__] = self
         for inst, meta in self._universe():
             self._st[inst.id] = {**meta, "hi": None, "lo": None, "day": None, "phase": "wait", "side": None,
                                  "stop": None, "target": None, "db": None, "why": None}

@@ -6,7 +6,7 @@ Run:  nautilus/.venv-naut/bin/python -m india_nt.run_live      (from the nautilu
 
 from nautilus_trader.adapters.sandbox.config import SandboxExecutionClientConfig
 from nautilus_trader.adapters.sandbox.factory import SandboxLiveExecClientFactory
-from nautilus_trader.config import ImportableStrategyConfig, LoggingConfig, TradingNodeConfig
+from nautilus_trader.config import ImportableActorConfig, ImportableStrategyConfig, LoggingConfig, TradingNodeConfig
 from nautilus_trader.live.node import TradingNode
 
 from india_nt.data import UPSTOX, UpstoxDataClientConfig, UpstoxLiveDataClientFactory
@@ -22,6 +22,7 @@ def build() -> TradingNode:
             "NFO": SandboxExecutionClientConfig(venue="NFO", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN"),
             "NSE": SandboxExecutionClientConfig(venue="NSE", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN"),
         },
+        actors=[ImportableActorConfig(actor_path="india_nt.status:Monitor", config_path="india_nt.status:MonitorConfig", config={})],
         strategies=[
             ImportableStrategyConfig(strategy_path="india_nt.reactor:Reactor", config_path="india_nt.reactor:ReactorConfig",
                                      config={"refresh_seconds": 60}),

@@ -58,6 +58,8 @@ class IndexOptionsORB(Strategy):
         self.log_trades: list[tuple] = []
 
     def on_start(self) -> None:
+        from india_nt import status
+        status.STRATS['IndexOptionsORB'] = self
         store.ensure()
         px.ensure_tables()
         n = store.orphan_open_trades(TABLE)

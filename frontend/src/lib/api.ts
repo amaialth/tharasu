@@ -182,6 +182,7 @@ export const verifyUpstoxToken = () => fetchAPI(`/api/upstox/verify`, { method: 
 export const removeUpstoxToken = () => fetchAPI(`/api/upstox/token`, { method: "DELETE" });
 // Intraday paper trading (futures, equity, options) and saved backtests
 export const getIntradaySummary = () => fetchAPI(`/api/intraday/summary`);
+export const getIntradayLive = () => fetchAPI(`/api/intraday/live`);
 export const getIntradayBacktests = () => fetchAPI(`/api/intraday/backtests`);
 export const updateIntradayRule = (key: string, value: string) =>
   fetchAPI(`/api/intraday/rules`, { method: "PUT", body: JSON.stringify({ key, value }) });

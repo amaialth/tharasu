@@ -5,6 +5,7 @@ when fills are needed later they will be simulated by Nautilus's sandbox venue, 
 from __future__ import annotations
 
 import asyncio
+import time
 import json
 import sqlite3
 import urllib.request
@@ -16,6 +17,7 @@ from nautilus_trader.cache.cache import Cache
 from nautilus_trader.common.component import LiveClock, MessageBus
 from nautilus_trader.common.providers import InstrumentProvider
 from nautilus_trader.config import InstrumentProviderConfig
+from india_nt import status
 from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
 from nautilus_trader.live.config import LiveDataClientConfig
 from nautilus_trader.live.data_client import LiveMarketDataClient
@@ -161,6 +163,8 @@ class UpstoxDataClient(LiveMarketDataClient):
                 async with websockets.connect(uri, max_size=None, ping_interval=20) as ws:
                     self._ws = ws
                     delay = 2
+                    status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time())
+                    status.FEED["reconnects"] += 1
                     self._log.info(f"Upstox feed connected, {len(self._wanted)} instruments")
                     await self._send("sub", sorted(self._wanted))
                     async for raw in ws:
@@ -172,6 +176,7 @@ class UpstoxDataClient(LiveMarketDataClient):
                 self._log.warning(f"Upstox feed dropped ({type(exc).__name__}); retry in {delay}s")
             finally:
                 self._ws = None
+                status.FEED["connected"] = False
             await asyncio.sleep(delay)
             delay = min(delay * 2, 60)
 
@@ -187,6 +192,7 @@ class UpstoxDataClient(LiveMarketDataClient):
             self._last[key] = row
             bid, ask, bq, aq, _ = row
             self._ticks += 1
+            status.FEED.update(ticks=self._ticks, last_tick=time.time())
             self._handle_data(QuoteTick(iid, Price(bid, 2), Price(ask, 2), Quantity.from_int(bq), Quantity.from_int(aq), now, now))
 
 

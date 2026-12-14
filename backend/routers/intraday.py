@@ -110,3 +110,15 @@ def backtests():
         except (OSError, ValueError):
             continue
     return {"backtests": items}
+
+
+@router.get("/live")
+def live():
+    """Latest snapshot written by the Nautilus node (read-only). Stale or missing means the node is not running."""
+    f = Path("~/.tradingagents/live_status.json").expanduser()
+    try:
+        snap = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {"running": False, "snapshot": None}
+    age = time.time() - snap.get("ts", 0)
+    return {"running": age < 15, "age": round(age, 1), "snapshot": snap}
