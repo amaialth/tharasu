@@ -5,6 +5,7 @@ import { getConfig } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LLMSettings } from "@/components/settings/LLMSettings";
+import { UpstoxSettings } from "@/components/settings/UpstoxSettings";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { statusColors } from "@/lib/status-colors";
 
@@ -94,6 +95,9 @@ export default function SettingsPage() {
 
       {/* Unified Models & Keys — provider chips + inline keys + set-default */}
       <LLMSettings />
+
+      {/* Upstox read-only token for live paper-trading prices */}
+      <UpstoxSettings />
 
       <div>
         <h2 className="text-lg font-semibold">System Configuration</h2>

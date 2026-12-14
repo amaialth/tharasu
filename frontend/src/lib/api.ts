@@ -174,6 +174,12 @@ export const saveKiteCredentials = (data: { api_key: string; api_secret: string 
   fetchAPI(`/api/kite/credentials`, { method: "PUT", body: JSON.stringify(data) });
 export const getKiteLoginUrl = () => fetchAPI(`/api/kite/login-url`);
 export const logoutKite = () => fetchAPI(`/api/kite/logout`, { method: "POST" });
+// Upstox read-only market-data token (saved in the app, never returned by the API)
+export const getUpstoxStatus = () => fetchAPI(`/api/upstox/status`);
+export const saveUpstoxToken = (token: string) =>
+  fetchAPI(`/api/upstox/token`, { method: "PUT", body: JSON.stringify({ token }) });
+export const verifyUpstoxToken = () => fetchAPI(`/api/upstox/verify`, { method: "POST" });
+export const removeUpstoxToken = () => fetchAPI(`/api/upstox/token`, { method: "DELETE" });
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
 export const runEquityPortfolioReview = () =>
   fetchAPI(`/api/equity-portfolio/reviews`, { method: "POST" });
