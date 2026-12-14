@@ -263,6 +263,7 @@ def main(argv=None) -> int:
     p.add_argument("--review", action="store_true", help="print the weekly review now")
     p.add_argument("--safety-check", action="store_true", help="print the read-only safety check")
     p.add_argument("--live", action="store_true", help="mark open paper trades to live prices (read-only)")
+    p.add_argument("--set-upstox-token", action="store_true", help="read an Upstox analytics token from stdin and store it")
     args = p.parse_args(argv)
     if args.pause or args.resume:
         from backend.paper_rules import set_paused
@@ -275,6 +276,16 @@ def main(argv=None) -> int:
         from backend import paper_review
 
         print(paper_review.weekly_review(now_ist().date()) if args.review else paper_review.safety_check())
+        return 0
+    if args.set_upstox_token:
+        from backend.db import set_setting
+
+        token = sys.stdin.readline().strip()
+        if len(token) < 20 or " " in token:
+            print("that does not look like a token; nothing saved")
+            return 1
+        set_setting("upstox_analytics_token", token)          # never printed or logged
+        print(f"Upstox analytics token saved ({len(token)} characters). Test with: --live")
         return 0
     if args.live:
         print(live_report())
