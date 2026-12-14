@@ -26,7 +26,7 @@ class IndexFutORB(ORBBase):
         out, now_ns = [], self.clock.timestamp_ns()
         for und in self.config.underlyings:
             cands = [i for i in self.cache.instruments(venue=NFO)
-                     if getattr(i, "underlying", None) == und and i.expiration_ns > now_ns + self.config.roll_days * 86400 * 10**9]
+                     if type(i).__name__ == "FuturesContract" and getattr(i, "underlying", None) == und and i.expiration_ns > now_ns + self.config.roll_days * 86400 * 10**9]
             if not cands:
                 self.log.error(f"no live contract for {und}")
                 continue

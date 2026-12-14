@@ -202,3 +202,26 @@ def test_no_broker_path_anywhere():
     live = (ROOT / "nautilus/india_nt/run_live.py").read_text()
     assert live.count("SandboxExecutionClientConfig(venue=") == 2 and 'venue="NFO"' in live and 'venue="NSE"' in live
     assert "KiteConnect" not in live and "/order" not in live
+
+
+def test_futures_strategy_never_picks_an_option_contract(env):
+    """Regression: options also carry underlying='NIFTY'; the futures strategy must still pick the FUTURE."""
+    px, fs, eq, op, path = env
+    import india_nt.fno_orb as fo
+    importlib.reload(fo)
+    futs = load_index_futures(("NIFTY",), months=1, now_ms=NOW_MS)
+    fc, _k, lot = futs["NIFTY29DEC26"]
+    opts = load_index_options(26000.0, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(1_000_000, INR)], default_leverage=Decimal(1))
+    eng.add_instrument(fc)
+    for oc, _k2, _l in opts.values():
+        eng.add_instrument(oc)
+    eng.add_data([q(fc.id, "09:15", 25999.5, 26000.5)])
+    strat = fo.IndexFutORB(fo.IndexFutORBConfig(underlyings=("NIFTY",)))
+    eng.add_strategy(strat)
+    eng.run()
+    chosen = [str(i) for i in strat._st]
+    eng.dispose()
+    assert chosen == ["NIFTY29DEC26.NFO"]
