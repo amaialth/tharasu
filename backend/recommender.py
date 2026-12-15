@@ -666,6 +666,14 @@ def recommend(
         "strong_sells": strong_sells[:20],
     }
 
+    # What past picks with the same stated probability actually won, for display.
+    try:
+        from backend.confidence_calibration import annotate_with_calibration
+        for key in ("strong_buys", "buys", "sells", "strong_sells"):
+            annotate_with_calibration(result[key])
+    except Exception as e:
+        print(f"[Recommender] calibration annotate failed: {e}", flush=True)
+
     # Shadow-record every STRONG BUY + HIGH-conf BUY for counterfactual learning.
     # Idempotent (PRIMARY KEY ticker+signal_date) so multiple recommend() calls
     # in a day are safe. Best-effort, never raises.

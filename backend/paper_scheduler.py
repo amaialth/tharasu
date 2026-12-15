@@ -193,8 +193,12 @@ def _once(key: str, token: str) -> bool:
     return True
 
 
+VERDICT_SNAPSHOT_AT = dtime(15, 45)
+
+
 def periodic(now: datetime) -> list[str]:
-    """Friday weekly review (17:15 IST) and first-trading-day-of-month safety check (17:00 IST)."""
+    """Daily verdict snapshot (15:45 IST), Friday weekly review (17:15 IST) and
+    first-trading-day-of-month safety check (17:00 IST)."""
     from backend import paper_review
     from tradingagents.utils.market_calendar import is_trading_day
 
@@ -202,6 +206,15 @@ def periodic(now: datetime) -> list[str]:
     day = now.date()
     if not is_trading_day(day):
         return sent
+    # The verdict used to be snapshotted only when someone opened the
+    # dashboard, so days nobody opened it (3 to 13 Dec 2026) were missing from
+    # Verdict calibration. This job runs every 15 minutes, so take it after the close.
+    if now.time() >= VERDICT_SNAPSHOT_AT and _once("verdict_snapshot_last", day.isoformat()):
+        from backend import verdict_calibration
+
+        verdict_calibration.snapshot_today()
+        verdict_calibration.backfill_outcomes()
+        sent.append("verdict_snapshot")
     if day.weekday() == 4 and now.time() >= dtime(17, 15) and _once("paper_review_last", day.isoformat()):
         notify(paper_review.weekly_review(day))
         sent.append("weekly_review")
