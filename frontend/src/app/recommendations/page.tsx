@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getRecommendations, openPaperTrade } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ const recommendationsHelp = [
   },
   {
     question: "How to use the recommendations?",
-    answer: "Simple workflow:\n\n1. Run the recommender (takes ~30 sec for NIFTY 100)\n2. Focus on STRONG BUY / STRONG SELL first (highest confidence)\n3. Click \"View Signals\" on interesting ones to see WHY it's recommended\n4. Click \"Analyze\" to run AI analysis (Rs.15-25) on top 2-3 candidates\n5. Only take trades where AI agrees with the recommendation\n\nThe key benefit: you go from scanning 100 stocks manually to a ranked list of ~5-20 high-conviction trade ideas in 30 seconds.",
+    answer: "Simple workflow:\n\n1. Run the recommender (takes ~30 sec for NIFTY 100)\n2. Focus on STRONG BUY / STRONG SELL first (highest confidence)\n3. Click \"View Signals\" on interesting ones to see WHY it's recommended\n4. Click \"Analyze\" to run AI analysis (paid) on top 2-3 candidates\n5. Only take trades where AI agrees with the recommendation\n\nThe key benefit: you go from scanning 100 stocks manually to a ranked list of ~5-20 high-conviction trade ideas in 30 seconds.",
   },
   {
     question: "What does \"Confidence\" mean?",
@@ -237,12 +237,29 @@ export default function RecommendationsPage() {
   const [minSignals, setMinSignals] = useState(2);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<RecommendationsResponse | null>(null);
+  // Show the latest scan on arrival (Today usually ran it a moment ago), so
+  // this page no longer sits blank while Today lists picks.
+  const [autoLoading, setAutoLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    (getRecommendations("nifty100", 2) as Promise<RecommendationsResponse>)
+      .then((result) => {
+        if (alive) setData((current) => current ?? result);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setAutoLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleRun = async () => {
     setLoading(true);
     setData(null);
     try {
-      const result = (await getRecommendations(universe, minSignals)) as RecommendationsResponse;
+      const result = (await getRecommendations(universe, minSignals, true)) as RecommendationsResponse;
       setData(result);
     } catch (e) {
       toast.error(errorMessage(e, "Failed to get recommendations"));
@@ -399,7 +416,11 @@ export default function RecommendationsPage() {
       {!data && !loading && (
         <Card className="h-[200px] flex items-center justify-center">
           <CardContent className="text-center">
-            <p className="text-muted-foreground">Click &quot;Get Recommendations&quot; to scan all {universe.toUpperCase()} stocks and get ranked trade ideas.</p>
+            <p className="text-muted-foreground">
+              {autoLoading
+                ? "Loading the latest scan..."
+                : <>Click &quot;Get Recommendations&quot; to scan all {universe.toUpperCase()} stocks and get ranked trade ideas.</>}
+            </p>
             <p className="text-xs text-muted-foreground mt-2">
               This replaces manual checking of Scanner + Strategies + Charts. One click, full analysis, ranked list.
             </p>

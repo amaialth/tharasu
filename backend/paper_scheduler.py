@@ -222,6 +222,12 @@ def periodic(now: datetime) -> list[str]:
     if first and now.time() >= dtime(17, 0) and _once("paper_safety_last", day.strftime("%Y-%m")):
         notify(paper_review.safety_check())
         sent.append("safety_check")
+    # Score AI analyses nobody logged a P&L for (5 trading days on), once a day.
+    if now.time() >= dtime(16, 0) and _once("analysis_outcomes_last", day.isoformat()):
+        from backend.analysis_outcomes import auto_log_outcomes
+
+        auto_log_outcomes()
+        sent.append("analysis_outcomes")
     return sent
 
 

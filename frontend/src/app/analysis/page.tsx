@@ -18,6 +18,7 @@ import { HelpSection } from "@/components/HelpSection";
 import { analysisHelp } from "@/lib/help-content";
 import { Loader2, Play, RotateCcw, History, Calculator } from "lucide-react";
 import { NextStep } from "@/components/NextStep";
+import Link from "next/link";
 import { PositionSizeCalculator } from "@/components/PositionSizeCalculator";
 
 export default function AnalysisPage() {
@@ -64,13 +65,14 @@ function AnalysisPageInner() {
   const [language, setLanguage] = useState("English");
   const [calcOpen, setCalcOpen] = useState(false);
 
-  const handleRun = () => {
+  const handleRun = (force = false) => {
     if (!tickerInput.trim()) return;
     analysis.start(tickerInput.trim(), tradeDateInput, {
       analysts: selectedAnalysts,
       max_debate_rounds: depth,
       max_risk_discuss_rounds: depth,
       output_language: language,
+      force,
     });
   };
 
@@ -120,7 +122,7 @@ function AnalysisPageInner() {
               />
             </div>
             <Button
-              onClick={handleRun}
+              onClick={() => handleRun()}
               disabled={analysis.status === "running" || !tickerInput.trim()}
               className="h-10"
             >
@@ -150,6 +152,25 @@ function AnalysisPageInner() {
         onLanguageChange={setLanguage}
         disabled={analysis.status === "running"}
       />
+
+      {/* Same ticker and date already analysed recently: nothing was charged */}
+      {analysis.reusedTaskId && (
+        <Card>
+          <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <span>
+              {analysis.ticker} was already analysed for {analysis.tradeDate} in the last 12 hours, so this didn&apos;t run again or cost anything.
+            </span>
+            <span className="flex gap-2">
+              <Link href={`/analysis/${analysis.reusedTaskId}`}>
+                <Button size="sm">Open it</Button>
+              </Link>
+              <Button size="sm" variant="outline" onClick={() => handleRun(true)}>
+                Run again
+              </Button>
+            </span>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Error */}
       {analysis.error && (

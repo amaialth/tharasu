@@ -8,6 +8,7 @@ import { LLMSettings } from "@/components/settings/LLMSettings";
 import { UpstoxSettings } from "@/components/settings/UpstoxSettings";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { statusColors } from "@/lib/status-colors";
+import { costLabel, useAnalysisCost } from "@/lib/useAnalysisCost";
 
 // GET /api/config → backend/app.py get_config(): a whitelisted slice of DEFAULT_CONFIG.
 // The money limits are read with `?.` below, so they're typed nullable.
@@ -41,6 +42,7 @@ interface SystemConfig {
 
 export default function SettingsPage() {
   const [config, setConfig] = useState<SystemConfig | null>(null);
+  const measuredCost = costLabel(useAnalysisCost());
 
   useEffect(() => {
     getConfig().then((data) => setConfig(data as SystemConfig)).catch(() => {});
@@ -162,7 +164,9 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Each AI analysis runs ~15-17 LLM calls. The cost depends on which models you use.
-            The current setup uses <strong>Haiku</strong> for fast tasks (13 agents) and <strong>Sonnet</strong> for decisions (2 agents).
+            Your current setup uses <strong>{config.quick_think_llm}</strong> for the analysts and debates and{" "}
+            <strong>{config.deep_think_llm}</strong> for research and the final decision ({config.llm_provider}).
+            {measuredCost ? ` Your recent analyses cost ${measuredCost}.` : " The table below is a guide; the Analyze page shows what your runs actually cost once you have run one."}
           </p>
 
           <div className="overflow-x-auto">
@@ -178,7 +182,7 @@ export default function SettingsPage() {
               </thead>
               <tbody className="text-muted-foreground">
                 <tr className="border-b">
-                  <td className="py-2 font-medium text-foreground">Claude Haiku 4.5 + Sonnet (current)</td>
+                  <td className="py-2 font-medium text-foreground">Claude Haiku 4.5 + Sonnet</td>
                   <td className="text-right">$0.80/M + $3/M</td>
                   <td className="text-right">$4/M + $15/M</td>
                   <td className="text-right font-medium text-green-600">Rs.15-25</td>
@@ -240,14 +244,14 @@ export default function SettingsPage() {
             <div className={`p-3 rounded-lg ${statusColors.caution}`}>
               <p className="text-xs font-medium">Paid Features (API cost)</p>
               <ul className="text-xs mt-1 space-y-0.5 opacity-90">
-                <li>AI Analysis (~Rs.15-25 each)</li>
-                <li>AI Backtest (~Rs.15-25 per date)</li>
+                <li>AI Analysis ({measuredCost ?? "see the Analyze page"})</li>
+                <li>AI Backtest (about one analysis per date)</li>
               </ul>
             </div>
             <div className={`p-3 rounded-lg ${statusColors.info}`}>
               <p className="text-xs font-medium">How to Switch Provider</p>
               <p className="text-xs mt-1 opacity-90">
-                Edit <code className="bg-blue-100 dark:bg-blue-900/50 px-1 rounded">tradingagents/default_config.py</code> and change <code className="bg-blue-100 dark:bg-blue-900/50 px-1 rounded">llm_provider</code> to &quot;openai&quot; or &quot;google&quot;. Set the corresponding API key in <code className="bg-blue-100 dark:bg-blue-900/50 px-1 rounded">.env</code>.
+                Pick a provider in Models &amp; Keys at the top of this page, add its key and press Set as default. The choice is saved in the app&apos;s database and overrides <code className="bg-blue-100 dark:bg-blue-900/50 px-1 rounded">.env</code>.
               </p>
             </div>
           </div>

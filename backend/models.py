@@ -12,6 +12,8 @@ class AnalysisRequest(BaseModel):
     max_debate_rounds: int = 1
     max_risk_discuss_rounds: int = 1
     output_language: str = "English"
+    # Run even if the same ticker and date were analysed in the last 12 hours.
+    force: bool = False
 
 
 class AnalysisResponse(BaseModel):

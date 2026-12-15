@@ -368,6 +368,38 @@ def get_analysis_history(limit: int = 50, offset: int = 0) -> list[dict]:
         return [dict(r) for r in rows]
 
 
+def find_recent_analysis(ticker: str, trade_date: str, hours: int = 12) -> dict | None:
+    """The newest analysis of this ticker for this trade date saved in the last `hours`, if any."""
+    with get_db() as conn:
+        row = conn.execute(
+            """SELECT task_id, created_at FROM analysis_history
+               WHERE ticker = ? AND trade_date = ? AND created_at >= datetime('now', ?)
+               ORDER BY created_at DESC LIMIT 1""",
+            (ticker, trade_date, f"-{int(hours)} hours"),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def recent_analysis_costs(limit: int = 10) -> list[float]:
+    """cost_inr measured by StatsCallback for the latest analyses that recorded one, newest first."""
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT stats FROM analysis_history WHERE stats IS NOT NULL ORDER BY created_at DESC LIMIT ?",
+            (limit * 3,),
+        ).fetchall()
+    costs = []
+    for r in rows:
+        try:
+            cost = (json.loads(r["stats"]) or {}).get("cost_inr")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(cost, (int, float)) and cost > 0:
+            costs.append(float(cost))
+        if len(costs) >= limit:
+            break
+    return costs
+
+
 # --- Backtest ---
 
 def save_backtest_run(backtest_id: str, data: dict):
