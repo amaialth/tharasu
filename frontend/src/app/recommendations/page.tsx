@@ -34,6 +34,8 @@ type Recommendation = {
   direction: "STRONG BUY" | "BUY" | "NEUTRAL" | "SELL" | "STRONG SELL";
   confidence: "HIGH" | "MEDIUM" | "LOW";
   success_probability: number;
+  calibrated_probability?: number | null;
+  calibration_trades?: number;
   signals: RecommendationSignal[];
   bullish_signal_count: number;
   bearish_signal_count: number;
@@ -130,11 +132,19 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
                 <Badge variant="outline" className={confidenceStyles[rec.confidence]}>
                   {rec.confidence} confidence
                 </Badge>
-                {rec.success_probability && (
-                  <Badge variant="outline" className={confidenceBadge(rec.success_probability)}>
-                    {rec.success_probability}% estimated success
+                {rec.calibrated_probability != null ? (
+                  <Badge
+                    variant="outline"
+                    className={confidenceBadge(rec.calibrated_probability)}
+                    title={`The engine's formula says ${rec.success_probability}%. Past picks like this won ${rec.calibrated_probability}% (${rec.calibration_trades ?? 0} closed paper trades).`}
+                  >
+                    {rec.calibrated_probability}% won before (formula {rec.success_probability}%)
                   </Badge>
-                )}
+                ) : rec.success_probability ? (
+                  <Badge variant="outline" className={confidenceBadge(rec.success_probability)}>
+                    {rec.success_probability}% estimated, not yet checked against results
+                  </Badge>
+                ) : null}
                 <Badge variant="outline" className="text-xs">
                   Score: {rec.score >= 0 ? "+" : ""}{rec.score}
                 </Badge>

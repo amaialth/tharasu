@@ -10,12 +10,28 @@ Pure statistical analysis, no ML training. Helps user identify:
 All FREE — no AI API calls.
 """
 
+import math
 from datetime import datetime
 from collections import defaultdict
 from backend.db import list_paper_trades, get_analysis_history, get_analysis
 
 
 MIN_SAMPLES = 3  # Minimum trades in a group for insight to be considered meaningful
+# Below this, a group can only be an "early sign". With 3 trades, 3 wins is a
+# 100% win rate whose 80% range runs from about 50% to 100%: it was labelled
+# "Strong edge — trust this" and "Make this a primary filter".
+MIN_CONFIDENT_SAMPLES = 20
+
+
+def _wilson_interval(wins: int, n: int, z: float = 1.28) -> tuple[float, float]:
+    """80% Wilson score interval for a win rate, as fractions in [0, 1]."""
+    if n <= 0:
+        return 0.0, 1.0
+    p = wins / n
+    denom = 1 + z * z / n
+    center = p + z * z / (2 * n)
+    margin = z * math.sqrt((p * (1 - p) + z * z / (4 * n)) / n)
+    return max(0.0, (center - margin) / denom), min(1.0, (center + margin) / denom)
 
 
 def _load_all_trades() -> list[dict]:
@@ -84,11 +100,14 @@ def _compute_group_stats(group: list[dict]) -> dict:
     losses = sum(1 for t in group if t["outcome"] == "loss")
     returns = [t["pnl_pct"] for t in group if t.get("pnl_pct") is not None]
     avg = sum(returns) / len(returns) if returns else 0
+    low, high = _wilson_interval(wins, len(group))
     return {
         "count": len(group),
         "wins": wins,
         "losses": losses,
         "win_rate": round(wins / len(group) * 100, 1) if len(group) > 0 else 0,
+        "win_rate_low": round(low * 100, 1),     # 80% range for the true win rate
+        "win_rate_high": round(high * 100, 1),
         "avg_return": round(avg, 2),
         "best": round(max(returns), 2) if returns else 0,
         "worst": round(min(returns), 2) if returns else 0,
@@ -104,14 +123,21 @@ def _classify_insight(stats: dict, baseline_win_rate: float) -> tuple[str, str]:
     if count < MIN_SAMPLES:
         return "insufficient", "Not enough data"
 
-    # Strong signal
-    if win_rate >= 65 and avg > 1:
-        return "strength", "Strong edge — trust this"
+    if count < MIN_CONFIDENT_SAMPLES:
+        lean = "leans positive" if win_rate >= 55 and avg > 0 else "leans negative" if win_rate < 45 and avg < 0 else "no lean yet"
+        return "neutral", f"Early sign, {lean} ({count} of {MIN_CONFIDENT_SAMPLES} trades needed)"
+
+    low = stats.get("win_rate_low", win_rate)
+    high = stats.get("win_rate_high", win_rate)
+
+    # Strong signal: even the low end of the range beats a coin flip
+    if low >= 55 and avg > 1:
+        return "strength", "Strong edge"
     if win_rate >= 55 and avg > 0.5:
         return "positive", "Works for you"
 
-    # Weakness
-    if win_rate < 40 or avg < -1:
+    # Weakness: even the high end of the range loses
+    if high < 45 or avg < -1:
         return "weakness", "Avoid or fade"
     if win_rate < 50 and avg < 0:
         return "caution", "Marginal — be selective"
@@ -264,6 +290,10 @@ def analyze_trades() -> dict:
     for t in trades:
         for ts in t.get("triggered_signals", []):
             if isinstance(ts, dict) and ts.get("type"):
+                # The concentration check is a portfolio warning attached to
+                # the pick, not a market signal, so it is not rated as an edge.
+                if str(ts["type"]).startswith("Sector Concentration"):
+                    continue
                 signal_type_stats[ts["type"]].append(t)
 
     for sig_type, group in signal_type_stats.items():
@@ -317,7 +347,8 @@ def analyze_trades() -> dict:
 
 
 def _describe_signal_insight(sig: str, stats: dict, insight_type: str) -> str:
-    return f"{stats['count']} trades with '{sig}' signal: {stats['win_rate']}% win rate, {stats['avg_return']:+.2f}% avg return. Best: {stats['best']:+.2f}%, Worst: {stats['worst']:+.2f}%."
+    rng = f" (likely {stats['win_rate_low']}-{stats['win_rate_high']}%)" if "win_rate_low" in stats else ""
+    return f"{stats['count']} trades with '{sig}' signal: {stats['win_rate']}% win rate{rng}, {stats['avg_return']:+.2f}% avg return. Best: {stats['best']:+.2f}%, Worst: {stats['worst']:+.2f}%."
 
 
 def _tip_for_signal(sig: str, insight_type: str, stats: dict) -> str:
@@ -372,7 +403,7 @@ def _tip_for_ticker(ticker: str, insight_type: str, stats: dict) -> str:
 
 def _tip_for_indicator(indicator: str, insight_type: str, stats: dict) -> str:
     if insight_type == "strength":
-        return f"When '{indicator}' fires, you have a strong edge. Make this a primary filter."
+        return f"When '{indicator}' fires, you have had an edge over {stats['count']} trades. Worth weighting it up."
     if insight_type == "weakness":
         return f"'{indicator}' is a poor signal for your trades. Down-weight it or ignore it."
     if insight_type == "caution":

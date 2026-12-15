@@ -33,6 +33,8 @@ type Recommendation = {
   direction: "STRONG BUY" | "BUY" | "NEUTRAL" | "SELL" | "STRONG SELL";
   confidence: "HIGH" | "MEDIUM" | "LOW";
   success_probability: number;
+  calibrated_probability?: number | null;
+  calibration_trades?: number;
   signals: RecommendationSignal[];
   bullish_signal_count: number;
   bearish_signal_count: number;
@@ -200,9 +202,19 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
                       <Badge variant="outline" className="bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800 text-xs">
                         {pick.direction}
                       </Badge>
-                      <Badge variant="outline" className="text-xs">
-                        {pick.success_probability}% chance
-                      </Badge>
+                      {pick.calibrated_probability != null ? (
+                        <Badge
+                          variant="outline"
+                          className="text-xs"
+                          title={`The engine's formula says ${pick.success_probability}%. Past picks like this won ${pick.calibrated_probability}% of the time (${pick.calibration_trades ?? 0} closed paper trades).`}
+                        >
+                          {pick.calibrated_probability}% won before
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs" title="Not yet checked against results: fewer than 20 closed paper trades.">
+                          {pick.success_probability}% (unchecked)
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
                       {pick.bullish_signal_count} signals · RSI {pick.rsi || "—"}

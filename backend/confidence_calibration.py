@@ -213,3 +213,79 @@ def compute_calibration(window_days: int = 180) -> dict:
         "verdict": verdict,
         "bins": bins_out,
     }
+
+
+# --- Calibrated probability for display ---------------------------------
+#
+# The engine's success_probability is a formula (50% + 4% per score point +
+# 2% per aligned signal), and the reliability table above shows how far it is
+# from reality: with 37 closed trades it claimed 71.5% and won 45.9%. The
+# dashboard still showed the raw formula as "74% chance". calibrated_probability
+# turns a stated figure into what past picks in the same band actually did,
+# shrunk toward the overall win rate so a thin band can't swing it.
+# success_probability itself is unchanged, because the calibration above
+# measures it.
+
+import time as _time
+
+MIN_TRADES_FOR_CALIBRATION = 20
+SHRINK_TRADES = 10            # a band counts as this many trades at the overall win rate
+_MODEL_TTL_SECONDS = 900
+_model_cache: dict = {"at": 0.0, "model": None}
+
+
+def calibration_model(window_days: int = 180, use_cache: bool = True) -> dict:
+    """Win counts per stated-probability band from closed paper trades."""
+    now = _time.time()
+    if use_cache and _model_cache["model"] is not None and now - _model_cache["at"] < _MODEL_TTL_SECONDS:
+        return _model_cache["model"]
+    with get_db() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT success_probability, pnl_5d_pct
+            FROM paper_trades
+            WHERE pnl_5d_pct IS NOT NULL
+              AND success_probability IS NOT NULL
+              AND entry_date >= date('now', '-{int(window_days)} days')
+            """
+        ).fetchall()
+    obs = [((r["success_probability"] or 0) / 100.0, 1 if r["pnl_5d_pct"] > 0 else 0) for r in rows]
+    obs = [(p, o) for p, o in obs if 0 < p < 1]
+    model: dict = {"n": len(obs), "ready": len(obs) >= MIN_TRADES_FOR_CALIBRATION, "bins": {}}
+    if obs:
+        model["overall_win_rate"] = sum(o for _, o in obs) / len(obs)
+        for p, o in obs:
+            band = _bucket(p)
+            if band is None:
+                continue
+            n, w = model["bins"].get(band, (0, 0))
+            model["bins"][band] = (n + 1, w + o)
+    _model_cache.update(at=now, model=model)
+    return model
+
+
+def calibrated_probability(stated_pct: float | None, model: dict | None = None) -> int | None:
+    """What past picks with a similar stated probability actually won, in percent.
+
+    None when there are fewer than MIN_TRADES_FOR_CALIBRATION closed trades:
+    then the stated figure is all there is.
+    """
+    if stated_pct is None:
+        return None
+    model = model if model is not None else calibration_model()
+    if not model.get("ready"):
+        return None
+    overall = model["overall_win_rate"]
+    n, wins = model["bins"].get(_bucket(stated_pct / 100.0), (0, 0))
+    return int(round(100 * (wins + SHRINK_TRADES * overall) / (n + SHRINK_TRADES)))
+
+
+def annotate_with_calibration(picks: list[dict]) -> None:
+    """Add calibrated_probability and calibration_trades to each pick, in place."""
+    try:
+        model = calibration_model()
+    except Exception:  # noqa: BLE001 - a display extra must never break recommendations
+        return
+    for pick in picks:
+        pick["calibrated_probability"] = calibrated_probability(pick.get("success_probability"), model)
+        pick["calibration_trades"] = model.get("n", 0)

@@ -22,7 +22,10 @@ from backend.db import list_paper_trades, get_analysis_history, list_positions
 
 
 # Build reverse map: ticker -> sector for quick lookup
-TICKER_TO_SECTOR: dict[str, str] = {}
+from backend.sector_map import EXTRA_TICKER_TO_SECTOR  # noqa: E402
+
+# The full map first, then SECTOR_MAP on top so its sector names win.
+TICKER_TO_SECTOR: dict[str, str] = dict(EXTRA_TICKER_TO_SECTOR)
 for sector_name, tickers in SECTOR_MAP.items():
     for ticker in tickers:
         TICKER_TO_SECTOR[ticker.upper()] = sector_name

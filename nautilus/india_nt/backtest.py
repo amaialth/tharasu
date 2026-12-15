@@ -39,12 +39,22 @@ from india_nt.instruments_fno import NFO, load_index_futures           # noqa: E
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
-def candles_to_ticks(iid, candles, spread: float, precision: int = 2) -> list[QuoteTick]:
+CANDLE_ORDERS = ("convention", "low_first", "high_first")
+
+
+def candles_to_ticks(iid, candles, spread: float, precision: int = 2, order: str = "convention") -> list[QuoteTick]:
+    """Four quotes per candle. `order` decides which extreme comes first inside the minute:
+    "convention" (bullish O,L,H,C / bearish O,H,L,C), or every candle "low_first" / "high_first".
+    Running both fixed orders brackets the result: a candle that touches a stop and a target can
+    otherwise favour one side (low-first fills a short's target before its stop)."""
+    if order not in CANDLE_ORDERS:
+        raise ValueError(f"order must be one of {CANDLE_ORDERS}")
     ticks = []
     half = spread / 2
     for ts, o, h, l, c, _v in candles:
         t0 = datetime.fromisoformat(ts).timestamp()
-        path = (o, l, h, c) if c >= o else (o, h, l, c)
+        low_first = (c >= o) if order == "convention" else (order == "low_first")
+        path = (o, l, h, c) if low_first else (o, h, l, c)
         for i, p in enumerate(path):
             ns = int((t0 + i * 15) * 1e9)
             ticks.append(QuoteTick(iid, Price(p - half, precision), Price(p + half, precision),
@@ -85,7 +95,8 @@ def metrics(rows: list[tuple]) -> dict:
             "max_drawdown": round(dd), "months": {k: round(v) for k, v in sorted(by_month.items())}}
 
 
-def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr: float = 1.5, lots: int = 1) -> dict:
+def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr: float = 1.5, lots: int = 1,
+            order: str = "convention") -> dict:
     import importlib
     import backend.paper_exits as px
     import india_nt.fno_orb as orb
@@ -99,7 +110,7 @@ def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr:
     eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
                   starting_balances=[Money(10_000_000, INR)], default_leverage=Decimal(1))
     eng.add_instrument(fc)
-    eng.add_data(candles_to_ticks(fc.id, candles, spread))
+    eng.add_data(candles_to_ticks(fc.id, candles, spread, order=order))
     eng.add_strategy(orb.IndexFutORB(orb.IndexFutORBConfig(underlyings=(und,), roll_days=0)))
     eng.run()
     eng.dispose()
@@ -114,7 +125,7 @@ def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr:
     return out
 
 
-def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5) -> dict:
+def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5, order: str = "convention") -> dict:
     import importlib
     import backend.paper_exits as px
     import india_nt.eq_orb as eq
@@ -136,7 +147,7 @@ def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: 
         candles = history.load(key, start, end)
         days |= {c[0][:10] for c in candles}
         ref = candles[len(candles) // 2][4]
-        ticks += candles_to_ticks(inst.id, candles, round(ref * spread_pct, 2))
+        ticks += candles_to_ticks(inst.id, candles, round(ref * spread_pct, 2), order=order)
     ticks.sort(key=lambda t: t.ts_init)
     eng.add_data(ticks)
     eng.add_strategy(eq.EquityIntradayORB(eq.EquityIntradayORBConfig(symbols=tuple(symbols))))
@@ -158,7 +169,8 @@ def split_halves(und, key, start, end, spread, rr=1.5):
 
 
 OUT = Path("~/.tradingagents/backtests").expanduser()
-LIMITS = ["1-minute candles have no order of events inside the minute; each candle becomes 4 quotes (bullish O,L,H,C / bearish O,H,L,C).",
+LIMITS = ["1-minute candles have no order of events inside the minute; each candle becomes 4 quotes (bullish O,L,H,C / bearish O,H,L,C). "
+          "The 'candle order' rows replay every candle low-first and then high-first; treat the worse of the two as the cautious figure.",
           "Index futures are proxied by the SPOT index, with the current lot size; the real futures trade at a small premium.",
           "Flat spread and approximate costs; no market impact, partial fills or circuit limits.",
           "Rules were chosen before looking at these results; the first-half / second-half split is the only out-of-sample check."]
@@ -190,8 +202,13 @@ def main_equity(start: date, end: date) -> None:
     print(fmt("EQUITY first half ", h1))
     print(fmt("EQUITY second half", h2))
     print("  monthly net:", full.get("months"))
+    lo = run_equity(DEFAULT_UNIVERSE, start, end, order="low_first")
+    hi = run_equity(DEFAULT_UNIVERSE, start, end, order="high_first")
+    print(fmt("EQUITY candle order low first ", lo))
+    print(fmt("EQUITY candle order high first", hi))
     save("equity_intraday", f"Equity intraday opening-range breakout, {len(DEFAULT_UNIVERSE)} stocks", start, end,
-         {"full period": full, "first half": h1, "second half": h2})
+         {"full period": full, "first half": h1, "second half": h2,
+          "candle order: low first": lo, "candle order: high first": hi})
 
 
 if __name__ == "__main__":
@@ -206,7 +223,9 @@ if __name__ == "__main__":
         full = run_fno(und, key, start, end, spread)
         save(f"futures_{und.lower()}", f"{und} index futures opening-range breakout (spot proxy)", start, end,
              {"full period": full, "first half": a, "second half": b,
-              "reward:risk 1.0": run_fno(und, key, start, end, spread, 1.0), "reward:risk 2.0": run_fno(und, key, start, end, spread, 2.0)})
+              "reward:risk 1.0": run_fno(und, key, start, end, spread, 1.0), "reward:risk 2.0": run_fno(und, key, start, end, spread, 2.0),
+              "candle order: low first": run_fno(und, key, start, end, spread, order="low_first"),
+              "candle order: high first": run_fno(und, key, start, end, spread, order="high_first")})
         print(fmt(f"{und} full  {start}..{end}", full))
         print(fmt(f"{und} first half ", a))
         print(fmt(f"{und} second half", b))
