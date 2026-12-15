@@ -180,6 +180,15 @@ class ORBBase(Strategy):
         lot = s.get("lot", 1)
         s["db"] = store.open_trade(str(event.instrument_id), s.get("und", event.instrument_id.symbol.value), "LONG" if long else "SHORT",
                                    units, units // lot, entry, s["stop"], s["target"], self._utc(), self.TABLE)
+        try:                                  # context is for later comparison; it must never break a live fill
+            side_word, edge = ("above", s["hi"]) if long else ("below", s["lo"])
+            store.set_context(s["db"], self.TABLE, **store.entry_context(
+                f"Opening-range breakout ({type(self).__name__})",
+                f"Broke {side_word} the 09:15-09:30 range {s['lo']:.2f}-{s['hi']:.2f} ({rng / s['hi'] * 100:.2f}% wide) at {edge:.2f}; "
+                f"stop at the other side, target {cfg['rr']:g}R x range",
+                s["pos"], s["rules"], s["hi"], s["lo"], px.verdict_on(self._now().date().isoformat())))
+        except Exception:
+            pass
         px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_open", entry,
                         f"{'LONG' if long else 'SHORT'} {units} units at {entry:.2f}, stop {s['stop']:.2f}, target {s['target']:.2f} (paper)")
 
@@ -189,7 +198,8 @@ class ORBBase(Strategy):
             return
         pnl = float(event.realized_pnl.as_decimal())           # already net of the modelled commissions
         exit_px = float(event.avg_px_close) if event.avg_px_close is not None else 0.0
-        store.close_trade(s["db"], exit_px, s["why"] or "closed", pnl, 0.0, self._utc(), self.TABLE)
+        store.close_trade(s["db"], exit_px, s["why"] or "closed", pnl, 0.0, self._utc(), self.TABLE,
+                          extra=store.exit_summary(s.get("pos"), exit_px))
         px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_close", exit_px,
                         f"closed at {exit_px:.2f} ({s['why']}), P&L Rs {pnl:+,.0f} after fees (paper)")
         self.log_trades.append((str(event.instrument_id.symbol), s["why"], pnl))

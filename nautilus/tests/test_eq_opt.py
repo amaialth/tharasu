@@ -236,3 +236,15 @@ def test_a_close_that_fills_only_the_quoted_size_is_finished_on_the_next_ticks(e
                                          q(i, "10:30", 3080, 3081, sec=3, size=500), q(i, "10:30", 3081, 3082, sec=6, size=500)])
     side, why, status = sql(path, "SELECT side, reason, status FROM eq_intraday_trades")[0]
     assert (side, why, status) == ("LONG", "target", "closed")
+
+
+def test_equity_and_option_trades_record_their_strategy_and_exit_context(env):
+    px, fs, eq, op, path = env
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5), q(i, "10:30", 3080, 3081)])
+    strategy, setup, mode, risk, r_mult, charges = sql(
+        path, "SELECT strategy, setup, exit_mode, risk, r_multiple, charges FROM eq_intraday_trades")[0]
+    assert "EquityIntradayORB" in strategy and "above" in setup and "2989.50-3020.50" in setup
+    assert mode and risk > 0 and r_mult > 0 and charges > 0
+    run_opt(op, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 100, 101), ("10:00", 130, 131), ("10:30", 165, 166)]))
+    strategy, setup, mode, risk, r_mult = sql(path, "SELECT strategy, setup, exit_mode, risk, r_multiple FROM opt_paper_trades")[0]
+    assert "IndexOptionsORB" in strategy and "call" in setup and mode and risk > 0 and r_mult > 0

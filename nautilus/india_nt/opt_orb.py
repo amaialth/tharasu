@@ -60,6 +60,7 @@ class IndexOptionsORB(Strategy):
         self.stop_px = self.target_px = None
         self.exit_pos = None
         self.exit_rules = None
+        self.opt_kind_up = True
         self.db = None
         self.why = None
         self.log_trades: list[tuple] = []
@@ -144,6 +145,7 @@ class IndexOptionsORB(Strategy):
         spot = (bid + ask) / 2
         now_ns = self.clock.timestamp_ns()
         kind = OptionKind.CALL if up else OptionKind.PUT
+        self.opt_kind_up = up
         cands = [i for i in self.cache.instruments(venue=NFO) if type(i).__name__ == "OptionContract"
                  and i.underlying == self.config.underlying and i.option_kind == kind
                  and i.expiration_ns > now_ns + self.config.min_days * 86400 * 10**9]
@@ -186,6 +188,15 @@ class IndexOptionsORB(Strategy):
         self.exit_rules = em.ExitRules.from_settings(px.setting_raw)
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
+        try:                                  # context is for later comparison; it must never break a live fill
+            up = self.opt_kind_up
+            store.set_context(self.db, TABLE, **store.entry_context(
+                f"Opening-range breakout on {self.config.underlying}, buy the nearest option ({type(self).__name__})",
+                f"{self.config.underlying} broke {'above' if up else 'below'} its 09:15-09:30 range {self.lo:.2f}-{self.hi:.2f}; "
+                f"bought the {'call' if up else 'put'} {event.instrument_id.symbol} at {self.entry:.2f}",
+                self.exit_pos, self.exit_rules, self.hi, self.lo, px.verdict_on(self._now().date().isoformat())))
+        except Exception:
+            pass
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,
                         f"BUY {units} units at premium {self.entry:.2f} (cost Rs {self.entry * units:,.0f}), stop {stop:.2f}, target {target:.2f} (paper)")
 
@@ -194,7 +205,8 @@ class IndexOptionsORB(Strategy):
             return
         pnl = float(event.realized_pnl.as_decimal())
         exit_px = float(event.avg_px_close) if event.avg_px_close is not None else 0.0
-        store.close_trade(self.db, exit_px, self.why or "closed", pnl, 0.0, self._utc(), TABLE)
+        store.close_trade(self.db, exit_px, self.why or "closed", pnl, 0.0, self._utc(), TABLE,
+                          extra=store.exit_summary(getattr(self, "exit_pos", None), exit_px))
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_close", exit_px,
                         f"sold at {exit_px:.2f} ({self.why}), P&L Rs {pnl:+,.0f} after fees (paper)")
         self.log_trades.append((str(event.instrument_id.symbol), self.why, pnl))
