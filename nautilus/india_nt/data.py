@@ -81,6 +81,10 @@ def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
     return out
 
 
+# The feed gives only the top of the book, and a close order that meets a top size of 1 share filled 1 of 526 and left the rest
+# open. Paper orders are small next to the real depth of these liquid contracts, so quote at least this much at the top.
+DEPTH_FLOOR = 100_000
+
 class UpstoxInstrumentProvider(InstrumentProvider):
     def __init__(self, symbols: list[str]):
         super().__init__(config=InstrumentProviderConfig(load_all=True))
@@ -191,6 +195,7 @@ class UpstoxDataClient(LiveMarketDataClient):
                 continue
             self._last[key] = row
             bid, ask, bq, aq, _ = row
+            bq, aq = max(bq, DEPTH_FLOOR), max(aq, DEPTH_FLOOR)
             self._ticks += 1
             status.FEED.update(ticks=self._ticks, last_tick=time.time())
             self._handle_data(QuoteTick(iid, Price(bid, 2), Price(ask, 2), Quantity.from_int(bq), Quantity.from_int(aq), now, now))
