@@ -217,9 +217,39 @@ def risk_rules() -> list[dict[str, Any]]:
         },
         {
             "id": "long_only",
-            "label": "Long-only routing",
-            "limit": "a SELL is rejected, never shorted",
-            "source": "backend/routers/analysis.py",
+            "label": "Stock book is long-only",
+            "limit": "a SELL pick is never shorted in the swing stock book",
+            "source": "backend/routers/analysis.py, backend/paper_rules.py:allow_short",
+            "enforced": True,
+        },
+        {
+            "id": "one_share_cap",
+            "label": "Per-share price cap",
+            "limit": "skip a stock when one share costs over Rs 20,000",
+            "source": "backend/paper_rules.py:max_one_share_inr",
+            "enforced": True,
+        },
+        # The intraday node (Nautilus, sandbox venues) has rules of its own. It
+        # does short futures and stocks, so "long-only" alone overstated things.
+        {
+            "id": "intraday_loss_cap",
+            "label": "Intraday daily loss cap",
+            "limit": "each intraday book stops opening trades after its daily loss cap",
+            "source": "nautilus/india_nt/orb_base.py, opt_orb.py (fno/eq/opt_daily_loss_cap)",
+            "enforced": True,
+        },
+        {
+            "id": "intraday_hours",
+            "label": "Intraday hours",
+            "limit": "entries 09:30 to 14:30 IST, everything squared off at 15:15 IST",
+            "source": "nautilus/india_nt/orb_base.py:SQUARE_OFF",
+            "enforced": True,
+        },
+        {
+            "id": "intraday_trailing_stop",
+            "label": "Intraday trailing stop",
+            "limit": "stop follows the price after +1R (futures, equity) or trails the best premium (options)",
+            "source": "backend/trailing_stop.py",
             "enforced": True,
         },
         {
@@ -252,18 +282,18 @@ def risk_rules() -> list[dict[str, Any]]:
 NOT_APPLICABLE = [
     {
         "id": "daily_loss_limit",
-        "label": "Daily loss limit",
-        "why": "no capital is at risk — paper trades only",
+        "label": "Daily loss limit (stock book)",
+        "why": "the swing stock book has a drawdown pause instead; the intraday books have daily loss caps (above)",
     },
     {
         "id": "spread_liquidity",
         "label": "Spread / liquidity slippage",
-        "why": "no order book; costs are modelled as a fixed stack instead",
+        "why": "no order book; costs are modelled as a flat spread and a fixed fee stack",
     },
     {
         "id": "market_hours_circuit",
-        "label": "Market-hours / circuit breaker",
-        "why": "prices are read after the close for paper entries, so nothing can fill out of hours",
+        "label": "Circuit breakers",
+        "why": "the sandbox venues don't model circuit limits; stock-book entries use prices read after the close",
     },
 ]
 

@@ -188,6 +188,16 @@ def compute_daily_verdict() -> dict:
 
     reasoning = ". ".join(reasoning_parts)
 
+    # Saved for the intraday node, which can't compute the verdict itself; it
+    # only acts on it when the intraday_follow_verdict setting is on.
+    try:
+        import json as _json
+        from backend.db import set_setting
+        from tradingagents.utils.market_calendar import today_ist
+        set_setting("daily_verdict_latest", _json.dumps({"date": today_ist().isoformat(), "verdict": verdict}))
+    except Exception as e:  # noqa: BLE001 - never break the verdict for this
+        print(f"[Verdict] could not save the latest verdict: {e!r}", flush=True)
+
     return {
         "verdict": verdict,
         "label": label,
