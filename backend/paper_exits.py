@@ -119,6 +119,16 @@ def evaluate(entry_price: float, price: float, entry_date: str, today: date, r: 
     return "time" if held >= r["max_days"] else None
 
 
+def verdict_on(day: str) -> str | None:
+    """Today's daily verdict (GREEN / YELLOW / RED) if one was taken on `day`, else None. Never raises."""
+    import json
+    try:
+        latest = json.loads(setting("daily_verdict_latest") or "{}")
+    except Exception:
+        return None
+    return latest.get("verdict") if latest.get("date") == day else None
+
+
 def verdict_blocks_entries(day: str) -> bool:
     """True when intraday_follow_verdict is on and today's daily verdict is RED (stand down).
 
