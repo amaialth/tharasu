@@ -25,7 +25,7 @@ export function Pane({
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1E293B] px-3 py-1.5">
         <h2 className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-[#64748B]">
-          <span className="text-[#38BDF8]">[ {index} //</span>{" "}
+          <span className="text-[#38BDF8]">[ {index} {"//"}</span>{" "}
           <span className="text-[#CBD5E1]">{title}</span>{" "}
           <span className="text-[#38BDF8]">]</span>
         </h2>
