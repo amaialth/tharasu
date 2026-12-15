@@ -311,14 +311,14 @@ The unified engine (`recommender.py`) uses weighted scoring:
 - Near major support: +2.0
 - Gap filled (reversal): +1.5
 - RSI oversold: +1.5
-- Cyclical bullish month: +1.5
-- Strong uptrend: +1.0
+- Cyclical bullish month: +1.5 (this calendar month over the past 5 years, current month excluded: average > +1% and up in > 60% of years)
+- Strong uptrend: +1.0 (price > 50-day > 200-day average)
 
 **Bearish signals (subtract points):**
 - Breakdown below support: -2.5
 - Volume spike bearish: -2.0
 - Near major resistance: -1.5
-- Cyclical bearish month: -1.5
+- Cyclical bearish month: -1.5 (mirror of the bullish rule: average < -1%, up in < 40% of years)
 - RSI overbought: -1.0
 - Strong downtrend: -1.0
 - Gap up/down unfilled: -0.5 (historical fade signal)
@@ -404,6 +404,13 @@ Learning Insights updates with combined data
 - Recommender's `_apply_concentration_filter()` only applied to BULLISH signals
 - Dashboard widget with stacked bar showing sector allocation
 - API: `/api/concentration/summary`, `/allocation`, `/check/{ticker}`, `/positions`
+
+### Balance-Sheet Red Flags (information only)
+- `backend/red_flags.py` — three checks on a pick's annual accounts (yfinance): debt > 4x EBITDA, EBIT < 1.5x interest, operating cash flow < 0.7x net profit two years running. The limits are unproven, so **nothing in the recommender or the paper-trade rules reads them**: measure them first with the flags stored on trades
+- Status is `flagged` / `clear` / `unknown` / `exempt`. Any missing, stale (> 550 days) or loss-making input is `unknown`, never `clear`. Banks and Finance sectors are exempt (except IEX, HDFCAMC, NAM-INDIA, which don't lend); a stock with no mapped sector is `unknown`
+- Accounts are cached in the `statement_cache` table: 7 days, or 12 hours if a table came back empty. yfinance hides a 429 behind empty tables, so when all three are empty, downloads pause for 30 minutes
+- `paper_trades.red_flags` (JSON) is filled in after a trade opens: by the Track route at once, by the daily runner after all its trades are open. NULL = not checked, which differs from `unknown`
+- API: `GET /api/red-flags/?tickers=A,B` (max 80), called by `/recommendations` after the picks load. `recommend()` never downloads accounts
 
 ### Signal Performance Tracker (NEW)
 - `backend/signal_performance.py` — analyzer + auto-tuner for recommender weights

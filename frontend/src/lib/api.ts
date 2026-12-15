@@ -380,6 +380,9 @@ export const listRecommenderBacktests = () =>
 // fresh: skip the backend's few-minute cache of the last scan (the Refresh buttons).
 export const getRecommendations = (universe = "nifty100", minSignals = 2, fresh = false) =>
   fetchAPI(`/api/recommend/?universe=${universe}&min_signals=${minSignals}${fresh ? "&fresh=true" : ""}`);
+// Balance-sheet red flags for picks on screen (information only, not scored)
+export const getRedFlags = (tickers: string[]) =>
+  fetchAPI(`/api/red-flags/?tickers=${encodeURIComponent(tickers.join(","))}`);
 export const analyzeRecommendation = (ticker: string) =>
   fetchAPI(`/api/recommend/stock/${ticker}`);
 

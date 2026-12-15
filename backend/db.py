@@ -190,8 +190,16 @@ def ensure_db():
                 status TEXT DEFAULT 'active',       -- active | expired | manually_closed
                 notes TEXT,
                 updated_at TEXT DEFAULT (datetime('now')),
+                red_flags TEXT,                     -- JSON: balance-sheet flags at entry (NULL = not checked)
                 quantity INTEGER,                   -- virtual shares bought
                 invested REAL                       -- quantity * entry_price, in Rs.
+            );
+
+            -- Annual accounts behind the red flags, kept for days because they change quarterly
+            CREATE TABLE IF NOT EXISTS statement_cache (
+                ticker TEXT PRIMARY KEY,
+                fetched_at REAL NOT NULL,           -- Unix time
+                statements TEXT NOT NULL            -- JSON: {income|balance|cashflow: {year end: {row: value}}}
             );
 
             -- Daily Verdict snapshots — measures whether the verdict actually predicted Nifty's move
@@ -755,6 +763,7 @@ def _migrate_paper_trades_columns():
             ("regime_at_entry", "TEXT"),  # Market regime when trade was opened
             ("quantity", "INTEGER"),      # Virtual shares bought
             ("invested", "REAL"),         # quantity * entry_price, in Rs.
+            ("red_flags", "TEXT"),        # Balance-sheet flags at entry (JSON)
         ]:
             if col not in existing:
                 try:
@@ -811,11 +820,12 @@ def list_paper_trades(status: str | None = None) -> list[dict]:
         result = []
         for r in rows:
             d = dict(r)
-            if d.get("triggered_signals"):
-                try:
-                    d["triggered_signals"] = json.loads(d["triggered_signals"])
-                except Exception:
-                    pass
+            for col in ("triggered_signals", "red_flags"):
+                if d.get(col):
+                    try:
+                        d[col] = json.loads(d[col])
+                    except Exception:
+                        pass
             result.append(_add_rupee_pnl(d))
         return result
 
@@ -873,6 +883,12 @@ def update_paper_trade_prices(trade_id: int, prices: dict):
                 trade_id,
             ),
         )
+
+
+def set_paper_trade_red_flags(trade_id: int, flags: dict):
+    _migrate_paper_trades_columns()
+    with get_db() as conn:
+        conn.execute("UPDATE paper_trades SET red_flags = ? WHERE id = ?", (json.dumps(flags), trade_id))
 
 
 def update_paper_trade_status(trade_id: int, status: str):
