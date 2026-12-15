@@ -1,8 +1,7 @@
-"""Mission Control API: one bootstrap payload, one SSE stream, one simulate trigger.
+"""Mission Control API: one bootstrap payload and one SSE stream. It only shows live runs.
 
     GET  /api/command-center/bootstrap   topology, skills, risk board, recent runs
     GET  /api/command-center/stream      Server-Sent Events, live SwarmEvent frames
-    POST /api/command-center/simulate    run a real analysis cycle on a symbol
 
 Why SSE and not the WebSocket the analysis page uses: the command centre is a
 read-only feed that must survive reconnects and proxy timeouts, and EventSource
@@ -12,24 +11,22 @@ Honesty constraints carried from the bus:
 
 * ``mode`` is always PAPER. There is no live execution path in this app, so the
   bootstrap advertises PAPER as the only environment and says why.
-* Nothing here opens a paper trade. ``simulate`` runs the analysis pipeline,
-  which produces a *decision*; writing trades stays with the daily runner.
+* Nothing here starts or opens anything. The page shows real analyses (started
+  from Analyze) and the paper books as they happen; the SIMULATE trigger was
+  removed so the view is live only.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 
 from backend import agent_graph, agent_skills
 from backend.command_center_bus import bus
-from backend.settings_manager import apply_llm_config_to_default, load_api_keys_into_env
 
 router = APIRouter(prefix="/api/command-center", tags=["command-center"])
 
@@ -197,68 +194,3 @@ async def stream(since_seq: int = 0):
             "X-Accel-Buffering": "no",
         },
     )
-
-
-class SimulateRequest(BaseModel):
-    symbol: str = "RELIANCE.NS"
-    universe: str = "nifty50"
-
-
-@router.post("/simulate")
-def simulate(req: SimulateRequest):
-    """Run one analysis cycle so the dashboard has something real to show.
-
-    This is a dry run in the strongest sense: the analysis pipeline produces a
-    decision and a signal, and neither is written to the paper book. It also
-    costs LLM tokens, which is why it is a button rather than something on a
-    timer.
-    """
-    # The app applies the saved provider on startup; a script or a test that
-    # calls this endpoint directly needs the same step, or the run falls back
-    # to the built-in defaults and fails on a placeholder key.
-    load_api_keys_into_env()
-    apply_llm_config_to_default()
-
-    run_id = f"sim_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}"
-    bus.publish(
-        "RUN_STATE",
-        run_id=run_id,
-        status="ACTIVE",
-        source="command_center",
-        summary=f"Simulated cycle requested for {req.symbol}",
-        detail_payload={"symbol": req.symbol, "universe": req.universe, "writes": False},
-    )
-
-    try:
-        from backend.routers import analysis
-
-        # Reuse the real pipeline through its public task entry point, so a
-        # simulated cycle behaves exactly like one started from the analysis
-        # page (same nodes, same stream, same saved report).
-        from backend.models import AnalysisRequest
-
-        from datetime import date
-
-        # The analysis model requires a trade date; "today" is the
-        # honest default for a simulated cycle.
-        # force: SIMULATE is asked to show a live run, not a saved one.
-        request = AnalysisRequest(ticker=req.symbol, trade_date=date.today().isoformat(), force=True)
-        task = analysis.run_analysis(request)
-    except Exception as exc:  # noqa: BLE001 - report, never 500 the dashboard
-        bus.publish(
-            "RUN_STATE",
-            run_id=run_id,
-            status="REJECTED",
-            source="command_center",
-            summary=f"Simulation could not start: {exc}",
-        )
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    return {
-        "run_id": run_id,
-        "task_id": task.task_id,
-        "symbol": req.symbol,
-        "mode": "PAPER",
-        "writes": False,
-        "stream": "/api/command-center/stream",
-    }

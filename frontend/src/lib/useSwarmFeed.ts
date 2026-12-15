@@ -117,19 +117,6 @@ export function useSwarmFeed() {
     return stats;
   }, [events]);
 
-  const simulate = useCallback(async (symbol: string) => {
-    const response = await fetch(`${apiBase()}/api/command-center/simulate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbol }),
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(detail.slice(0, 200) || `simulate ${response.status}`);
-    }
-    return (await response.json()) as { run_id: string; task_id: string; mode: string };
-  }, []);
-
   /**
    * Clear this view's frame buffer, so the panels and the counters cover one
    * session instead of every run since the backend started. Touches nothing
@@ -143,5 +130,5 @@ export function useSwarmFeed() {
     await loadBootstrap();
   }, [loadBootstrap]);
 
-  return { bootstrap, events, connection, error, lastAt, nodeStats, simulate, resetSession };
+  return { bootstrap, events, connection, error, lastAt, nodeStats, resetSession };
 }

@@ -187,8 +187,6 @@ export const getIntradaySummary = () => fetchAPI(`/api/intraday/summary`);
 export const getIntradayPositions = () => fetchAPI(`/api/intraday/positions`);
 export const getIntradayLive = () => fetchAPI(`/api/intraday/live`);
 export const getIntradayBacktests = () => fetchAPI(`/api/intraday/backtests`);
-// Every recorded event of one agent run, for Mission control's replay.
-export const getAgentRun = (runId: string) => fetchAPI(`/api/agent-graph/runs/${encodeURIComponent(runId)}`);
 export const updateIntradayRule = (key: string, value: string) =>
   fetchAPI(`/api/intraday/rules`, { method: "PUT", body: JSON.stringify({ key, value }) });
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
