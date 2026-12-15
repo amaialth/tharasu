@@ -124,3 +124,49 @@ def live():
         return {"running": False, "snapshot": None}
     age = time.time() - snap.get("ts", 0)
     return {"running": age < 15, "age": round(age, 1), "snapshot": snap}
+
+
+@router.get("/positions")
+def positions():
+    """Open paper positions from the three books, marked with the node's live prices.
+
+    The mark price is derived from the node's own unrealised P&L (entry +/- pnl per unit), so it is the same price the
+    sandbox account uses. Unrealised P&L excludes fees. Read-only.
+    """
+    f = Path("~/.tradingagents/live_status.json").expanduser()
+    try:
+        snap = json.loads(f.read_text())
+    except (OSError, ValueError):
+        snap = None
+    age = None if not snap else round(time.time() - snap.get("ts", 0), 1)
+    live = {p["id"]: p for p in (snap or {}).get("positions", [])}
+    rows, realised = [], {}
+    with get_db() as conn:
+        for book, table in TABLES.items():
+            try:
+                opened = [dict(r) for r in conn.execute(f"SELECT * FROM {table} WHERE status='open' ORDER BY id")]
+                realised[book] = round(conn.execute(
+                    f"SELECT COALESCE(SUM(pnl),0) FROM {table} WHERE status='closed' AND date(exit_ts)=date('now')").fetchone()[0], 2)
+            except sqlite3.OperationalError:
+                opened, realised[book] = [], 0
+            for t in opened:
+                lp = live.get(t["instrument"])
+                units = float(t["units"] or 0)
+                short = str(t["side"]).upper() in ("SHORT", "SELL")
+                entry = float(t["entry_price"])
+                unreal = lp.get("unrealized") if lp else None
+                mark = None
+                if unreal is not None and units:
+                    mark = round(entry - unreal / units if short else entry + unreal / units, 2)
+                row = {"book": book, "instrument": t["instrument"], "side": "SHORT" if short else "LONG", "units": units,
+                       "entry": entry, "mark": mark, "stop": t.get("stop"), "target": t.get("target"),
+                       "unrealized": unreal, "entry_ts": t.get("entry_ts"), "tracked": lp is not None}
+                if mark and unreal is not None:
+                    row["pnl_pct"] = round(unreal / (entry * units) * 100, 2) if entry * units else None
+                    for k in ("stop", "target"):
+                        if row[k]:
+                            row[f"to_{k}_pct"] = round(abs(row[k] - mark) / mark * 100, 2)
+                rows.append(row)
+    total = round(sum(r["unrealized"] or 0 for r in rows), 2)
+    return {"live": age is not None and age < 15, "age": age, "positions": rows, "unrealized_total": total,
+            "realised_today": realised, "realised_total": round(sum(realised.values()), 2)}

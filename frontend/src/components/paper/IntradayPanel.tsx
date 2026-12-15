@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { OpenPositions } from "./OpenPositions";
 
 type Trade = {
   id: number; instrument: string; side: string; units: number; entry_price: number; exit_price: number | null; reason: string | null;
@@ -46,6 +47,7 @@ export function IntradayPanel() {
   const mode = data.rules.reactor_mode;
   return (
     <div className="p-6 space-y-6">
+      <OpenPositions />
       <div className="rounded-md border border-border p-3 text-sm space-y-1">
         {data.limits.map((l) => <p key={l} className="text-muted-foreground">{l}</p>)}
         <p className="text-muted-foreground">{data.node.note}</p>
