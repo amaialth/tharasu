@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
+from backend import red_flags
 from backend.simulation import (
     open_paper_trade,
     close_paper_trade as close_paper_trade_fn,
@@ -36,7 +37,7 @@ class OpenTradeRequest(BaseModel):
 @router.post("/paper-trade")
 def open_trade(req: OpenTradeRequest):
     """Open a virtual paper trade at current market price."""
-    return open_paper_trade(
+    result = open_paper_trade(
         ticker=req.ticker,
         source=req.source,
         strategy=req.strategy,
@@ -47,6 +48,9 @@ def open_trade(req: OpenTradeRequest):
         triggered_signals=req.triggered_signals,
         notes=req.notes,
     )
+    if result.get("ok"):
+        red_flags.tag_paper_trade(result["trade_id"], req.ticker)
+    return result
 
 
 @router.get("/paper-trades")

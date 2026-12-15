@@ -405,6 +405,13 @@ Learning Insights updates with combined data
 - Dashboard widget with stacked bar showing sector allocation
 - API: `/api/concentration/summary`, `/allocation`, `/check/{ticker}`, `/positions`
 
+### Balance-Sheet Red Flags (information only)
+- `backend/red_flags.py` — three checks on a pick's annual accounts (yfinance): debt > 4x EBITDA, EBIT < 1.5x interest, operating cash flow < 0.7x net profit two years running. The limits are unproven, so **nothing in the recommender or the paper-trade rules reads them**: measure them first with the flags stored on trades
+- Status is `flagged` / `clear` / `unknown` / `exempt`. Any missing, stale (> 550 days) or loss-making input is `unknown`, never `clear`. Banks and Finance sectors are exempt (except IEX, HDFCAMC, NAM-INDIA, which don't lend); a stock with no mapped sector is `unknown`
+- Accounts are cached in the `statement_cache` table: 7 days, or 12 hours if a table came back empty. yfinance hides a 429 behind empty tables, so when all three are empty, downloads pause for 30 minutes
+- `paper_trades.red_flags` (JSON) is filled in after a trade opens: by the Track route at once, by the daily runner after all its trades are open. NULL = not checked, which differs from `unknown`
+- API: `GET /api/red-flags/?tickers=A,B` (max 80), called by `/recommendations` after the picks load. `recommend()` never downloads accounts
+
 ### Signal Performance Tracker (NEW)
 - `backend/signal_performance.py` — analyzer + auto-tuner for recommender weights
 - Reads `paper_trades` with `pnl_5d_pct IS NOT NULL`, explodes the `triggered_signals` JSON, credits/blames each signal that fired

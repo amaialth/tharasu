@@ -83,7 +83,7 @@ def run_daily_paper_trades(
     why, and how many active trades were repriced. Never raises on a single
     ticker's failure — a bad price fetch skips that trade and is reported.
     """
-    from backend import paper_rules
+    from backend import paper_rules, red_flags
     from backend.db import get_db, paper_trade_quantity
     from backend.market_cache import history
     from backend.recommender import recommend
@@ -169,6 +169,12 @@ def run_daily_paper_trades(
             repriced = (refresh_paper_trade_prices() or {}).get("updated", 0)
         except Exception as exc:  # noqa: BLE001 - report, never crash the run
             skipped.append({"ticker": "-", "reason": f"repricing failed: {exc!r}"})
+
+    # Balance-sheet flags are stored with each trade for later comparison. They are
+    # read last, so their downloads cannot cost a pick its price or its place.
+    for trade in opened:
+        if trade.get("trade_id"):
+            red_flags.tag_paper_trade(trade["trade_id"], trade["ticker"])
 
     return {
         "started": started,

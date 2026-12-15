@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getRecommendations, openPaperTrade } from "@/lib/api";
+import { getRecommendations, getRedFlags, openPaperTrade } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { HelpSection } from "@/components/HelpSection";
-import { Loader2, TrendingUp, TrendingDown, Sparkles, ChevronDown, ChevronUp, Target, Search, FlaskConical, type LucideIcon } from "lucide-react";
+import { Loader2, TrendingUp, TrendingDown, Sparkles, ChevronDown, ChevronUp, Target, Search, Flag, FlaskConical, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { NextStep } from "@/components/NextStep";
@@ -65,6 +65,63 @@ type RecommendationsResponse = {
   strong_sells: Recommendation[];
 };
 
+// GET /api/red-flags/ (backend/red_flags.py). Information only, never scored.
+type RedFlags = {
+  status: "flagged" | "clear" | "unknown" | "exempt";
+  reason: string | null;
+  flag_count: number;
+  unknown_count: number;
+  as_of: string | null;
+  checks: { id: string; label: string; status: "flagged" | "clear" | "unknown"; detail: string }[];
+};
+// The flags load after the picks, because new stocks need a download.
+type RedFlagsState = RedFlags | "loading" | "failed";
+
+const redFlagCheckStyles = {
+  flagged: { label: "Flag", className: statusColors.orange },
+  clear: { label: "OK", className: statusColors.neutral },
+  unknown: { label: "Unknown", className: `${statusColors.neutral} border-dashed` },
+};
+
+function redFlagSummary(flags: RedFlagsState): { text: string; className: string } {
+  const neutral = statusColors.neutral;
+  if (flags === "loading") return { text: "Checking accounts...", className: neutral };
+  if (flags === "failed") return { text: "Red flags: could not check", className: `${neutral} border-dashed` };
+  if (flags.status === "flagged") {
+    const unknown = flags.unknown_count > 0 ? `, ${flags.unknown_count} unknown` : "";
+    return { text: `${flags.flag_count} red flag${flags.flag_count === 1 ? "" : "s"}${unknown}`, className: statusColors.orange };
+  }
+  if (flags.status === "exempt") return { text: "Red flags: not checked (financial)", className: neutral };
+  if (flags.status === "clear") return { text: "No red flags", className: neutral };
+  return { text: "Red flags: unknown", className: `${neutral} border-dashed` };
+}
+
+function RedFlagDetails({ flags }: { flags: RedFlagsState }) {
+  return (
+    <div className="pt-2 border-t space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">
+        BALANCE-SHEET CHECK (information only, not part of the score)
+        {typeof flags === "object" && flags.as_of && <span className="font-normal"> · accounts to {flags.as_of}</span>}
+      </p>
+      {typeof flags === "string" || flags.checks.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {typeof flags === "string" ? redFlagSummary(flags).text : flags.reason}
+        </p>
+      ) : (
+        flags.checks.map((c) => (
+          <div key={c.id} className="flex items-center gap-2 text-sm">
+            <Badge variant="outline" className={`text-xs ${redFlagCheckStyles[c.status].className}`}>
+              {redFlagCheckStyles[c.status].label}
+            </Badge>
+            <span className="shrink-0">{c.label}</span>
+            <span className="text-muted-foreground">{c.detail}</span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 const recommendationsHelp = [
   {
     question: "What is this?",
@@ -85,6 +142,10 @@ const recommendationsHelp = [
   {
     question: "What is the % estimated success?",
     answer: "A rough probability estimate based on:\n  \u2022 Baseline: 50% (random chance)\n  \u2022 +4% per point of absolute score (up to +30%)\n  \u2022 +2% per aligned signal (up to +15%)\n  \u2022 Max: 85% (never 100% certain)\n\nInterpretation:\n  \u2022 >=70% = high probability setup (rare, take it)\n  \u2022 60-70% = good probability (worth considering)\n  \u2022 50-60% = barely better than coin flip\n\nThis is an estimate based on signal strength, NOT guaranteed. Actual win rates depend on market conditions. Always use Performance page to validate actual historical win rates.",
+  },
+  {
+    question: "What are the red flags?",
+    answer: "A check of the company's last annual accounts. It is shown for information only: it does not change the score, the rating or which trades open.\n\n  \u2022 Debt vs EBITDA: debt is more than 4x EBITDA\n  \u2022 Interest cover: profit before interest and tax is less than 1.5x the interest bill\n  \u2022 Cash behind profit: operating cash flow was below 0.7x net profit two years running\n\n\"Unknown\" means Yahoo did not have the figures, so treat it as not checked. Banks, lenders and insurers are not checked, because debt is their business. Groups with a lending arm can look more indebted than they are.\n\nThese limits are a common rule of thumb and have not been tested here yet. The flags are saved with each paper trade so results can be compared later.",
   },
   {
     question: "What does \"AI Analyze\" button do?",
@@ -109,10 +170,11 @@ const confidenceStyles: Record<string, string> = {
   LOW: statusColors.neutral,
 };
 
-function RecommendationCard({ rec }: { rec: Recommendation }) {
+function RecommendationCard({ rec, flags }: { rec: Recommendation; flags: RedFlagsState }) {
   const [expanded, setExpanded] = useState(false);
   const style = ratingStyles[rec.direction] || ratingStyles.BUY;
   const Icon = style.icon;
+  const flagSummary = redFlagSummary(flags);
 
   return (
     <Card className={`${style.border}`}>
@@ -147,6 +209,13 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
                 ) : null}
                 <Badge variant="outline" className="text-xs">
                   Score: {rec.score >= 0 ? "+" : ""}{rec.score}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className={`text-xs ${flagSummary.className}`}
+                  title="From the last annual accounts. Information only, not part of the score. Open Signals for details."
+                >
+                  <Flag className="h-3 w-3" /> {flagSummary.text}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
@@ -225,6 +294,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
                 Support: <span className="text-green-600">Rs.{rec.near_support}</span> • Resistance: <span className="text-red-600">Rs.{rec.near_resistance}</span>
               </span>
             </div>
+            <RedFlagDetails flags={flags} />
           </div>
         )}
       </CardContent>
@@ -254,6 +324,28 @@ export default function RecommendationsPage() {
       alive = false;
     };
   }, []);
+
+  // Remember which scan the flags belong to, so a new scan shows "checking"
+  // rather than the previous scan's flags. null = the request failed.
+  const [redFlags, setRedFlags] = useState<{ scan: RecommendationsResponse; byTicker: Record<string, RedFlags> | null } | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const picks = [...data.strong_buys, ...data.buys, ...data.sells, ...data.strong_sells].map((r) => r.ticker);
+    if (picks.length === 0) return;
+    let alive = true;
+    (getRedFlags(picks) as Promise<{ flags: Record<string, RedFlags> }>)
+      .then((result) => {
+        if (alive) setRedFlags({ scan: data, byTicker: result.flags });
+      })
+      .catch(() => {
+        if (alive) setRedFlags({ scan: data, byTicker: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [data]);
+  const flagsFor = (ticker: string): RedFlagsState =>
+    redFlags?.scan !== data ? "loading" : redFlags?.byTicker?.[ticker] ?? "failed";
 
   const handleRun = async () => {
     setLoading(true);
@@ -395,7 +487,7 @@ export default function RecommendationsPage() {
                   </CardContent>
                 </Card>
               ) : (
-                data[key].map((rec) => <RecommendationCard key={rec.ticker} rec={rec} />)
+                data[key].map((rec) => <RecommendationCard key={rec.ticker} rec={rec} flags={flagsFor(rec.ticker)} />)
               )}
             </TabsContent>
           ))}
