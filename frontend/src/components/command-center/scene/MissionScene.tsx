@@ -51,6 +51,20 @@ const decisionOf = (e: SwarmEvent): string | null => {
 };
 const DECISION_COLOUR: Record<string, string> = { BUY: "#10B981", OVERWEIGHT: "#10B981", SELL: "#F43F5E", UNDERWEIGHT: "#F43F5E", HOLD: "#F59E0B" };
 
+function latestDecision(events: SwarmEvent[]) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type === "ORDER_EVENT" || (e.type === "NODE_STATE" && e.source === "risk_guardrail")) {
+      const d = decisionOf(e);
+      if (d) {
+        const conf = [...events].reverse().find((x) => x.source === "portfolio_manager" && x.confidence != null)?.confidence ?? null;
+        return { signal: d, ticker: e.ticker ?? "", at: Date.parse(e.timestamp), confidence: conf };
+      }
+    }
+  }
+  return null;
+}
+
 export function MissionScene({
   bootstrap,
   events,
@@ -68,24 +82,23 @@ export function MissionScene({
   const [selected, setSelected] = useState<string | null>(null);
   const now = useClock(500);
 
-  const shown = events;
 
   // Is a run in progress, and since when?
   const live = useMemo(() => {
-    const last = shown[shown.length - 1];
+    const last = events[events.length - 1];
     if (!last || !now) return null;
     const at = Date.parse(last.timestamp);
     if (!(now - at < LIVE_MS)) return null;
     const runId = last.run_id;
-    const first = shown.find((e) => e.run_id === runId);
+    const first = events.find((e) => e.run_id === runId);
     return { runId, ticker: last.ticker ?? first?.ticker ?? "", since: first ? Date.parse(first.timestamp) : at };
-  }, [shown, now]);
+  }, [events, now]);
 
   // Which stages the latest run has reached.
   const stages = useMemo(() => {
-    const last = [...shown].reverse().find((e) => e.run_id);
+    const last = [...events].reverse().find((e) => e.run_id);
     const run = last?.run_id;
-    const runEvents = run ? shown.filter((e) => e.run_id === run) : [];
+    const runEvents = run ? events.filter((e) => e.run_id === run) : [];
     const touched = new Set(runEvents.flatMap((e) => [e.source, e.target]).filter(Boolean) as string[]);
     const latest = runEvents[runEvents.length - 1]?.source ?? "";
     return STAGES.map((s) => ({
@@ -93,25 +106,13 @@ export function MissionScene({
       reached: s.nodes.some((n) => touched.has(n)),
       current: s.nodes.includes(latest) && !!live,
     }));
-  }, [shown, live]);
+  }, [events, live]);
 
   // The latest routed paper decision.
-  const decision = useMemo(() => {
-    for (let i = shown.length - 1; i >= 0; i--) {
-      const e = shown[i];
-      if (e.type === "ORDER_EVENT" || (e.type === "NODE_STATE" && e.source === "risk_guardrail")) {
-        const d = decisionOf(e);
-        if (d) {
-          const conf = [...shown].reverse().find((x) => x.source === "portfolio_manager" && x.confidence != null)?.confidence ?? null;
-          return { signal: d, ticker: e.ticker ?? "", at: Date.parse(e.timestamp), confidence: conf };
-        }
-      }
-    }
-    return null;
-  }, [shown]);
+  const decision = useMemo(() => latestDecision(events), [events]);
   const revealing = decision && now && now - decision.at < REVEAL_MS;
 
-  const lastOrder = useMemo(() => [...shown].reverse().find((e) => e.type === "ORDER_EVENT") ?? null, [shown]);
+  const lastOrder = useMemo(() => [...events].reverse().find((e) => e.type === "ORDER_EVENT") ?? null, [events]);
 
 
   const elapsed = live && now ? Math.max(0, Math.round((now - live.since) / 1000)) : 0;
@@ -124,7 +125,7 @@ export function MissionScene({
           <NeuralNetwork
             nodes={bootstrap.topology.nodes}
             edges={bootstrap.topology.edges}
-            events={shown}
+            events={events}
             nodeStats={nodeStats}
             selected={selected}
             onSelect={setSelected}
@@ -212,7 +213,7 @@ export function MissionScene({
           <button onClick={() => setSelected(null)} className="absolute right-3 top-2 z-10 text-[11px] text-[#64748B] hover:text-[#E2E8F0]" aria-label="Close">
             ✕
           </button>
-          <InspectorPane bootstrap={bootstrap} selected={selected} nodeStats={nodeStats} events={shown} />
+          <InspectorPane bootstrap={bootstrap} selected={selected} nodeStats={nodeStats} events={events} />
         </div>
       ) : null}
     </div>
