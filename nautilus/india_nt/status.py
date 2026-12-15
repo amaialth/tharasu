@@ -76,7 +76,8 @@ class Monitor(Actor):
                                            "stop": _num(s.get("stop")), "target": _num(s.get("target")), "side": str(s.get("side") or "")})
             if hasattr(st, "phase") and not hasattr(st, "_st"):          # options strategy keeps one state
                 row["instruments"].append({"id": str(st.opt or st.sig), "phase": st.phase, "hi": _num(st.hi), "lo": _num(st.lo),
-                                           "stop": None, "target": None, "side": "CALL/PUT"})
+                                           "stop": _num(st.stop_px) if st.phase in ("in", "closing") else None,
+                                           "target": _num(st.target_px) if st.phase in ("in", "closing") else None, "side": "CALL/PUT"})
             out.append(row)
         return out
 

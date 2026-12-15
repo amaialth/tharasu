@@ -5,11 +5,12 @@ All simulations are FREE (pure price math from yfinance, no AI API calls).
 
 import yfinance as yf
 import uuid
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, timezone, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tradingagents.utils.ticker import InvalidTickerError, normalize_ticker
-from tradingagents.utils.market_calendar import next_trading_day, is_trading_day, today_ist
+from tradingagents.utils.market_calendar import POST_MARKET_CLOSE, is_trading_day, now_ist, today_ist
 from tradingagents.utils.india_costs import round_trip_cost
+from backend.paper_exits import EXITS_SCHEMA
 from backend.scanner import UNIVERSES
 from backend.db import (
     add_paper_trade,
@@ -107,6 +108,8 @@ def close_paper_trade(trade_id: int) -> dict:
     trade = next((t for t in trades if t["id"] == trade_id), None)
     if not trade:
         return {"ok": False, "error": "Trade not found"}
+    if trade["status"] != "active":
+        return {"ok": False, "error": "This trade is already closed."}   # closing again would overwrite the recorded exit
 
     symbol = normalize_ticker(trade["ticker"])
     try:
@@ -121,11 +124,23 @@ def close_paper_trade(trade_id: int) -> dict:
 
     entry = trade["entry_price"]
     direction = trade.get("direction", "LONG")
-    multiplier = 1 if direction == "LONG" else -1
-    pnl_pct = round(multiplier * (current_price - entry) / entry * 100, 2) if entry else 0
+    quantity = trade.get("quantity") or 1
+    if direction == "LONG" and entry:
+        # After charges, the same figure the open-positions table shows.
+        costs = round_trip_cost(entry, current_price, quantity)
+        pnl_pct, pnl_amount = round(costs["net_pct"], 2), round(costs["net_pnl"], 2)
+    else:
+        pnl_pct = round((entry - current_price) / entry * 100, 2) if entry else 0
+        pnl_amount = round((entry - current_price) * quantity, 2) if entry else 0
 
-    # Update the trade — store close price in the latest available horizon column
+    # paper_exits holds the realised P&L; paper_rules.account_state counts it in equity.
     with get_db() as conn:
+        conn.execute(EXITS_SCHEMA)
+        conn.execute(
+            "INSERT OR REPLACE INTO paper_exits VALUES (?,?,?,?,?,?,?,?)",
+            (trade_id, trade["ticker"], current_price, datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             "manual", pnl_pct, pnl_amount, "app"),
+        )
         conn.execute(
             """UPDATE paper_trades SET
                 status = 'manually_closed',
@@ -137,7 +152,6 @@ def close_paper_trade(trade_id: int) -> dict:
 
     # Also refresh any pending horizon prices
     refresh_paper_trade_prices(trade_id)
-    update_paper_trade_status(trade_id, "manually_closed")
 
     return {
         "ok": True,
@@ -170,7 +184,11 @@ def _price_n_days_later(symbol: str, entry_date_str: str, n_trading_days: int) -
             return None
 
         # Bars strictly after the entry day, so bar n is the n-th trading day.
-        after = [idx for idx in hist.index if idx.date() > entry]
+        # Today's bar is still moving until the close: a refresh at 11:00 used to
+        # save that price as the final horizon close, and it was never corrected.
+        now = now_ist()
+        last_final = now.date() if now.time() >= POST_MARKET_CLOSE else now.date() - timedelta(days=1)
+        after = [idx for idx in hist.index if entry < idx.date() <= last_final]
         if len(after) < n_trading_days:
             return None
         return round(float(hist.loc[after[n_trading_days - 1], "Close"]), 2)
@@ -282,16 +300,16 @@ def open_positions_with_live_pnl() -> list[dict]:
 
 def refresh_paper_trade_prices(trade_id: int = None) -> dict:
     """Refresh prices for all active paper trades (or one specific)."""
-    trades = list_paper_trades(status="active")
+    # Trades no longer active still need their horizon closes for a while. The
+    # old rule expired trades before their 10-day close existed, and a trade
+    # closed early (by hand or by a stop) must still report its 5-day outcome:
+    # without it, signal win rates only count the trades that never hit a stop.
+    cutoff = (today_ist() - timedelta(days=BACKFILL_EXPIRED_DAYS)).isoformat()
+    trades = [t for t in list_paper_trades()
+              if t["status"] == "active"
+              or (not t.get("price_10d") and (t.get("entry_date") or "") >= cutoff)]
     if trade_id is not None:
         trades = [t for t in trades if t["id"] == trade_id]
-    else:
-        # Trades that expired before their 10-day close existed (the old rule
-        # expired on calendar day 11, but 10 trading days is about 14 calendar
-        # days). Keep backfilling them for a while so the 10D horizon fills in.
-        cutoff = (today_ist() - timedelta(days=BACKFILL_EXPIRED_DAYS)).isoformat()
-        trades += [t for t in list_paper_trades(status="expired")
-                   if not t.get("price_10d") and (t.get("entry_date") or "") >= cutoff]
 
     updated_count = 0
     for trade in trades:

@@ -22,7 +22,7 @@ class PaperExpiryTests(unittest.TestCase):
         self.state = {"active": [], "expired": [], "prices": {}, "updates": [], "status": []}
         s = self.state
         patches = [
-            patch.object(sim, "list_paper_trades", lambda status=None: list(s[status])),
+            patch.object(sim, "list_paper_trades", lambda status=None: list(s[status]) if status else s["active"] + s["expired"]),
             patch.object(sim, "_price_n_days_later", lambda sym, d, n: s["prices"].get(n)),
             patch.object(sim, "update_paper_trade_prices", lambda tid, p: s["updates"].append((tid, dict(p)))),
             patch.object(sim, "update_paper_trade_status", lambda tid, st: s["status"].append((tid, st))),

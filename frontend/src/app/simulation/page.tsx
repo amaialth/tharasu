@@ -96,7 +96,7 @@ interface PaperTrade {
   price_interval?: string | null;
   unrealized_pnl?: number | null;
   unrealized_pnl_pct?: number | null;
-  status: "active" | "expired" | "manually_closed";
+  status: "active" | "expired" | "manually_closed" | "exited";
   notes: string | null;
   regime_at_entry: string | null;
   updated_at: string;
@@ -240,6 +240,10 @@ const simulationHelp = [
   },
 ];
 
+const STATUS_LABEL: Record<string, string> = {
+  active: "active", expired: "expired", manually_closed: "closed by you", exited: "stop or target",
+};
+
 const signalColors: Record<string, string> = {
   "STRONG BUY": "bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800",
   BUY: statusColors.bullish,
@@ -347,7 +351,7 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
         <TableCell className="text-right text-sm"><PnLCell value={t.pnl_10d_pct} rupees={t.pnl_10d_rs} /></TableCell>
         <TableCell>
           <Badge variant="outline" className="text-xs">
-            {t.status}
+            {STATUS_LABEL[t.status] ?? t.status}
           </Badge>
         </TableCell>
         <TableCell>

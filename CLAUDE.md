@@ -582,6 +582,19 @@ Shipped after the initial feature set (see git history / PR #4):
   - `lib/types.ts`: `WSEvent` / `BacktestWSEvent` now list everything the backend streams.
   - Analysis page: the "Live: … Ns ago" label now counts up every second; it used to read the clock during render and was nearly always "0s ago".
 
+## Intraday paper trading (Nautilus node)
+
+`nautilus/` runs in its own environment (`nautilus/.venv-naut`) as a launchd service: Upstox live quotes in, simulated fills only, never a broker. Details: `nautilus/README.md`.
+
+- **Books:** index futures, equity intraday, Nifty options (`fno_orb.py`, `eq_orb.py`, `opt_orb.py`; shared rules in `orb_base.py`). Settings and trades: Paper > Intraday, `backend/routers/intraday.py`.
+- **Exits:** rules in `backend/exit_manager.py` (modes fixed / trailing / adaptive, default adaptive; standard library only, shared with the app's tests). Read its docstring before changing a book.
+- **Never let a quote handler raise.** In a live node Nautilus answers an exception with `os._exit(1)`, and the sandbox positions live in memory, so they are lost.
+- **Swing stock book:** `reactor.py` checks a fixed stop and target (`reactor_stop_pct`, `reactor_target_pct`); it does not use the exit manager. `reactor_mode=auto` closes the paper trade, `alert` only reports.
+- **Realised P&L** of closed stock trades (by hand or by the reactor) is in `paper_exits`; `paper_rules.account_state` uses it for equity and the drawdown stop. Closed trades keep getting their 1/3/5/10-day closes, so signal win rates include the ones that were stopped out.
+- **Tests:** `cd nautilus && .venv-naut/bin/python -m pytest tests -q`. CI does not run these.
+- **Upstox data is private-use only** (their API usage policy): never show it to other users, send it to a shared chat or commit it, and stay within the rate limits. Details: `nautilus/README.md`.
+- **Calendar upkeep:** `NSE_HOLIDAYS` (`market_calendar.py`) needs the 2027 list from NSE's circular; RBI and Fed dates are in `calendar_data.py`. Monthly F&O expiry is the last Tuesday since September 2025.
+
 ## Remaining Phases (Unimplemented)
 
 ### Pre-Kite Hardening
