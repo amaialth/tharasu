@@ -4,27 +4,34 @@ A snapshot on Sunday 29 Nov 2026 repeated Friday's close, showed a fake 0.00%
 1-day move and double-counted that session in the accuracy figures.
 """
 
+import unittest
 from datetime import date
-
-import backend.shadow_trades as sh
-import backend.verdict_calibration as vc
-from tradingagents.utils.market_calendar import is_trading_day_str
+from unittest.mock import patch
 
 
-def test_trading_day_strings():
-    assert is_trading_day_str("2026-11-27") is True      # Friday
-    assert is_trading_day_str("2026-11-29") is False     # Sunday
-    assert is_trading_day_str("2026-12-25") is False     # Christmas
-    assert is_trading_day_str("not a date") is False
+class TradingDaySnapshotTests(unittest.TestCase):
+    def test_trading_day_strings(self):
+        from tradingagents.utils.market_calendar import is_trading_day_str
+
+        self.assertTrue(is_trading_day_str("2026-11-27"))       # Friday
+        self.assertFalse(is_trading_day_str("2026-11-29"))      # Sunday
+        self.assertFalse(is_trading_day_str("2026-12-25"))      # Christmas
+        self.assertFalse(is_trading_day_str("not a date"))
+
+    def test_verdict_snapshot_skips_a_sunday(self):
+        import backend.verdict_calibration as vc
+
+        with patch.object(vc, "today_ist", lambda: date(2026, 11, 29)):
+            out = vc.snapshot_today()
+        self.assertEqual((out["status"], out["reason"]), ("skipped", "not an NSE trading day"))
+
+    def test_shadow_trades_are_not_recorded_on_a_sunday(self):
+        import backend.shadow_trades as sh
+
+        with patch.object(sh, "today_ist", lambda: date(2026, 11, 29)):
+            out = sh.record_shadow_trades_from_recommendations({"strong_buys": [{"ticker": "TCS", "confidence": "HIGH"}]})
+        self.assertEqual((out["recorded"], out["reason"]), (0, "not an NSE trading day"))
 
 
-def test_verdict_snapshot_skips_a_sunday(monkeypatch):
-    monkeypatch.setattr(vc, "today_ist", lambda: date(2026, 11, 29))
-    out = vc.snapshot_today()
-    assert out["status"] == "skipped" and out["reason"] == "not an NSE trading day"
-
-
-def test_shadow_trades_are_not_recorded_on_a_sunday(monkeypatch):
-    monkeypatch.setattr(sh, "today_ist", lambda: date(2026, 11, 29))
-    out = sh.record_shadow_trades_from_recommendations({"strong_buys": [{"ticker": "TCS", "confidence": "HIGH"}]})
-    assert out["recorded"] == 0 and out["reason"] == "not an NSE trading day"
+if __name__ == "__main__":
+    unittest.main()
