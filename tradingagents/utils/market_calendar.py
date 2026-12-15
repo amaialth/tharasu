@@ -49,6 +49,9 @@ NSE_HOLIDAYS = {
     date(2026, 11, 10), # Diwali Balipratipada
     date(2026, 11, 24), # Guru Nanak Jayanti
     date(2026, 12, 25), # Christmas
+    # 2027: NSE had not published its list by 15 Dec 2026. Only the fixed national
+    # holiday in January is entered; add the rest from the NSE circular.
+    date(2027, 1, 26),  # Republic Day
 }
 
 
@@ -64,6 +67,16 @@ def is_market_open(dt: datetime = None) -> bool:
 
     current_time = dt.time()
     return MARKET_OPEN <= current_time <= MARKET_CLOSE
+
+
+def holidays_known_for(year: int) -> bool:
+    """False until NSE_HOLIDAYS holds a full list for `year` (NSE closes on 12 or more days);
+    without one, holidays count as trading days."""
+    return sum(d.year == year for d in NSE_HOLIDAYS) >= 10
+
+
+def now_ist() -> datetime:
+    return datetime.now(IST)
 
 
 def today_ist() -> date:

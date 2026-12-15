@@ -30,6 +30,19 @@ Entries 09:30-14:30 IST, square-off 15:15, one trade per index per day. Report: 
   No historical backtest exists for options: Upstox history does not cover expired option contracts.
 - All orders go to Nautilus's sandbox venues (NFO and NSE, Rs 10 lakh each). Nothing can reach a broker.
 
+## Exits (`backend/exit_manager.py`)
+- The three modes (fixed, trailing, adaptive) and every setting are described in the module's docstring.
+- The swing stock book (`reactor.py`) has a fixed stop and target and does not use the exit manager.
+
+## Upstox API usage policy (checked 2026-12-15)
+[Policy](https://upstox.com/developer/api-documentation/api-usage-policy), [rate limits](https://upstox.com/developer/api-documentation/rate-limiting).
+- Upstox data is for your own private use: storing it, backtesting and paper trading are allowed. Showing it to anyone else is not,
+  free or paid. Do not host the app for others, send alerts to a shared chat, or commit `~/.tradingagents/cache/candles`.
+- Feed: 2 connections per user and 2,000 instruments in `full` mode. The node uses 1 connection and about 30 instruments.
+- Candles and quotes: 50 requests a second, 500 a minute, 2,000 per 30 minutes, and 500 instruments per quote request.
+  `history.py` sends at most one a second and waits at least a minute after a 429. Repeated breaches can suspend API access.
+- Order APIs need a registered static IP. This project never calls them.
+
 ## Backtests
 `.venv-naut/bin/python -m india_nt.backtest` (index futures proxied by spot) and `... equity`. Real Upstox 1-minute candles,
 same Strategy classes, each report is split into halves. See the printed limits at the top of `backtest.py`.

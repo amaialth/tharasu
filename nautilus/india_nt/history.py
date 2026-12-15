@@ -19,6 +19,10 @@ from india_nt.data import UA, read_token
 
 CACHE = Path("~/.tradingagents/cache/candles").expanduser()
 BASE = "https://api.upstox.com/v3/historical-candle"
+# Upstox allows 50 requests a second, 500 a minute and 2,000 per 30 minutes, and can suspend accounts that keep exceeding that.
+# One request a second is at most 1,800 per 30 minutes, so even a very large backtest stays inside every window.
+REQUEST_GAP = 1.0
+LIMIT_WAIT = 60.0      # after a 429, wait this long (then 2x, 3x) for the limit window to reset
 
 
 def _slug(key: str) -> str:
@@ -34,7 +38,7 @@ def _fetch(key: str, start: date, end: date, token: str) -> list[list]:
                 return json.load(r)["data"]["candles"]
         except urllib.error.HTTPError as exc:
             if exc.code == 429 and attempt < 3:
-                time.sleep(2 * (attempt + 1))
+                time.sleep(LIMIT_WAIT * (attempt + 1))
                 continue
             raise RuntimeError(f"Upstox candles HTTP {exc.code} for {key} {start}..{end}") from None
     return []
@@ -61,7 +65,7 @@ def load(key: str, start: date, end: date) -> list[tuple[str, float, float, floa
             for c in _fetch(key, cur, stop, token):
                 have[c[0]] = (c[0], float(c[1]), float(c[2]), float(c[3]), float(c[4]), float(c[5]))
             fetched = True
-            time.sleep(0.4)
+            time.sleep(REQUEST_GAP)
         cur = stop + timedelta(days=1)
     if fetched:
         with open(path, "w", newline="") as f:

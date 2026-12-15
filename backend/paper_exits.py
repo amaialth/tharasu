@@ -41,6 +41,11 @@ DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_p
             "intraday_follow_verdict": "0", "daily_verdict_latest": ""}
 
 
+EXITS_SCHEMA = """CREATE TABLE IF NOT EXISTS paper_exits (
+            trade_id INTEGER PRIMARY KEY, ticker TEXT, exit_price REAL, exit_ts TEXT, reason TEXT,
+            pnl_pct REAL, pnl_amount REAL, source TEXT)"""
+
+
 @contextmanager
 def _db():
     conn = sqlite3.connect(DB_PATH, timeout=20)
@@ -57,9 +62,7 @@ def ensure_tables() -> None:
         c.execute("""CREATE TABLE IF NOT EXISTS paper_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, trade_id INTEGER, ticker TEXT,
             kind TEXT NOT NULL, price REAL, detail TEXT, sent INTEGER NOT NULL DEFAULT 0)""")
-        c.execute("""CREATE TABLE IF NOT EXISTS paper_exits (
-            trade_id INTEGER PRIMARY KEY, ticker TEXT, exit_price REAL, exit_ts TEXT, reason TEXT,
-            pnl_pct REAL, pnl_amount REAL, source TEXT)""")
+        c.execute(EXITS_SCHEMA)
 
 
 def setting(key: str) -> str:

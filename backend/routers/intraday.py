@@ -155,7 +155,8 @@ def positions():
             try:
                 opened = [dict(r) for r in conn.execute(f"SELECT * FROM {table} WHERE status='open' ORDER BY id")]
                 realised[book] = round(conn.execute(
-                    f"SELECT COALESCE(SUM(pnl),0) FROM {table} WHERE status='closed' AND date(exit_ts)=date('now')").fetchone()[0], 2)
+                    f"SELECT COALESCE(SUM(pnl),0) FROM {table} WHERE status='closed' "
+                    "AND date(exit_ts,'+330 minutes')=date('now','+330 minutes')").fetchone()[0], 2)
             except sqlite3.OperationalError:
                 opened, realised[book] = [], 0
             for t in opened:

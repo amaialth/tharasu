@@ -28,9 +28,10 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        # pytest is only for the tests: about 20 files use its fixtures, and unittest can't import them without it.
+        run: pip install -r requirements.txt pytest==9.2.0
       - name: Run tests
-        run: python -m unittest discover -s tests
+        run: python -m pytest -q tests
 
   frontend:
     name: Frontend typecheck and build

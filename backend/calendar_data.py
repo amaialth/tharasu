@@ -25,6 +25,7 @@ from datetime import datetime, date, timedelta
 from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from backend.db import get_db
+from tradingagents.utils.market_calendar import is_trading_day
 from tradingagents.utils.ticker import normalize_ticker
 
 
@@ -37,8 +38,10 @@ from tradingagents.utils.ticker import normalize_ticker
 RBI_POLICY_DATES = [
     # 2025
     "2025-02-07", "2025-04-09", "2025-06-06", "2025-08-08", "2025-10-09", "2025-12-05",
-    # 2026 (estimates based on typical bi-monthly schedule)
-    "2026-02-06", "2026-04-09", "2026-06-05", "2026-08-07", "2026-10-08", "2026-12-04",
+    # 2026. From April: the RBI's FY2026-27 schedule (press release of 23 Mar 2026)
+    "2026-02-06", "2026-04-08", "2026-06-05", "2026-08-05", "2026-10-07", "2026-12-04",
+    # 2027. The rest comes with the FY2027-28 schedule, around March 2027
+    "2027-02-05",
 ]
 
 # Union Budget — always Feb 1
@@ -54,22 +57,29 @@ FED_FOMC_DATES = [
     # 2026 (estimated)
     "2026-01-28", "2026-03-18", "2026-05-06", "2026-06-17", "2026-07-29",
     "2026-09-16", "2026-10-28", "2026-12-09",
+    # 2027, as revised by the Fed on 12 Nov 2026. 26-27 Oct is a strategy-only
+    # meeting with no rate decision, and December was replaced by November.
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28",
+    "2027-09-15", "2027-11-17",
 ]
 
-# Index expiry days (last Thursday of each month for monthly NIFTY/BANKNIFTY F&O)
+# Index expiry days for monthly NIFTY/BANKNIFTY F&O: the last Tuesday of the month
+# since September 2025, the last Thursday before that. On a holiday it moves to the
+# trading day before.
 # These cause unusual volatility; system should be cautious
 def get_monthly_expiry_dates(year: int) -> list[str]:
-    """Generate last Thursday of each month for a given year."""
+    """Monthly expiry date of each month for a given year."""
     dates = []
     for month in range(1, 13):
-        # Find last Thursday
+        weekday = 1 if (year, month) >= (2025, 9) else 3
         if month == 12:
             next_month = date(year + 1, 1, 1)
         else:
             next_month = date(year, month + 1, 1)
         d = next_month - timedelta(days=1)
-        # Roll back to Thursday
-        while d.weekday() != 3:
+        while d.weekday() != weekday:
+            d -= timedelta(days=1)
+        while not is_trading_day(d):
             d -= timedelta(days=1)
         dates.append(d.strftime("%Y-%m-%d"))
     return dates
@@ -129,7 +139,7 @@ def get_market_events_in_range(start_date: date, end_date: date) -> list[dict]:
                     "name": "Monthly F&O Expiry",
                     "impact": "MEDIUM",
                     "category": "derivatives",
-                    "description": "Last Thursday — heavy volatility, unusual price action. Avoid swing entries; intraday only.",
+                    "description": "Monthly F&O expiry — heavy volatility, unusual price action. Avoid swing entries; intraday only.",
                 })
 
     events.sort(key=lambda x: x["date"])
