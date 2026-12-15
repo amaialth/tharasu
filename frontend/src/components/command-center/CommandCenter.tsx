@@ -11,7 +11,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { SwarmGraph } from "@/components/command-center/SwarmGraph";
+import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
 import {
   ConvictionPane,
   DebatePane,
@@ -149,11 +149,11 @@ export function CommandCenter() {
       ) : null}
 
       {/* ------------------------------------------------------- bento grid */}
-      <div className="grid min-h-0 flex-1 grid-cols-12 grid-rows-[minmax(0,1.05fr)_minmax(0,0.95fr)_minmax(0,0.62fr)] gap-2">
+      <div className="grid min-h-0 flex-1 grid-cols-12 grid-rows-[minmax(0,1.45fr)_minmax(0,0.95fr)_minmax(0,0.62fr)] gap-2">
         <Pane
           index="01"
           title="Neural Swarm Topology"
-          className="col-span-5 row-span-1"
+          className="col-span-8 row-span-1"
           right={
             <div className="flex items-center gap-1">
               <Tag tone="cyan">script</Tag>
@@ -163,10 +163,11 @@ export function CommandCenter() {
           bodyClassName="relative overflow-hidden"
         >
           {bootstrap ? (
-            <SwarmGraph
+            <NeuralNetwork
               nodes={bootstrap.topology.nodes}
               edges={bootstrap.topology.edges}
               events={events}
+              nodeStats={nodeStats}
               selected={selected}
               onSelect={setSelected}
             />
@@ -176,11 +177,11 @@ export function CommandCenter() {
             </div>
           )}
           <div className="pointer-events-none absolute bottom-1 left-2 text-[9px] text-[#475569]">
-            click a node to inspect its skill · amber pulse = a real handoff
+            click a neuron to inspect it · amber bursts and flares = a real run · faint slate drift = idle
           </div>
         </Pane>
 
-        <div className="col-span-7 row-span-1 min-h-0">
+        <div className="col-span-4 row-span-1 min-h-0">
           <InspectorPane
             bootstrap={bootstrap}
             selected={selected}
