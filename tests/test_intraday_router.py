@@ -27,3 +27,13 @@ def test_no_order_words_in_router():
     src = inspect.getsource(r)
     for w in ("place_order", "submit_order", "kite", "/order"):
         assert w not in src.lower()
+
+
+def test_backtests_skips_files_that_are_not_backtests(tmp_path, monkeypatch):
+    import json
+    good = {"name": "a", "title": "A", "start": "x", "end": "y", "generated": "z", "limits": [], "results": {"full period": {"trades": 1}}}
+    (tmp_path / "a.json").write_text(json.dumps(good))
+    (tmp_path / "list.json").write_text("[1, 2]")
+    (tmp_path / "bad.json").write_text("{")
+    monkeypatch.setattr(r, "BACKTESTS", tmp_path)
+    assert [b["name"] for b in r.backtests()["backtests"]] == ["a"]

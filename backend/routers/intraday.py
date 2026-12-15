@@ -106,9 +106,11 @@ def backtests():
     items = []
     for f in sorted(BACKTESTS.glob("*.json")) if BACKTESTS.exists() else []:
         try:
-            items.append(json.loads(f.read_text()))
+            d = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
+        if isinstance(d, dict) and isinstance(d.get("results"), dict) and isinstance(d.get("limits"), list) and d.get("title"):
+            items.append(d)
     return {"backtests": items}
 
 
