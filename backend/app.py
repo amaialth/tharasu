@@ -133,4 +133,14 @@ def get_config():
         "max_position_value", "max_loss_per_trade", "max_daily_loss",
         "max_open_positions",
     ]
-    return {k: DEFAULT_CONFIG.get(k) for k in safe_keys}
+    out = {k: DEFAULT_CONFIG.get(k) for k in safe_keys}
+    # The max_* limits above guard a live order path that is switched off, so
+    # they never applied to the paper books. These are the limits that do.
+    try:
+        from dataclasses import asdict
+        from backend.paper_rules import load_rules
+        out["paper_limits"] = asdict(load_rules())
+    except Exception as exc:  # noqa: BLE001 - the settings page must still load
+        print(f"[Config] paper limits unavailable: {exc!r}", flush=True)
+        out["paper_limits"] = None
+    return out

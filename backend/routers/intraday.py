@@ -22,7 +22,9 @@ RULES = {
     "reactor_mode": ("choice", None, None, ("alert", "auto")),
     "reactor_stop_pct": ("num", -50, -0.5, None), "reactor_target_pct": ("num", 0.5, 100, None),
     "fno_enabled": ("choice", None, None, ("0", "1")), "fno_lots": ("num", 1, 5, None), "fno_rr": ("num", 0.5, 5, None),
-    "fno_daily_loss_cap": ("num", 1000, 200000, None),
+    "fno_daily_loss_cap": ("num", 1000, 200000, None), "fno_trail_r": ("num", 0, 5, None),
+    "eq_trail_r": ("num", 0, 5, None), "opt_trail_pct": ("num", 0, 90, None),
+    "intraday_follow_verdict": ("choice", None, None, ("0", "1")),
     "eq_enabled": ("choice", None, None, ("0", "1")), "eq_rr": ("num", 0.5, 5, None), "eq_risk_rupees": ("num", 100, 20000, None),
     "eq_max_notional": ("num", 10000, 1000000, None), "eq_max_positions": ("num", 1, 10, None), "eq_daily_loss_cap": ("num", 500, 200000, None),
     "opt_enabled": ("choice", None, None, ("0", "1")), "opt_lots": ("num", 1, 5, None), "opt_stop_pct": ("num", 5, 90, None),
@@ -30,7 +32,7 @@ RULES = {
 }
 DEFAULTS = {**px.DEFAULTS, "eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000", "eq_max_positions": "3",
             "eq_daily_loss_cap": "5000", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
-            "opt_max_premium": "15000", "opt_daily_loss_cap": "8000"}
+            "opt_max_premium": "15000", "opt_daily_loss_cap": "8000", "eq_trail_r": "1", "opt_trail_pct": "30"}
 BACKTESTS = Path("~/.tradingagents/backtests").expanduser()
 NODE_LOG = Path("~/.tradingagents/logs/reactor.log").expanduser()
 

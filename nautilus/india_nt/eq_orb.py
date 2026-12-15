@@ -13,7 +13,7 @@ from nautilus_trader.trading.config import StrategyConfig
 from india_nt.orb_base import ORBBase, px
 
 DEFAULT_UNIVERSE = ("RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "SBIN", "BHARTIARTL", "ITC", "LT", "AXISBANK")
-px.DEFAULTS.update({"eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000",
+px.DEFAULTS.update({"eq_trail_r": "1", "eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000",
                     "eq_max_positions": "3", "eq_daily_loss_cap": "5000"})
 
 
@@ -39,7 +39,7 @@ class EquityIntradayORB(ORBBase):
     def _settings(self) -> dict:
         return {"on": px.setting("eq_enabled") == "1", "rr": float(px.setting("eq_rr")), "cap": float(px.setting("eq_daily_loss_cap")),
                 "risk": float(px.setting("eq_risk_rupees")), "notional": float(px.setting("eq_max_notional")),
-                "max_open": int(float(px.setting("eq_max_positions")))}
+                "max_open": int(float(px.setting("eq_max_positions"))), "trail_r": float(px.setting("eq_trail_r"))}
 
     def _max_open(self) -> int:
         return self._settings()["max_open"]

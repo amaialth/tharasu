@@ -24,7 +24,8 @@ from nautilus_trader.model.objects import Quantity
 from nautilus_trader.trading.strategy import Strategy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from backend import paper_exits as px            # noqa: E402  (stdlib only)
+from backend import paper_exits as px
+from backend import trailing_stop as trail            # noqa: E402  (stdlib only)
 from india_nt import fno_store as store           # noqa: E402
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -109,6 +110,10 @@ class ORBBase(Strategy):
         if (not cfg["on"] or rng <= 0 or rng / s["hi"] > self.MAX_RANGE_PCT or self._open_count() >= self._max_open()
                 or store.realised_today_ist(day, self.TABLE) <= -cfg["cap"]):
             return
+        if (ask > s["hi"] or bid < s["lo"]) and px.verdict_blocks_entries(day):
+            s["phase"] = "done"
+            self.log.warning(f"{iid}: breakout skipped, today's verdict is STAND DOWN and intraday_follow_verdict is on")
+            return
         if ask > s["hi"]:
             side, ref = OrderSide.BUY, ask
         elif bid < s["lo"] and self.ALLOW_SHORT:
@@ -122,13 +127,28 @@ class ORBBase(Strategy):
         s.update(phase="pending", side=side)
         self.submit_order(self.order_factory.market(instrument_id=iid, order_side=side, quantity=Quantity.from_int(units)))
 
+    def _trail(self, s: dict, bid: float, ask: float) -> None:
+        """Move the stop toward the price once the trade is trail_r * R in profit (see backend/trailing_stop)."""
+        if not s.get("trail_r"):
+            return
+        long = s["side"] == OrderSide.BUY
+        s["best"] = trail.better(long, s.get("best"), bid if long else ask)
+        new = trail.orb_stop(long, s["entry"], s["first_stop"], s["stop"], s["best"], s["trail_r"])
+        if new != s["stop"]:
+            s["stop"] = new
+            if s.get("db"):
+                store.update_stop(s["db"], new, self.TABLE)
+
     def _manage(self, iid: InstrumentId, s: dict, bid: float, ask: float, t: dtime) -> None:
+        self._trail(s, bid, ask)
+        trailed = s.get("first_stop") is not None and s["stop"] != s["first_stop"]
+        stop_why = "trailing stop" if trailed else "stop"
         if t >= SQUARE_OFF:
             why = "squareoff"
         elif s["side"] == OrderSide.BUY:
-            why = "stop" if bid <= s["stop"] else "target" if bid >= s["target"] else None
+            why = stop_why if bid <= s["stop"] else "target" if bid >= s["target"] else None
         else:
-            why = "stop" if ask >= s["stop"] else "target" if ask <= s["target"] else None
+            why = stop_why if ask >= s["stop"] else "target" if ask <= s["target"] else None
         if why:
             s.update(phase="closing", why=why)
             for pos in self.cache.positions_open(instrument_id=iid):
@@ -145,6 +165,7 @@ class ORBBase(Strategy):
         long = event.entry == OrderSide.BUY
         s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL,
                  stop=s["lo"] if long else s["hi"], target=entry + cfg["rr"] * rng if long else entry - cfg["rr"] * rng)
+        s.update(entry=entry, first_stop=s["stop"], best=entry, trail_r=float(cfg.get("trail_r") or 0))
         units = int(event.quantity)
         lot = s.get("lot", 1)
         s["db"] = store.open_trade(str(event.instrument_id), s.get("und", event.instrument_id.symbol.value), "LONG" if long else "SHORT",

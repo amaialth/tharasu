@@ -26,6 +26,17 @@ interface SystemConfig {
   max_loss_per_trade: number | null;
   max_daily_loss: number | null;
   max_open_positions: number;
+  // Limits the paper stock book actually enforces (backend/paper_rules.py).
+  paper_limits?: {
+    account_capital: number;
+    max_position_pct: number;
+    min_cash_pct: number;
+    max_orders_per_day: number;
+    max_drawdown_pct: number;
+    min_price_inr: number;
+    max_one_share_inr: number;
+    allow_short: boolean;
+  } | null;
 }
 
 export default function SettingsPage() {
@@ -64,7 +75,7 @@ export default function SettingsPage() {
       ],
     },
     {
-      title: "Safety & Risk",
+      title: "Live-order limits (not in use: order execution is off)",
       items: [
         { label: "Dry Run", value: config.dry_run ? "Enabled" : "Disabled", badge: true },
         { label: "Order Execution", value: config.order_execution_enabled ? "Enabled" : "Disabled", badge: true },
@@ -74,6 +85,23 @@ export default function SettingsPage() {
         { label: "Max Open Positions", value: config.max_open_positions },
       ],
     },
+    ...(config.paper_limits
+      ? [
+          {
+            title: "Paper stock book limits (enforced)",
+            items: [
+              { label: "Paper account", value: `₹${config.paper_limits.account_capital.toLocaleString("en-IN")}` },
+              { label: "Max per stock", value: `${config.paper_limits.max_position_pct}% of the account` },
+              { label: "Max price of one share", value: `₹${config.paper_limits.max_one_share_inr.toLocaleString("en-IN")}` },
+              { label: "Min share price", value: `₹${config.paper_limits.min_price_inr}` },
+              { label: "Cash kept aside", value: `${config.paper_limits.min_cash_pct}%` },
+              { label: "Max new trades a day", value: config.paper_limits.max_orders_per_day },
+              { label: "Pause after a drawdown of", value: `${config.paper_limits.max_drawdown_pct}%` },
+              { label: "Shorting", value: config.paper_limits.allow_short ? "Allowed" : "Off", badge: true },
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (

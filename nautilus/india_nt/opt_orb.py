@@ -27,8 +27,9 @@ from nautilus_trader.trading.strategy import Strategy
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
+from backend import trailing_stop as trail        # noqa: E402
 
-px.DEFAULTS.update({"opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
+px.DEFAULTS.update({"opt_trail_pct": "30", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
                     "opt_max_premium": "15000", "opt_daily_loss_cap": "8000"})
 IST = ZoneInfo("Asia/Kolkata")
 NFO = Venue("NFO")
@@ -53,6 +54,8 @@ class IndexOptionsORB(Strategy):
         self.opt_side = None
         self.asked_at = None
         self.entry = None
+        self.stop = None                    # current stop on premium (trails up from entry * (1 - stop%))
+        self.best = None                    # best bid since entry
         self.db = None
         self.why = None
         self.log_trades: list[tuple] = []
@@ -84,7 +87,8 @@ class IndexOptionsORB(Strategy):
     def _cfg(self) -> dict:
         return {"on": px.setting("opt_enabled") == "1", "lots": max(1, int(float(px.setting("opt_lots")))),
                 "stop": float(px.setting("opt_stop_pct")) / 100, "target": float(px.setting("opt_target_pct")) / 100,
-                "max_prem": float(px.setting("opt_max_premium")), "cap": float(px.setting("opt_daily_loss_cap"))}
+                "max_prem": float(px.setting("opt_max_premium")), "cap": float(px.setting("opt_daily_loss_cap")),
+                "trail_pct": float(px.setting("opt_trail_pct"))}
 
     def on_quote_tick(self, tick: QuoteTick) -> None:
         now = self._now()
@@ -110,10 +114,17 @@ class IndexOptionsORB(Strategy):
             self._enter(bid, ask)
         elif self.phase == "in":
             cfg = self._cfg()
+            # Trailing stop on premium (backend/trailing_stop): follows the best bid, never drops.
+            self.best = max(self.best or self.entry, bid)
+            new = trail.option_stop(self.entry, self.stop, self.best, cfg["trail_pct"])
+            if new != self.stop:
+                self.stop = new
+                if self.db:
+                    store.update_stop(self.db, new, TABLE)
             if t >= SQUARE_OFF:
                 self._exit("squareoff")
-            elif bid <= self.entry * (1 - cfg["stop"]):
-                self._exit("stop")
+            elif bid <= self.stop:
+                self._exit("trailing stop" if self.stop > self.entry * (1 - cfg["stop"]) + 1e-9 else "stop")
             elif bid >= self.entry * (1 + cfg["target"]):
                 self._exit("target")
 
@@ -124,6 +135,10 @@ class IndexOptionsORB(Strategy):
             return
         up = ask > self.hi
         if not up and not bid < self.lo:
+            return
+        if px.verdict_blocks_entries(day):
+            self.phase = "done"
+            self.log.warning("breakout skipped: today's verdict is STAND DOWN and intraday_follow_verdict is on")
             return
         spot = (bid + ask) / 2
         now_ns = self.clock.timestamp_ns()
@@ -165,6 +180,7 @@ class IndexOptionsORB(Strategy):
         cfg = self._cfg()
         units = int(event.quantity)
         stop, target = self.entry * (1 - cfg["stop"]), self.entry * (1 + cfg["target"])
+        self.stop, self.best = stop, self.entry
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,

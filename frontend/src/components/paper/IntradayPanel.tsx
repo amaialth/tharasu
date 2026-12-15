@@ -22,11 +22,11 @@ const rs = (n: number | null | undefined) => (n == null ? "-" : `${n < 0 ? "-" :
 
 const GROUPS: { key: "futures" | "equity" | "options"; title: string; about: string; switchKey: string; rules: [string, string][] }[] = [
   { key: "futures", title: "Index futures (Nifty, Bank Nifty)", about: "Opening-range breakout, 1 lot, square-off 15:15 IST.", switchKey: "fno_enabled",
-    rules: [["fno_lots", "Lots"], ["fno_rr", "Reward:risk"], ["fno_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["fno_lots", "Lots"], ["fno_rr", "Reward:risk"], ["fno_trail_r", "Trail stop (R, 0 off)"], ["fno_daily_loss_cap", "Daily loss cap (Rs)"]] },
   { key: "equity", title: "Equity intraday (10 stocks, long and short)", about: "Opening-range breakout sized by risk per trade, square-off 15:15 IST.", switchKey: "eq_enabled",
-    rules: [["eq_risk_rupees", "Risk per trade (Rs)"], ["eq_max_notional", "Max per position (Rs)"], ["eq_max_positions", "Max open"], ["eq_rr", "Reward:risk"], ["eq_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["eq_risk_rupees", "Risk per trade (Rs)"], ["eq_max_notional", "Max per position (Rs)"], ["eq_max_positions", "Max open"], ["eq_rr", "Reward:risk"], ["eq_trail_r", "Trail stop (R, 0 off)"], ["eq_daily_loss_cap", "Daily loss cap (Rs)"]] },
   { key: "options", title: "Nifty options (long calls and puts only)", about: "Buys at-the-money on a breakout. You can lose at most the premium.", switchKey: "opt_enabled",
-    rules: [["opt_lots", "Lots"], ["opt_stop_pct", "Stop on premium (%)"], ["opt_target_pct", "Target on premium (%)"], ["opt_max_premium", "Max premium (Rs)"], ["opt_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["opt_lots", "Lots"], ["opt_stop_pct", "Stop on premium (%)"], ["opt_target_pct", "Target on premium (%)"], ["opt_trail_pct", "Trail stop on premium (%, 0 off)"], ["opt_max_premium", "Max premium (Rs)"], ["opt_daily_loss_cap", "Daily loss cap (Rs)"]] },
 ];
 
 export function IntradayPanel() {
@@ -71,6 +71,23 @@ export function IntradayPanel() {
               {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
             </label>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Daily verdict</CardTitle>
+          <CardDescription>
+            When this is on, a STAND DOWN verdict on Today stops the intraday books opening new trades that day. Open trades are still managed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+          <Badge variant={data.rules.intraday_follow_verdict === "1" ? "default" : "secondary"}>
+            {data.rules.intraday_follow_verdict === "1" ? "Following the verdict" : "Ignoring the verdict"}
+          </Badge>
+          <Button size="sm" variant="outline" onClick={() => save("intraday_follow_verdict", data.rules.intraday_follow_verdict === "1" ? "0" : "1")}>
+            {data.rules.intraday_follow_verdict === "1" ? "Stop following" : "Follow the verdict"}
+          </Button>
         </CardContent>
       </Card>
 

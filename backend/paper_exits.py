@@ -37,7 +37,8 @@ _round_trip_cost = _load_round_trip_cost()
 
 DB_PATH = os.path.expanduser(os.getenv("TRADING_AGENT_DB", "~/.tradingagents/trading_agent.db"))
 DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_pct": "8", "reactor_max_days": "10",
-            "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000"}
+            "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000", "fno_trail_r": "1",
+            "intraday_follow_verdict": "0", "daily_verdict_latest": ""}
 
 
 @contextmanager
@@ -103,6 +104,23 @@ def evaluate(entry_price: float, price: float, entry_date: str, today: date, r: 
     except ValueError:
         return None
     return "time" if held >= r["max_days"] else None
+
+
+def verdict_blocks_entries(day: str) -> bool:
+    """True when intraday_follow_verdict is on and today's daily verdict is RED (stand down).
+
+    The dashboard said STAND DOWN while the intraday node opened six trades. Off by
+    default: the verdict was built for the swing stock book, so following it
+    intraday is your call. day is the IST date, YYYY-MM-DD.
+    """
+    import json
+    if setting("intraday_follow_verdict") != "1":
+        return False
+    try:
+        latest = json.loads(setting("daily_verdict_latest") or "{}")
+    except ValueError:
+        return False
+    return latest.get("date") == day and latest.get("verdict") == "RED"
 
 
 def active_trades() -> list[dict]:
