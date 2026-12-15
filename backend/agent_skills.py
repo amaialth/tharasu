@@ -246,10 +246,10 @@ def risk_rules() -> list[dict[str, Any]]:
             "enforced": True,
         },
         {
-            "id": "intraday_trailing_stop",
-            "label": "Intraday trailing stop",
-            "limit": "stop follows the price after +1R (futures, equity) or trails the best premium (options)",
-            "source": "backend/trailing_stop.py",
+            "id": "intraday_exits",
+            "label": "Intraday exits",
+            "limit": "winners: stop to break-even at +1R, then trails; target extends on strong moves. Losers: scratch on recovery, 60-minute time stop",
+            "source": "backend/exit_manager.py (exit_* settings)",
             "enforced": True,
         },
         {

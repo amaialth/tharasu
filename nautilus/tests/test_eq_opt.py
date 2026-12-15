@@ -51,6 +51,8 @@ def env(tmp_path, monkeypatch):
         importlib.reload(m)
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    # These tests pin the entry, sizing and base exit rules; the adaptive exits have their own tests.
+    con.execute("INSERT INTO settings VALUES ('exit_mode','fixed')")
     con.commit(); con.close()
     return px, fs, eq, op, path
 

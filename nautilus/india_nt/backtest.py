@@ -96,14 +96,14 @@ def metrics(rows: list[tuple]) -> dict:
 
 
 def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr: float = 1.5, lots: int = 1,
-            order: str = "convention") -> dict:
+            order: str = "convention", exit_mode: str = "adaptive") -> dict:
     import importlib
     import backend.paper_exits as px
     import india_nt.fno_orb as orb
     import india_nt.fno_store as fs
     for m in (px, fs, orb):
         importlib.reload(m)
-    fresh_db({"fno_rr": rr, "fno_lots": lots, "fno_daily_loss_cap": 10**9})   # cap off: measure the raw rule
+    fresh_db({"fno_rr": rr, "fno_lots": lots, "fno_daily_loss_cap": 10**9, "exit_mode": exit_mode})   # cap off: measure the raw rule
     candles = history.load(index_key, start, end)
     fc, _key, lot = next(v for k, v in load_index_futures((und,), months=1, now_ms=datetime(2026, 5, 1, tzinfo=IST).timestamp() * 1000).items())
     eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
@@ -125,7 +125,8 @@ def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr:
     return out
 
 
-def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5, order: str = "convention") -> dict:
+def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5, order: str = "convention",
+               exit_mode: str = "adaptive") -> dict:
     import importlib
     import backend.paper_exits as px
     import india_nt.eq_orb as eq
@@ -134,7 +135,7 @@ def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: 
     for m in (px, fs, ob, eq):
         importlib.reload(m)
     from india_nt.instruments import NSE, load_equities
-    fresh_db({"eq_rr": rr, "eq_daily_loss_cap": 10**9, "eq_max_positions": 3})
+    fresh_db({"eq_rr": rr, "eq_daily_loss_cap": 10**9, "eq_max_positions": 3, "exit_mode": exit_mode})
     eqs = load_equities(list(symbols))
     eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
     eng.add_venue(venue=NSE, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
@@ -173,7 +174,8 @@ LIMITS = ["1-minute candles have no order of events inside the minute; each cand
           "The 'candle order' rows replay every candle low-first and then high-first; treat the worse of the two as the cautious figure.",
           "Index futures are proxied by the SPOT index, with the current lot size; the real futures trade at a small premium.",
           "Flat spread and approximate costs; no market impact, partial fills or circuit limits.",
-          "Rules were chosen before looking at these results; the first-half / second-half split is the only out-of-sample check."]
+          "Rules were chosen before looking at these results; the first-half / second-half split is the only out-of-sample check.",
+          "Rows without 'exits:' use the adaptive exits (backend/exit_manager); the 'exits:' rows rerun the full period with fixed exits and with a plain trailing stop, for comparison."]
 
 
 def save(name: str, title: str, start, end, results: dict) -> None:
@@ -208,7 +210,9 @@ def main_equity(start: date, end: date) -> None:
     print(fmt("EQUITY candle order high first", hi))
     save("equity_intraday", f"Equity intraday opening-range breakout, {len(DEFAULT_UNIVERSE)} stocks", start, end,
          {"full period": full, "first half": h1, "second half": h2,
-          "candle order: low first": lo, "candle order: high first": hi})
+          "candle order: low first": lo, "candle order: high first": hi,
+          "exits: fixed": run_equity(DEFAULT_UNIVERSE, start, end, exit_mode="fixed"),
+          "exits: trailing stop": run_equity(DEFAULT_UNIVERSE, start, end, exit_mode="trailing")})
 
 
 if __name__ == "__main__":
@@ -225,7 +229,9 @@ if __name__ == "__main__":
              {"full period": full, "first half": a, "second half": b,
               "reward:risk 1.0": run_fno(und, key, start, end, spread, 1.0), "reward:risk 2.0": run_fno(und, key, start, end, spread, 2.0),
               "candle order: low first": run_fno(und, key, start, end, spread, order="low_first"),
-              "candle order: high first": run_fno(und, key, start, end, spread, order="high_first")})
+              "candle order: high first": run_fno(und, key, start, end, spread, order="high_first"),
+              "exits: fixed": run_fno(und, key, start, end, spread, exit_mode="fixed"),
+              "exits: trailing stop": run_fno(und, key, start, end, spread, exit_mode="trailing")})
         print(fmt(f"{und} full  {start}..{end}", full))
         print(fmt(f"{und} first half ", a))
         print(fmt(f"{und} second half", b))

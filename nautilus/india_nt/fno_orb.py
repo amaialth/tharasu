@@ -1,6 +1,6 @@
 """Intraday opening-range breakout on index futures (Nifty, Bank Nifty), PAPER ONLY. See orb_base for the rules.
 
-App settings: fno_enabled (1), fno_lots (1), fno_rr (1.5), fno_daily_loss_cap (10000), fno_trail_r (1, 0 = no trailing stop).
+App settings: fno_enabled (1), fno_lots (1), fno_rr (1.5), fno_daily_loss_cap (10000), exits per backend/exit_manager (exit_* settings).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class IndexFutORB(ORBBase):
 
     def _settings(self) -> dict:
         return {"on": px.setting("fno_enabled") == "1", "rr": float(px.setting("fno_rr")), "cap": float(px.setting("fno_daily_loss_cap")),
-                "lots": max(1, int(float(px.setting("fno_lots")))), "trail_r": float(px.setting("fno_trail_r"))}
+                "lots": max(1, int(float(px.setting("fno_lots"))))}
 
     def _units(self, s, entry, rng) -> int:
         return s["lot"] * self._settings()["lots"]
