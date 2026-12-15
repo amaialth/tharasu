@@ -25,6 +25,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from backend.db import get_db
+from tradingagents.utils.market_calendar import is_trading_day, is_trading_day_str, today_ist
 
 
 # Conviction thresholds for which picks get shadow-tracked.
@@ -39,7 +40,12 @@ def record_shadow_trades_from_recommendations(recs: dict) -> dict:
         recs: the dict returned by `recommender.recommend()`. Expected to
             have keys "strong_buys" and "buys", each a list of pick dicts.
     """
-    today = date.today().isoformat()
+    # India's date; on a weekend or holiday the "entry" would be the last
+    # session's close again, a duplicate of that day's pick.
+    today_d = today_ist()
+    if not is_trading_day(today_d):
+        return {"recorded": 0, "skipped_existing": 0, "reason": "not an NSE trading day"}
+    today = today_d.isoformat()
     candidates: list[dict] = []
     for r in (recs.get("strong_buys") or []):
         if (r.get("confidence") or "").upper() in SHADOW_MIN_CONFIDENCE:
@@ -129,7 +135,7 @@ def refresh_shadow_prices() -> dict:
                ORDER BY signal_date DESC"""
         ).fetchall()
 
-    today = date.today()
+    today = today_ist()
     updated = 0
     for r in rows:
         try:
@@ -188,6 +194,8 @@ def list_shadow_trades(window_days: int = 90, only_ripe: bool = False) -> list[d
     out = []
     for r in rows:
         d = dict(r)
+        if not is_trading_day_str(d.get("signal_date")):
+            continue  # saved on a weekend or holiday before the trading-day guard
         if only_ripe and d.get("pnl_5d_pct") is None:
             continue
         if d.get("triggered_signals"):
@@ -207,12 +215,13 @@ def shadow_vs_user_comparison(window_days: int = 90) -> dict:
     """
     with get_db() as conn:
         rows = conn.execute(
-            f"""SELECT signal, confidence, user_tracked,
+            f"""SELECT signal_date, signal, confidence, user_tracked,
                        pnl_1d_pct, pnl_3d_pct, pnl_5d_pct, pnl_10d_pct
                 FROM shadow_trades
                 WHERE signal_date >= date('now', '-{int(window_days)} days')
                   AND pnl_5d_pct IS NOT NULL"""
         ).fetchall()
+    rows = [r for r in rows if is_trading_day_str(r["signal_date"])]
 
     def stats(subset: list) -> dict:
         n = len(subset)

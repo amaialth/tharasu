@@ -13,7 +13,8 @@ import math
 import os
 import secrets
 import time
-from datetime import date
+from datetime import date, datetime, time as dtime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -88,8 +89,34 @@ def mask_secret(value: str | None) -> str | None:
     return f"{value[:4]}...{value[-4:]}"
 
 
+IST = ZoneInfo("Asia/Kolkata")
+# Kite access tokens are valid until 6:00 AM IST the next morning.
+KITE_TOKEN_RESET = dtime(6, 0)
+
+
+def _kite_session_date(now: datetime | None = None) -> date:
+    """The day a Kite token generated now belongs to, on India's clock.
+
+    It used to be date.today() on the machine's clock. From New York that is
+    still "yesterday" for most of the Indian morning, so a token that Kite had
+    already expired at 6:00 AM IST was reported as "connected for today".
+    """
+    now = (now or datetime.now(IST)).astimezone(IST)
+    day = now.date()
+    return day - timedelta(days=1) if now.time() < KITE_TOKEN_RESET else day
+
+
 def _today() -> str:
-    return date.today().isoformat()
+    return _kite_session_date().isoformat()
+
+
+def _token_expires_at(token_date: str | None) -> str | None:
+    """6:00 AM IST on the morning after the token's session day, ISO 8601."""
+    try:
+        day = date.fromisoformat(str(token_date)[:10])
+    except (TypeError, ValueError):
+        return None
+    return datetime.combine(day + timedelta(days=1), KITE_TOKEN_RESET, tzinfo=IST).isoformat()
 
 
 def _load_profile() -> dict | None:
@@ -113,6 +140,7 @@ def get_kite_status() -> dict:
         "configured": bool(api_key and api_secret),
         "connected_today": bool(access_token and token_date == _today()),
         "token_date": token_date,
+        "token_expires_at": _token_expires_at(token_date) if access_token else None,
         "login_ready": bool(api_key and api_secret),
         "masked_api_key": mask_secret(api_key),
         "profile": _load_profile(),

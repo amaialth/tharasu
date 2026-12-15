@@ -2,6 +2,18 @@
 
 import sys
 import os
+import time
+
+# Market dates follow India, not the machine's clock. The backend calls
+# date.today() and datetime.now() in many places (verdict snapshots, shadow
+# trades, paper-trade horizons, Kite token checks). On a machine in another
+# time zone those return the wrong trading day for half of every 24 hours:
+# at 11:30 PM in New York it is already 10:00 AM the next day in Mumbai.
+# APP_TZ overrides it; set APP_TZ to an empty string to keep the machine's zone.
+_APP_TZ = os.environ.get("APP_TZ", "Asia/Kolkata")
+if _APP_TZ and hasattr(time, "tzset"):
+    os.environ["TZ"] = _APP_TZ
+    time.tzset()
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

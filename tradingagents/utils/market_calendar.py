@@ -66,6 +66,19 @@ def is_market_open(dt: datetime = None) -> bool:
     return MARKET_OPEN <= current_time <= MARKET_CLOSE
 
 
+def today_ist() -> date:
+    """Today's date in India, whatever time zone the machine is set to."""
+    return datetime.now(IST).date()
+
+
+def is_trading_day_str(d: str) -> bool:
+    """is_trading_day for a YYYY-MM-DD string; an unparseable date counts as not trading."""
+    try:
+        return is_trading_day(date.fromisoformat(str(d)[:10]))
+    except ValueError:
+        return False
+
+
 def is_trading_day(d: date = None) -> bool:
     """Check if a given date is a trading day (weekday + not a holiday)."""
     if d is None:

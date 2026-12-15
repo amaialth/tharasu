@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { OpenPositions } from "./OpenPositions";
+import { formatIstDateTime } from "@/lib/ist";
 
 type Trade = {
   id: number; instrument: string; side: string; units: number; entry_price: number; exit_price: number | null; reason: string | null;
@@ -107,11 +108,11 @@ export function IntradayPanel() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (UTC)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
+                    <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (IST)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
                     <tbody>
                       {b.trades.slice(0, 15).map((t) => (
                         <tr key={t.id} className="border-t border-border">
-                          <td className="pr-3">{t.entry_ts?.slice(0, 16).replace("T", " ")}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
+                          <td className="pr-3">{t.entry_ts ? formatIstDateTime(t.entry_ts) : "-"}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
                           <td className="pr-3">{t.units}</td><td className="pr-3">{t.entry_price?.toFixed(2)}</td><td className="pr-3">{t.exit_price?.toFixed(2) ?? "-"}</td>
                           <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-red-500" : "text-green-500"}>{rs(t.pnl)}</td>
                         </tr>
@@ -129,7 +130,7 @@ export function IntradayPanel() {
         <CardHeader className="pb-3"><CardTitle className="text-lg">Recent alerts</CardTitle></CardHeader>
         <CardContent className="space-y-1 text-sm">
           {data.events.length === 0 && <p className="text-muted-foreground">Nothing yet.</p>}
-          {data.events.map((e) => <p key={e.id}><span className="text-muted-foreground">{e.ts.slice(0, 16).replace("T", " ")}</span> {e.kind.toUpperCase()} {e.ticker} {e.detail}</p>)}
+          {data.events.map((e) => <p key={e.id}><span className="text-muted-foreground">{formatIstDateTime(e.ts)} IST</span> {e.kind.toUpperCase()} {e.ticker} {e.detail}</p>)}
         </CardContent>
       </Card>
     </div>

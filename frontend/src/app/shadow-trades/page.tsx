@@ -102,6 +102,12 @@ const REGIME_COLORS: Record<string, string> = {
   HIGH_VOL: "text-purple-700 bg-purple-50 border-purple-200 dark:text-purple-300 dark:bg-purple-950/40 dark:border-purple-800",
 };
 
+// "+0.53%" or "-0.53%": the sign comes from the number, never hard-coded ("+-0.88%").
+function signedPct(pct: number | null | undefined) {
+  if (pct == null) return "-";
+  return `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`;
+}
+
 function formatPnl(pct: number | null) {
   if (pct == null) return <span className="text-muted-foreground">—</span>;
   return (
@@ -236,7 +242,7 @@ export default function ShadowTradesPage() {
               <p className="text-2xl font-bold">{comparison?.all_shadow.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.all_shadow.win_rate_5d != null
-                  ? `${(comparison.all_shadow.win_rate_5d * 100).toFixed(0)}% win, +${comparison.all_shadow.avg_return_5d_pct?.toFixed(2)}% avg`
+                  ? `${(comparison.all_shadow.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.all_shadow.avg_return_5d_pct)} avg`
                   : "no ripe data yet"}
               </p>
             </div>
@@ -245,7 +251,7 @@ export default function ShadowTradesPage() {
               <p className="text-2xl font-bold text-green-700">{comparison?.tracked_by_user.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.tracked_by_user.win_rate_5d != null
-                  ? `${(comparison.tracked_by_user.win_rate_5d * 100).toFixed(0)}% win, +${comparison.tracked_by_user.avg_return_5d_pct?.toFixed(2)}% avg`
+                  ? `${(comparison.tracked_by_user.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.tracked_by_user.avg_return_5d_pct)} avg`
                   : "no ripe data"}
               </p>
             </div>
@@ -254,7 +260,7 @@ export default function ShadowTradesPage() {
               <p className="text-2xl font-bold text-red-700">{comparison?.skipped_by_user.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.skipped_by_user.win_rate_5d != null
-                  ? `${(comparison.skipped_by_user.win_rate_5d * 100).toFixed(0)}% win, +${comparison.skipped_by_user.avg_return_5d_pct?.toFixed(2)}% avg`
+                  ? `${(comparison.skipped_by_user.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.skipped_by_user.avg_return_5d_pct)} avg`
                   : "no ripe data"}
               </p>
             </div>
@@ -263,7 +269,7 @@ export default function ShadowTradesPage() {
               <p className="text-2xl font-bold">{comparison?.strong_buys.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.strong_buys.win_rate_5d != null
-                  ? `${(comparison.strong_buys.win_rate_5d * 100).toFixed(0)}% win, +${comparison.strong_buys.avg_return_5d_pct?.toFixed(2)}% avg`
+                  ? `${(comparison.strong_buys.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.strong_buys.avg_return_5d_pct)} avg`
                   : "no ripe data"}
               </p>
             </div>

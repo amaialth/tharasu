@@ -31,6 +31,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { statusColors } from "@/lib/status-colors";
+import { formatIstDateTime } from "@/lib/ist";
 
 export type Position = {
   tradingsymbol: string;
@@ -84,16 +85,7 @@ function pnlClass(value: number | null | undefined) {
 
 function formatSyncTime(iso: string | null) {
   if (!iso) return "Never synced";
-  try {
-    return new Date(iso).toLocaleString("en-IN", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
+  return `${formatIstDateTime(iso)} IST`;
 }
 
 type FormState = {
@@ -340,8 +332,14 @@ export function PositionsPanel({ kiteConnected, onPositionCountChange }: {
               {positions.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} className="text-center py-10 text-muted-foreground">
-                    No positions stored yet.
-                    {kiteConnected ? " Sync from Kite to import your holdings." : " Add one manually or connect Kite to sync."}
+                    {view?.last_sync
+                      ? `The last Kite sync (${formatSyncTime(view.last_sync)}) found no equity holdings.`
+                      : "No positions stored yet."}
+                    {kiteConnected
+                      ? " Sync from Kite to import your holdings."
+                      : view?.last_sync
+                        ? " Connect Kite again to re-sync, or add one manually."
+                        : " Add one manually or connect Kite to sync."}
                   </TableCell>
                 </TableRow>
               ) : (

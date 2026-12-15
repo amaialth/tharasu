@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsMounted } from "@/lib/useIsMounted";
+import { istClock } from "@/lib/ist";
 
 import { MarketOverview } from "@/components/dashboard/MarketOverview";
 import { Watchlist } from "@/components/dashboard/Watchlist";
@@ -25,10 +26,13 @@ function getGreeting(now: Date) {
   return "Good evening";
 }
 
+// The greeting follows the visitor's own clock; the market line follows NSE's.
+// It used to read the local clock too, so from New York at 11:37 PM it said
+// "Market closed" during the Mumbai morning session.
 function getDayContext(now: Date) {
-  const hour = now.getHours();
-  const minute = now.getMinutes();
+  const { hour, minute, weekday } = istClock(now);
   const totalMin = hour * 60 + minute;
+  if (weekday === 0 || weekday === 6) return "Weekend: NSE is closed. Plan Monday's trades based on the top picks.";
   // IST: pre-market 9:00-9:15, open 9:15-15:30, post 15:30-16:00
   if (totalMin < 9 * 60) return "Market opens at 9:15 AM. Good time to plan your trades.";
   if (totalMin < 9 * 60 + 15) return "Market opens in minutes. Review overnight news and top picks.";

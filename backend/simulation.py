@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tradingagents.utils.ticker import InvalidTickerError, normalize_ticker
-from tradingagents.utils.market_calendar import next_trading_day, is_trading_day
+from tradingagents.utils.market_calendar import next_trading_day, is_trading_day, today_ist
 from tradingagents.utils.india_costs import round_trip_cost
 from backend.scanner import UNIVERSES
 from backend.db import (
@@ -25,6 +25,10 @@ from backend.db import (
 # ============================================================
 # PAPER TRADING — track virtual positions from recommendations
 # ============================================================
+
+# 10 trading days is about 14 calendar days, more over a holiday week.
+EXPIRE_WITHOUT_10D_DAYS = 21     # expire anyway if no 10-day close arrives by then
+BACKFILL_EXPIRED_DAYS = 45       # keep filling in 10-day closes for expired trades this long
 
 SOURCE_STRATEGY_MAP = {
     "recommendation": "Recommendation Engine (combined signals)",
@@ -281,6 +285,13 @@ def refresh_paper_trade_prices(trade_id: int = None) -> dict:
     trades = list_paper_trades(status="active")
     if trade_id is not None:
         trades = [t for t in trades if t["id"] == trade_id]
+    else:
+        # Trades that expired before their 10-day close existed (the old rule
+        # expired on calendar day 11, but 10 trading days is about 14 calendar
+        # days). Keep backfilling them for a while so the 10D horizon fills in.
+        cutoff = (today_ist() - timedelta(days=BACKFILL_EXPIRED_DAYS)).isoformat()
+        trades += [t for t in list_paper_trades(status="expired")
+                   if not t.get("price_10d") and (t.get("entry_date") or "") >= cutoff]
 
     updated_count = 0
     for trade in trades:
@@ -293,7 +304,7 @@ def refresh_paper_trade_prices(trade_id: int = None) -> dict:
         # Calculate days elapsed
         try:
             entry = datetime.strptime(entry_date, "%Y-%m-%d").date()
-            today = date.today()
+            today = today_ist()
             days_since = (today - entry).days
         except Exception:
             continue
@@ -312,8 +323,13 @@ def refresh_paper_trade_prices(trade_id: int = None) -> dict:
             update_paper_trade_prices(trade["id"], prices)
             updated_count += 1
 
-        # Auto-expire after 10 days
-        if days_since > 10 and trade["status"] == "active":
+        # Expire once the 10-trading-day close is recorded. Expiring on calendar
+        # day 11 (the old rule) came before that close existed, and expired
+        # trades were never refreshed again, so pnl_10d_pct stayed empty for
+        # every trade. The calendar cap is only a safety net for a ticker that
+        # stopped returning prices.
+        has_10d = bool(trade.get("price_10d") or prices.get("price_10d"))
+        if trade["status"] == "active" and (has_10d or days_since > EXPIRE_WITHOUT_10D_DAYS):
             update_paper_trade_status(trade["id"], "expired")
 
     # Also refresh shadow trades so they stay in sync with paper trades.

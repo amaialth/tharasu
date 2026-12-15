@@ -15,6 +15,26 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 
+def _load_round_trip_cost():
+    """india_costs is standard library only. Load it by path: importing the
+    tradingagents package would pull in pytz, which the Nautilus environment
+    may not have."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "tradingagents" / "utils" / "india_costs.py"
+    try:
+        spec = importlib.util.spec_from_file_location("_paper_exits_india_costs", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod                  # dataclasses look their module up here
+        spec.loader.exec_module(mod)
+        return mod.round_trip_cost
+    except Exception:                                  # noqa: BLE001 - keep the reactor alive; falls back to price move
+        return None
+
+
+_round_trip_cost = _load_round_trip_cost()
+
 DB_PATH = os.path.expanduser(os.getenv("TRADING_AGENT_DB", "~/.tradingagents/trading_agent.db"))
 DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_pct": "8", "reactor_max_days": "10",
             "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000"}
@@ -56,11 +76,24 @@ def rules() -> dict:
             "max_days": int(float(setting("reactor_max_days")))}
 
 
-def evaluate(entry_price: float, price: float, entry_date: str, today: date, r: dict) -> str | None:
-    """Return 'stop', 'target', 'time' or None for a LONG paper trade."""
+def pnl_pct(entry_price: float, price: float, quantity: float = 1.0) -> float:
+    """Return of a LONG paper trade after the round-trip charges, in percent.
+
+    The same figure the Paper Trading page shows. The stop used to compare the
+    raw price move instead, so a trade the page showed at -5.03% was still
+    -4.81% on price and the -5% stop did not fire.
+    """
+    if _round_trip_cost is not None:
+        return float(_round_trip_cost(entry_price, price, quantity or 1)["net_pct"])
+    return 100.0 * (price - entry_price) / entry_price
+
+
+def evaluate(entry_price: float, price: float, entry_date: str, today: date, r: dict,
+             quantity: float = 1.0) -> str | None:
+    """Return 'stop', 'target', 'time' or None for a LONG paper trade (P&L after charges)."""
     if not entry_price or not price:
         return None
-    pnl = 100.0 * (price - entry_price) / entry_price
+    pnl = pnl_pct(entry_price, price, quantity)
     if pnl <= r["stop_pct"]:
         return "stop"
     if pnl >= r["target_pct"]:
@@ -96,8 +129,13 @@ def close_trade_at(trade_id: int, price: float, reason: str, source: str = "reac
         t = c.execute("SELECT ticker, entry_price, quantity FROM paper_trades WHERE id=? AND status='active'", (trade_id,)).fetchone()
         if not t:
             return False
-        pnl_pct = 100.0 * (price - t["entry_price"]) / t["entry_price"]
-        pnl_amt = (price - t["entry_price"]) * t["quantity"]
+        qty = t["quantity"] or 1
+        if _round_trip_cost is not None:                # after charges, the figure the page shows
+            costs = _round_trip_cost(t["entry_price"], price, qty)
+            pnl_pct, pnl_amt = float(costs["net_pct"]), float(costs["net_pnl"])
+        else:
+            pnl_pct = 100.0 * (price - t["entry_price"]) / t["entry_price"]
+            pnl_amt = (price - t["entry_price"]) * qty
         c.execute("UPDATE paper_trades SET status='exited', notes=COALESCE(notes,'')||?, updated_at=datetime('now') WHERE id=?",
                   (f"\nExited at Rs.{price:.2f} ({reason}), P&L {pnl_pct:+.2f}%", trade_id))
         c.execute("INSERT OR REPLACE INTO paper_exits VALUES (?,?,?,?,?,?,?,?)",

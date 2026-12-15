@@ -121,7 +121,7 @@ def bootstrap():
     return {
         "generated_at": _now(),
         "system": {
-            "name": "INDIAPTRAGE-AGENT",
+            "name": "INDIA-TRADING-AGENT",
             "title": "SWARM COMMAND",
             "version": "1.0",
         },

@@ -27,6 +27,29 @@ class MonitorConfig(ActorConfig, frozen=True):
     interval_seconds: int = 3
 
 
+# Nautilus's enums print as their integer value (str(PositionSide.SHORT) is "3"),
+# which leaked onto the Live pipeline tab as "3 30 BANKNIFTY...". Names by value,
+# from nautilus_trader.model.enums, used when the enum has no .name.
+_POSITION_SIDE = {0: "NONE", 1: "FLAT", 2: "LONG", 3: "SHORT"}
+_ORDER_SIDE = {0: "NONE", 1: "BUY", 2: "SELL"}
+_ORDER_TYPE = {1: "MARKET", 2: "LIMIT", 3: "STOP_MARKET", 4: "STOP_LIMIT", 5: "MARKET_TO_LIMIT",
+               6: "MARKET_IF_TOUCHED", 7: "LIMIT_IF_TOUCHED", 8: "TRAILING_STOP_MARKET", 9: "TRAILING_STOP_LIMIT"}
+_ORDER_STATUS = {1: "INITIALIZED", 2: "DENIED", 3: "EMULATED", 4: "RELEASED", 5: "SUBMITTED", 6: "ACCEPTED",
+                 7: "REJECTED", 8: "CANCELED", 9: "EXPIRED", 10: "TRIGGERED", 11: "PENDING_UPDATE",
+                 12: "PENDING_CANCEL", 13: "PARTIALLY_FILLED", 14: "FILLED"}
+
+
+def _label(value, names: dict) -> str:
+    """Readable name of a Nautilus enum value: its .name, else the table above, else str()."""
+    name = getattr(value, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    try:
+        return names[int(value)]
+    except (KeyError, TypeError, ValueError):
+        return str(value).split(".")[-1]
+
+
 def _num(x):
     try:
         return round(float(x), 2)
@@ -78,10 +101,10 @@ class Monitor(Actor):
             self._rate = round((FEED["ticks"] - n0) / (now - t0), 2)
             self._prev = (now, FEED["ticks"])
         try:
-            positions = [{"id": str(p.instrument_id), "side": str(p.side).split(".")[-1], "qty": _num(p.quantity), "entry": _num(p.avg_px_open),
+            positions = [{"id": str(p.instrument_id), "side": _label(p.side, _POSITION_SIDE), "qty": _num(p.quantity), "entry": _num(p.avg_px_open),
                           "unrealized": _num(self.portfolio.unrealized_pnl(p.instrument_id).as_decimal())} for p in self.cache.positions_open()]
-            orders = [{"id": str(o.instrument_id), "side": str(o.side).split(".")[-1], "type": str(o.order_type).split(".")[-1], "qty": _num(o.quantity),
-                       "status": str(o.status).split(".")[-1]} for o in self.cache.orders_open()]
+            orders = [{"id": str(o.instrument_id), "side": _label(o.side, _ORDER_SIDE), "type": _label(o.order_type, _ORDER_TYPE), "qty": _num(o.quantity),
+                       "status": _label(o.status, _ORDER_STATUS)} for o in self.cache.orders_open()]
             snap = {"ts": now, "pid": os.getpid(), "uptime": round(now - STARTED), "feed": {**FEED, "rate": self._rate,
                     "age": None if not FEED["last_tick"] else round(now - FEED["last_tick"], 1)},
                     "instruments_loaded": len(self.cache.instruments()), "strategies": self._strategies(), "accounts": self._accounts(),

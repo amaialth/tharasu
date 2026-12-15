@@ -43,6 +43,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { statusColors, directionBg } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
+import { formatIstTime } from "@/lib/ist";
 
 // --- Paper trades (backend/routers/simulation.py + backend/simulation.py) ---
 
@@ -316,10 +317,7 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
               <div>Rs.{t.current_price}</div>
               {t.current_price_time && (
                 <div className="text-[9px] text-muted-foreground">
-                  {new Date(t.current_price_time).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatIstTime(t.current_price_time)} IST
                   {t.price_interval ? ` ${t.price_interval}` : ""}
                 </div>
               )}
@@ -775,11 +773,7 @@ export default function SimulationPage() {
                           )}
                           {lastPushAt != null && (
                             <span className="text-[10px] font-normal text-muted-foreground">
-                              {new Date(lastPushAt).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                second: "2-digit",
-                              })}
+                              {formatIstTime(lastPushAt, { seconds: true })} IST
                             </span>
                           )}
                         </span>

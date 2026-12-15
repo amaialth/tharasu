@@ -78,7 +78,15 @@ def positions_are_current(view: dict) -> bool:
     """Return whether Kite-backed rows were synced during the current day."""
     if not view.get("summary", {}).get("kite_count"):
         return True
-    return str(view.get("last_sync") or "")[:10] == date.today().isoformat()
+    # last_sync is stored in UTC; compare India's dates, not the UTC date with the machine's.
+    from tradingagents.utils.market_calendar import IST, today_ist
+    try:
+        synced = datetime.fromisoformat(str(view.get("last_sync") or ""))
+    except ValueError:
+        return False
+    if synced.tzinfo is None:
+        synced = synced.replace(tzinfo=timezone.utc)
+    return synced.astimezone(IST).date() == today_ist()
 
 
 def save_manual_position(data: dict) -> dict:
