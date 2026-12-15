@@ -311,14 +311,14 @@ The unified engine (`recommender.py`) uses weighted scoring:
 - Near major support: +2.0
 - Gap filled (reversal): +1.5
 - RSI oversold: +1.5
-- Cyclical bullish month: +1.5
-- Strong uptrend: +1.0
+- Cyclical bullish month: +1.5 (this calendar month over the past 5 years, current month excluded: average > +1% and up in > 60% of years)
+- Strong uptrend: +1.0 (price > 50-day > 200-day average)
 
 **Bearish signals (subtract points):**
 - Breakdown below support: -2.5
 - Volume spike bearish: -2.0
 - Near major resistance: -1.5
-- Cyclical bearish month: -1.5
+- Cyclical bearish month: -1.5 (mirror of the bullish rule: average < -1%, up in < 40% of years)
 - RSI overbought: -1.0
 - Strong downtrend: -1.0
 - Gap up/down unfilled: -0.5 (historical fade signal)

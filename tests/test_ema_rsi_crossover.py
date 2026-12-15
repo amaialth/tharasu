@@ -20,6 +20,7 @@ import pytest
 
 import backend.recommender as rec
 import backend.signal_performance as sp
+from backend import cyclical, market_cache
 
 
 # ---------------------------------------------------------------- maths
@@ -70,7 +71,7 @@ def _make_hist(closes, volumes=None):
 
 @pytest.fixture
 def stub_market(monkeypatch):
-    """Serve a synthetic 6-month series to the recommender instead of yfinance."""
+    """Serve a synthetic series to the recommender instead of yfinance."""
 
     class FakeTicker:
         def __init__(self, symbol):
@@ -81,9 +82,12 @@ def stub_market(monkeypatch):
 
     def install(series):
         FakeTicker._series = series
-        monkeypatch.setattr(rec.yf, "Ticker", FakeTicker)
+        market_cache.reset()  # bars are cached per symbol, and every test uses TESTCO
+        monkeypatch.setattr(market_cache.yf, "Ticker", FakeTicker)
 
-    return install
+    yield install
+    market_cache.reset()
+    cyclical.reset_month_cache()
 
 
 def _cross_up_series():
