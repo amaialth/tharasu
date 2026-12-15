@@ -37,7 +37,7 @@ _round_trip_cost = _load_round_trip_cost()
 
 DB_PATH = os.path.expanduser(os.getenv("TRADING_AGENT_DB", "~/.tradingagents/trading_agent.db"))
 DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_pct": "8", "reactor_max_days": "10",
-            "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000", "fno_trail_r": "1",
+            "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000",
             "intraday_follow_verdict": "0", "daily_verdict_latest": ""}
 
 
@@ -69,6 +69,16 @@ def setting(key: str) -> str:
         except sqlite3.OperationalError:
             row = None
     return (row["value"] if row and row["value"] not in (None, "") else DEFAULTS[key])
+
+
+def setting_raw(key: str) -> str | None:
+    """The stored value of a setting, or None when it's unset (no default lookup)."""
+    with _db() as c:
+        try:
+            row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        except sqlite3.OperationalError:
+            return None
+    return row["value"] if row and row["value"] not in (None, "") else None
 
 
 def rules() -> dict:

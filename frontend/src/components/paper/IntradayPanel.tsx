@@ -20,13 +20,25 @@ type Summary = { rules: Record<string, string>; books: Record<string, Book>; eve
 
 const rs = (n: number | null | undefined) => (n == null ? "-" : `${n < 0 ? "-" : n > 0 ? "+" : ""}Rs ${Math.abs(Math.round(n)).toLocaleString("en-IN")}`);
 
+// [setting, label, exit modes it applies to]
+const EXIT_RULES: [string, string, string[]][] = [
+  ["exit_breakeven_r", "Stop to break-even at (R)", ["adaptive"]],
+  ["exit_trail_start_r", "Start trailing at (R)", ["adaptive"]],
+  ["exit_trail_r", "Trail distance (R)", ["trailing", "adaptive"]],
+  ["exit_tight_trail_r", "Trail after target moves (R)", ["adaptive"]],
+  ["exit_extend_by_r", "Move target by (R)", ["adaptive"]],
+  ["exit_max_extensions", "Max target moves", ["adaptive"]],
+  ["exit_scratch_after_r", "Scratch after a dip of (R)", ["adaptive"]],
+  ["exit_time_stop_min", "Time stop for losers (min)", ["adaptive"]],
+];
+
 const GROUPS: { key: "futures" | "equity" | "options"; title: string; about: string; switchKey: string; rules: [string, string][] }[] = [
   { key: "futures", title: "Index futures (Nifty, Bank Nifty)", about: "Opening-range breakout, 1 lot, square-off 15:15 IST.", switchKey: "fno_enabled",
-    rules: [["fno_lots", "Lots"], ["fno_rr", "Reward:risk"], ["fno_trail_r", "Trail stop (R, 0 off)"], ["fno_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["fno_lots", "Lots"], ["fno_rr", "Reward:risk"], ["fno_daily_loss_cap", "Daily loss cap (Rs)"]] },
   { key: "equity", title: "Equity intraday (10 stocks, long and short)", about: "Opening-range breakout sized by risk per trade, square-off 15:15 IST.", switchKey: "eq_enabled",
-    rules: [["eq_risk_rupees", "Risk per trade (Rs)"], ["eq_max_notional", "Max per position (Rs)"], ["eq_max_positions", "Max open"], ["eq_rr", "Reward:risk"], ["eq_trail_r", "Trail stop (R, 0 off)"], ["eq_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["eq_risk_rupees", "Risk per trade (Rs)"], ["eq_max_notional", "Max per position (Rs)"], ["eq_max_positions", "Max open"], ["eq_rr", "Reward:risk"], ["eq_daily_loss_cap", "Daily loss cap (Rs)"]] },
   { key: "options", title: "Nifty options (long calls and puts only)", about: "Buys at-the-money on a breakout. You can lose at most the premium.", switchKey: "opt_enabled",
-    rules: [["opt_lots", "Lots"], ["opt_stop_pct", "Stop on premium (%)"], ["opt_target_pct", "Target on premium (%)"], ["opt_trail_pct", "Trail stop on premium (%, 0 off)"], ["opt_max_premium", "Max premium (Rs)"], ["opt_daily_loss_cap", "Daily loss cap (Rs)"]] },
+    rules: [["opt_lots", "Lots"], ["opt_stop_pct", "Stop on premium (%)"], ["opt_target_pct", "Target on premium (%)"], ["opt_max_premium", "Max premium (Rs)"], ["opt_daily_loss_cap", "Daily loss cap (Rs)"]] },
 ];
 
 export function IntradayPanel() {
@@ -71,6 +83,35 @@ export function IntradayPanel() {
               {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
             </label>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Exits (all intraday books)</CardTitle>
+          <CardDescription>
+            Distances are in R, the trade&apos;s first risk (entry to first stop). Adaptive: winners move the stop to break-even, then trail, and
+            the target moves out on a strong push. Losers are closed early if they recover after a deep dip (scratch) or stay under water too long
+            (time stop). Set a number to 0 to turn that rule off.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            {(["fixed", "trailing", "adaptive"] as const).map((m) => (
+              <Button key={m} size="sm" variant={data.rules.exit_mode === m ? "default" : "outline"} onClick={() => save("exit_mode", m)}>
+                {m === "fixed" ? "Fixed" : m === "trailing" ? "Trailing stop" : "Adaptive"}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {EXIT_RULES.filter(([, , modes]) => modes.includes(data.rules.exit_mode)).map(([k, label]) => (
+              <label key={k} className="flex items-center gap-1">
+                {label}
+                <Input className="w-20 h-8" value={draft[k] ?? data.rules[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
+              </label>
+            ))}
+          </div>
         </CardContent>
       </Card>
 

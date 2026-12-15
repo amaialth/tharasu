@@ -22,8 +22,12 @@ RULES = {
     "reactor_mode": ("choice", None, None, ("alert", "auto")),
     "reactor_stop_pct": ("num", -50, -0.5, None), "reactor_target_pct": ("num", 0.5, 100, None),
     "fno_enabled": ("choice", None, None, ("0", "1")), "fno_lots": ("num", 1, 5, None), "fno_rr": ("num", 0.5, 5, None),
-    "fno_daily_loss_cap": ("num", 1000, 200000, None), "fno_trail_r": ("num", 0, 5, None),
-    "eq_trail_r": ("num", 0, 5, None), "opt_trail_pct": ("num", 0, 90, None),
+    "fno_daily_loss_cap": ("num", 1000, 200000, None),
+    # Exits for all three intraday books (backend/exit_manager), distances in R.
+    "exit_mode": ("choice", None, None, ("fixed", "trailing", "adaptive")),
+    "exit_breakeven_r": ("num", 0, 5, None), "exit_trail_start_r": ("num", 0, 5, None), "exit_trail_r": ("num", 0, 5, None),
+    "exit_tight_trail_r": ("num", 0, 5, None), "exit_extend_by_r": ("num", 0, 5, None), "exit_max_extensions": ("num", 0, 5, None),
+    "exit_time_stop_min": ("num", 0, 360, None), "exit_scratch_after_r": ("num", 0, 1, None),
     "intraday_follow_verdict": ("choice", None, None, ("0", "1")),
     "eq_enabled": ("choice", None, None, ("0", "1")), "eq_rr": ("num", 0.5, 5, None), "eq_risk_rupees": ("num", 100, 20000, None),
     "eq_max_notional": ("num", 10000, 1000000, None), "eq_max_positions": ("num", 1, 10, None), "eq_daily_loss_cap": ("num", 500, 200000, None),
@@ -32,7 +36,10 @@ RULES = {
 }
 DEFAULTS = {**px.DEFAULTS, "eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000", "eq_max_positions": "3",
             "eq_daily_loss_cap": "5000", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
-            "opt_max_premium": "15000", "opt_daily_loss_cap": "8000", "eq_trail_r": "1", "opt_trail_pct": "30"}
+            "opt_max_premium": "15000", "opt_daily_loss_cap": "8000",
+            "exit_mode": "adaptive", "exit_breakeven_r": "1", "exit_trail_start_r": "1.5", "exit_trail_r": "1",
+            "exit_tight_trail_r": "0.5", "exit_extend_by_r": "1", "exit_max_extensions": "2", "exit_time_stop_min": "60",
+            "exit_scratch_after_r": "0.6"}
 BACKTESTS = Path("~/.tradingagents/backtests").expanduser()
 NODE_LOG = Path("~/.tradingagents/logs/reactor.log").expanduser()
 

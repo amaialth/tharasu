@@ -27,13 +27,14 @@ from nautilus_trader.trading.strategy import Strategy
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
-from backend import trailing_stop as trail        # noqa: E402
+from backend import exit_manager as em            # noqa: E402
 
-px.DEFAULTS.update({"opt_trail_pct": "30", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
+px.DEFAULTS.update({"opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
                     "opt_max_premium": "15000", "opt_daily_loss_cap": "8000"})
 IST = ZoneInfo("Asia/Kolkata")
 NFO = Venue("NFO")
 OR_START, OR_END, ENTRY_END, SQUARE_OFF = dtime(9, 15), dtime(9, 30), dtime(14, 30), dtime(15, 15)
+EXTEND_END = dtime(14, 45)
 TABLE = "opt_paper_trades"
 
 
@@ -54,8 +55,11 @@ class IndexOptionsORB(Strategy):
         self.opt_side = None
         self.asked_at = None
         self.entry = None
-        self.stop_px = None                    # current stop on premium (trails up from entry * (1 - stop%))
-        self.best = None                    # best bid since entry
+        # Current levels on premium (backend/exit_manager moves them). Not self.stop: that
+        # would shadow Strategy.stop(), which #8 fixed.
+        self.stop_px = self.target_px = None
+        self.exit_pos = None
+        self.exit_rules = None
         self.db = None
         self.why = None
         self.log_trades: list[tuple] = []
@@ -87,8 +91,7 @@ class IndexOptionsORB(Strategy):
     def _cfg(self) -> dict:
         return {"on": px.setting("opt_enabled") == "1", "lots": max(1, int(float(px.setting("opt_lots")))),
                 "stop": float(px.setting("opt_stop_pct")) / 100, "target": float(px.setting("opt_target_pct")) / 100,
-                "max_prem": float(px.setting("opt_max_premium")), "cap": float(px.setting("opt_daily_loss_cap")),
-                "trail_pct": float(px.setting("opt_trail_pct"))}
+                "max_prem": float(px.setting("opt_max_premium")), "cap": float(px.setting("opt_daily_loss_cap"))}
 
     def on_quote_tick(self, tick: QuoteTick) -> None:
         now = self._now()
@@ -113,20 +116,18 @@ class IndexOptionsORB(Strategy):
         if self.phase == "await_quote":
             self._enter(bid, ask)
         elif self.phase == "in":
-            cfg = self._cfg()
-            # Trailing stop on premium (backend/trailing_stop): follows the best bid, never drops.
-            self.best = max(self.best or self.entry, bid)
-            new = trail.option_stop(self.entry, self.stop_px, self.best, cfg["trail_pct"])
-            if new != self.stop_px:
-                self.stop_px = new
-                if self.db:
-                    store.update_stop(self.db, new, TABLE)
             if t >= SQUARE_OFF:
                 self._exit("squareoff")
-            elif bid <= self.stop_px:
-                self._exit("trailing stop" if self.stop_px > self.entry * (1 - cfg["stop"]) + 1e-9 else "stop")
-            elif bid >= self.entry * (1 + cfg["target"]):
-                self._exit("target")
+                return
+            # backend/exit_manager on the premium: R is entry minus the first stop.
+            pos = self.exit_pos
+            why = em.update(pos, bid, em.minutes(now), self.exit_rules, can_extend=t < EXTEND_END)
+            if (pos.stop, pos.target) != (self.stop_px, self.target_px):
+                self.stop_px, self.target_px = pos.stop, pos.target
+                if self.db:
+                    store.update_levels(self.db, pos.stop, pos.target, TABLE)
+            if why:
+                self._exit(why)
 
     def _signal(self, bid: float, ask: float, day: str) -> None:
         cfg = self._cfg()
@@ -180,7 +181,9 @@ class IndexOptionsORB(Strategy):
         cfg = self._cfg()
         units = int(event.quantity)
         stop, target = self.entry * (1 - cfg["stop"]), self.entry * (1 + cfg["target"])
-        self.stop_px, self.best = stop, self.entry
+        self.stop_px, self.target_px = stop, target
+        self.exit_pos = em.Position(long=True, entry=self.entry, stop=stop, target=target, opened_min=em.minutes(self._now()))
+        self.exit_rules = em.ExitRules.from_settings(px.setting_raw)
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,

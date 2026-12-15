@@ -58,11 +58,11 @@ def open_trade(instrument, underlying, side, units, lots, price, stop, target, t
                          (instrument, underlying, side, units, lots, now(ts), price, stop, target)).lastrowid
 
 
-def update_stop(trade_id: int, stop: float, table: str = "fno_paper_trades") -> None:
-    """Record a trailed stop so the app's open-positions table shows where it is now."""
+def update_levels(trade_id: int, stop: float, target: float, table: str = "fno_paper_trades") -> None:
+    """Record a moved stop or target so the app's open-positions table shows where they are now."""
     assert table in TABLES
     with _db() as c:
-        c.execute(f"UPDATE {table} SET stop=? WHERE id=? AND status='open'", (round(stop, 2), trade_id))
+        c.execute(f"UPDATE {table} SET stop=?, target=? WHERE id=? AND status='open'", (round(stop, 2), round(target, 2), trade_id))
 
 
 def close_trade(trade_id: int, price: float, reason: str, pnl: float, fees: float, ts: str | None = None, table: str = "fno_paper_trades") -> None:

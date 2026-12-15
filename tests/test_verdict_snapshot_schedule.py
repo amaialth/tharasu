@@ -23,6 +23,7 @@ class VerdictSnapshotScheduleTests(unittest.TestCase):
         with patch.object(ps, "_once", once), \
                 patch("backend.verdict_calibration.snapshot_today") as snap, \
                 patch("backend.verdict_calibration.backfill_outcomes") as backfill, \
+                patch("backend.analysis_outcomes.auto_log_outcomes"), \
                 patch.object(ps, "notify"):
             out = ps.periodic(when)
         return out, snap.call_count, backfill.call_count

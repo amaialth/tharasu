@@ -40,6 +40,8 @@ def env(tmp_path, monkeypatch):
         importlib.reload(m)
     con = sqlite3.connect(path)
     con.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
+    # These tests pin the entry, sizing and base exit rules; the adaptive exits have their own tests.
+    con.execute("INSERT INTO settings VALUES ('exit_mode','fixed')")
     con.commit(); con.close()
     return px, fs, orb, path
 
@@ -95,6 +97,16 @@ def test_breakdown_short_hits_stop(env):
     rows = run(orb, RANGE + [("09:40", 25940), ("10:30", 26060)], path=path)
     side, units, entry, exit_, reason, pnl, status = rows[0]
     assert (side, reason) == ("SHORT", "stop") and pnl < 0
+
+
+def test_adaptive_exit_moves_the_stop_to_break_even_after_plus_one_r(env):
+    px, fs, orb, path = env
+    # Entry ~26060.5, first stop 25959.5 (R ~101). 26170 is past +1R, so the stop goes to break-even;
+    # the fall back to 26060 then exits near entry instead of riding down to the full stop.
+    rows = run(orb, RANGE + [("09:40", 26060), ("10:00", 26170), ("10:30", 26060), ("11:00", 25950)],
+               settings={"exit_mode": "adaptive"}, path=path)
+    side, units, entry, exit_, reason, pnl, status = rows[0]
+    assert (side, reason) == ("LONG", "trailing stop") and exit_ > 26000
 
 
 def test_open_position_is_squared_off_at_1515(env):
