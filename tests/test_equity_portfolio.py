@@ -38,14 +38,14 @@ class EquityPortfolioTests(IsolatedStateTestCase, unittest.TestCase):
         self.assertIn('pip install -e ".[kite]"', str(ctx.exception))
 
     def test_kite_status_masks_credentials_and_expires_old_token(self):
-        from backend.brokers.kite import get_kite_status
+        from backend.brokers.kite import _kite_session_date, get_kite_status
 
         self.db.set_setting("kite_api_key", "abcd1234wxyz")
         self.db.set_setting("kite_api_secret", "secret1234")
         self.db.set_setting("kite_access_token", "token123")
         self.db.set_setting(
             "kite_access_token_date",
-            (date.today() - timedelta(days=1)).isoformat(),
+            (_kite_session_date() - timedelta(days=1)).isoformat(),
         )
 
         status = get_kite_status()
@@ -75,9 +75,24 @@ class EquityPortfolioTests(IsolatedStateTestCase, unittest.TestCase):
         }):
             status = get_kite_status()
 
+        from backend.brokers.kite import _today
+
         self.assertTrue(status["configured"])
         self.assertTrue(status["connected_today"])
-        self.assertEqual(status["token_date"], date.today().isoformat())
+        self.assertEqual(status["token_date"], _today())
+        self.assertTrue(status["token_expires_at"].endswith("T06:00:00+05:30"))
+
+    def test_kite_session_day_follows_ist_and_the_6am_reset(self):
+        from datetime import datetime, timezone
+        from backend.brokers.kite import _kite_session_date, _token_expires_at
+
+        # 11:37 PM in New York on 14 Dec is 10:07 AM IST on 15 Dec: a token
+        # from the 14th has expired, so the session day is the 15th.
+        self.assertEqual(_kite_session_date(datetime(2026, 12, 15, 4, 37, tzinfo=timezone.utc)).isoformat(), "2026-12-15")
+        # 5:00 AM IST on the 15th: the token from the 14th is still valid until 6:00 AM.
+        self.assertEqual(_kite_session_date(datetime(2026, 12, 14, 23, 30, tzinfo=timezone.utc)).isoformat(), "2026-12-14")
+        self.assertEqual(_token_expires_at("2026-12-14"), "2026-12-15T06:00:00+05:30")
+        self.assertIsNone(_token_expires_at(None))
 
     def test_invalid_kite_snapshot_is_rejected_before_normalization(self):
         from backend.brokers.kite import KiteConfigError, normalize_holdings

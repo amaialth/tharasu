@@ -66,11 +66,12 @@ class Reactor(Strategy):
         rules = px.rules()
         bid = float(tick.bid_price)                                  # a long position exits at the bid
         for t in self._trades.get(sym, []):
-            kind = px.evaluate(t["entry_price"], bid, t["entry_date"], now.date(), {**rules, "max_days": 10**6})
+            kind = px.evaluate(t["entry_price"], bid, t["entry_date"], now.date(), {**rules, "max_days": 10**6},
+                               quantity=t["quantity"])
             if kind is None:
                 continue
-            pnl = 100.0 * (bid - t["entry_price"]) / t["entry_price"]
-            detail = (f"bid Rs {bid:.2f} vs entry Rs {t['entry_price']:.2f} ({pnl:+.2f}%), {t['quantity']} sh, "
+            pnl = px.pnl_pct(t["entry_price"], bid, t["quantity"])           # after charges, as the app shows it
+            detail = (f"bid Rs {bid:.2f} vs entry Rs {t['entry_price']:.2f} ({pnl:+.2f}% after charges), {t['quantity']} sh, "
                       f"rule {rules['stop_pct'] if kind == 'stop' else rules['target_pct']:+g}%, mode {rules['mode']}")
             if px.record_event(t["id"], sym, kind, bid, detail):
                 self.decisions.append((t["id"], sym, kind, bid))

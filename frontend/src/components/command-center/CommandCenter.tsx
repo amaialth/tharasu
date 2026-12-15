@@ -65,7 +65,7 @@ export function CommandCenter() {
       <header className="flex h-12 shrink-0 items-center gap-3 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3">
         <div className="flex items-baseline gap-2">
           <span className="text-[11px] font-semibold tracking-[0.2em] text-[#E2E8F0]">
-            {bootstrap?.system.name ?? "INDIAPTRAGE-AGENT"}
+            {bootstrap?.system.name ?? "INDIA-TRADING-AGENT"}
           </span>
           <span className="text-[10px] tracking-[0.16em] text-[#38BDF8]">
             // {bootstrap?.system.title ?? "SWARM COMMAND"}

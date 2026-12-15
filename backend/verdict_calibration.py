@@ -24,6 +24,7 @@ from typing import Optional
 import yfinance as yf
 
 from backend.db import get_db
+from tradingagents.utils.market_calendar import is_trading_day, is_trading_day_str, today_ist
 
 
 NIFTY_SYMBOL = "^NSEI"
@@ -41,7 +42,13 @@ def snapshot_today(force: bool = False) -> dict:
     Args:
         force: if True, overwrite any existing snapshot for today.
     """
-    today = date.today().isoformat()
+    # India's date and trading calendar: a snapshot on a weekend or holiday
+    # repeats the last session's close, so its 1-day "move" is a fake 0.00%
+    # and it double-counts that session in every accuracy figure.
+    today_d = today_ist()
+    today = today_d.isoformat()
+    if not is_trading_day(today_d):
+        return {"status": "skipped", "reason": "not an NSE trading day", "date": today}
 
     with get_db() as conn:
         if not force:
@@ -122,7 +129,7 @@ def backfill_outcomes(max_age_days: int = 30) -> dict:
     snapshot date. We approximate trading days as N + ceil(N/5)*2 calendar days
     for safety, then read whatever yfinance returns.
     """
-    today = date.today()
+    today = today_ist()
     cutoff = (today - timedelta(days=max_age_days)).isoformat()
 
     with get_db() as conn:
@@ -235,7 +242,7 @@ def compute_calibration(window_days: int = 90) -> dict:
             "recent": [last 10 snapshots],
         }
     """
-    cutoff = (date.today() - timedelta(days=window_days)).isoformat()
+    cutoff = (today_ist() - timedelta(days=window_days)).isoformat()
 
     with get_db() as conn:
         rows = conn.execute(
@@ -244,6 +251,8 @@ def compute_calibration(window_days: int = 90) -> dict:
                ORDER BY snapshot_date DESC""",
             (cutoff,),
         ).fetchall()
+    # Rows saved on weekends or holidays before the trading-day guard existed.
+    rows = [r for r in rows if is_trading_day_str(r["snapshot_date"])]
 
     by_verdict: dict[str, dict] = {}
     for r in rows:

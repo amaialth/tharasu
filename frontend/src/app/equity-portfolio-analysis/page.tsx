@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { statusColors } from "@/lib/status-colors";
 import { HelpSection } from "@/components/HelpSection";
+import { formatIstDateTime } from "@/lib/ist";
 
 const equityHelp = [
   {
@@ -59,6 +60,7 @@ type KiteStatus = {
   configured: boolean;
   connected_today: boolean;
   token_date?: string | null;
+  token_expires_at?: string | null;
   masked_api_key?: string | null;
   profile?: {
     user_shortname?: string;
@@ -533,9 +535,12 @@ function EquityPortfolioAnalysisContent() {
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               <div>
-                <p className="text-sm font-medium">Kite connected for today</p>
+                <p className="text-sm font-medium">Kite connected</p>
                 <p className="text-xs text-muted-foreground">
-                  {status.profile?.user_shortname || status.profile?.user_name || "Zerodha account"} · token date {status.token_date}
+                  {status.profile?.user_shortname || status.profile?.user_name || "Zerodha account"} ·{" "}
+                  {status.token_expires_at
+                    ? `valid until ${formatIstDateTime(status.token_expires_at)} IST`
+                    : `token date ${status.token_date}`}
                 </p>
               </div>
             </div>

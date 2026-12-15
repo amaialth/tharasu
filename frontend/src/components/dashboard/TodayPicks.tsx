@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { statusColors, splitStatusColor } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
 import type { WatchlistItem } from "@/lib/types";
+import { formatIstTime } from "@/lib/ist";
 
 // One signal behind a pick (backend/recommender.py _analyze_stock, plus the
 // FII/DII, event and sector-concentration signals the _apply_* filters add).
@@ -131,7 +132,7 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
             <div>
               <h2 className="font-semibold text-lg">Today&apos;s Top Picks</h2>
               <p className="text-xs text-muted-foreground">
-                {lastRun ? `Updated ${lastRun.toLocaleTimeString()}` : "Loading..."} · {universe.toUpperCase()}
+                {lastRun ? `Updated ${formatIstTime(lastRun, { seconds: true })} IST` : "Loading..."} · {universe.toUpperCase()}
                 {data?.active_regime && (
                   <>
                     {" · "}

@@ -19,6 +19,9 @@ type Live = { running: boolean; age?: number; snapshot: Snap | null };
 const rs = (n: number | null | undefined) => (n == null ? "-" : `Rs ${Math.round(n).toLocaleString("en-IN")}`);
 const NAMES: Record<string, string> = { IndexFutORB: "Index futures ORB", EquityIntradayORB: "Equity intraday ORB", IndexOptionsORB: "Nifty options ORB" };
 const nice = (n: string) => NAMES[n] ?? n;
+// A node started before the status fix sends Nautilus's integer PositionSide ("2", "3").
+const SIDE: Record<string, string> = { "1": "FLAT", "2": "LONG", "3": "SHORT" };
+const sideLabel = (s: string) => SIDE[s] ?? s;
 const PHASE: Record<string, string> = { wait: "Waiting for range", pending: "Order sent", in: "In a trade", closing: "Closing", done: "Done for today", await_quote: "Waiting for option quote" };
 
 function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
@@ -105,7 +108,7 @@ export function LivePipeline() {
         <CardHeader className="pb-2"><CardTitle className="text-lg">Open positions and orders</CardTitle></CardHeader>
         <CardContent className="text-sm space-y-1">
           {s.positions.length === 0 && s.orders.length === 0 && <p className="text-muted-foreground">None right now.</p>}
-          {s.positions.map((p) => <p key={p.id}>{p.side} {p.qty} {p.id} at {p.entry}, open P&L {rs(p.unrealized)}</p>)}
+          {s.positions.map((p) => <p key={p.id}>{sideLabel(p.side)} {p.qty} {p.id} at {p.entry}, open P&L {rs(p.unrealized)}</p>)}
           {s.orders.map((o, i) => <p key={i} className="text-muted-foreground">{o.status} {o.type} {o.side} {o.qty} {o.id}</p>)}
         </CardContent>
       </Card>

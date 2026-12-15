@@ -1,5 +1,6 @@
 "use client";
 
+import { formatIstDateTime } from "@/lib/ist";
 import { useEffect, useState } from "react";
 import { getIntradayBacktests } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +12,8 @@ type Result = {
 };
 type Backtest = { name: string; title: string; start: string; end: string; generated: string; limits: string[]; results: Record<string, Result> };
 
+// A drawdown is a fall, so it reads as a loss whatever sign the backtest stores it with.
+const drawdown = (n?: number) => (n == null ? "-" : n === 0 ? "Rs 0" : `-Rs ${Math.abs(n).toLocaleString("en-IN")}`);
 const rs = (n?: number) => (n == null ? "-" : `${n < 0 ? "-" : n > 0 ? "+" : ""}Rs ${Math.abs(n).toLocaleString("en-IN")}`);
 
 export function NautilusBacktests() {
@@ -30,7 +33,7 @@ export function NautilusBacktests() {
         <Card key={b.name}>
           <CardHeader className="pb-3">
             <CardTitle className="text-lg">{b.title}</CardTitle>
-            <CardDescription>{b.start} to {b.end}. Generated {new Date(b.generated).toLocaleString()}.</CardDescription>
+            <CardDescription>{b.start} to {b.end}. Generated {formatIstDateTime(b.generated)} IST.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="overflow-x-auto">
@@ -49,7 +52,7 @@ export function NautilusBacktests() {
                       <td className="pr-4">{r.win_rate != null ? `${r.win_rate}%` : "-"}</td>
                       <td className={`pr-4 ${(r.net ?? 0) < 0 ? "text-red-500" : "text-green-500"}`}>{rs(r.net)}</td>
                       <td className="pr-4">{r.profit_factor ?? "-"}</td>
-                      <td className="pr-4">{rs(r.max_drawdown)}</td>
+                      <td className="pr-4">{drawdown(r.max_drawdown)}</td>
                     </tr>
                   ))}
                 </tbody>

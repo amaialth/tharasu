@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Loader2, Eye, EyeOff, Trash2, RefreshCw, KeyRound } from "lucide-react";
 import { toast } from "sonner";
+import { formatIstDateTime } from "@/lib/ist";
 
 type UpstoxStatus = {
   configured: boolean;
@@ -70,7 +71,7 @@ export function UpstoxSettings() {
             <div><dt className="text-muted-foreground">Token</dt><dd className="font-mono">{status.masked_token ?? "saved"}</dd></div>
             <div><dt className="text-muted-foreground">Expires</dt><dd>{status.expires ?? "unknown"}{status.days_left != null && ` (${status.days_left} days)`}</dd></div>
             <div><dt className="text-muted-foreground">Type</dt><dd>{status.read_only_extended ? "Read-only extended" : "Unknown"}</dd></div>
-            <div><dt className="text-muted-foreground">Last checked</dt><dd>{status.last_verified ? new Date(status.last_verified).toLocaleString() : "never"}</dd></div>
+            <div><dt className="text-muted-foreground">Last checked</dt><dd>{status.last_verified ? `${formatIstDateTime(status.last_verified)} IST` : "never"}</dd></div>
           </dl>
         )}
         <div className="flex gap-2">
