@@ -37,10 +37,10 @@ SKILLS: dict[str, dict[str, Any]] = {
         "runtime": "module",
         "skill": "backend/recommender.py — weighted signal rules",
         "prompt": (
-            "From 6 months of daily bars compute: gaps, volume-confirmed breakouts,\n"
+            "From 1 year of daily bars compute: gaps, volume-confirmed breakouts,\n"
             "support/resistance proximity, RSI(14), EMA(9)/EMA(21) crossovers,\n"
-            "RSI-confirmed crossovers, 50/200 SMA trend, volume spikes, cyclical\n"
-            "seasonality, and the Alpha101 cross-sectional factors.\n"
+            "RSI-confirmed crossovers, 50/200 SMA trend, volume spikes, 5-year\n"
+            "monthly seasonality, and the Alpha101 cross-sectional factors.\n"
             "Each rule returns direction, weight and the numbers it used."
         ),
         "outputs": ["signals[]", "score", "bullish_signal_count", "bearish_signal_count"],

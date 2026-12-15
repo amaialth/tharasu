@@ -55,9 +55,11 @@ class IndexOptionsORB(Strategy):
         self.opt_side = None
         self.asked_at = None
         self.entry = None
-        self.stop = self.target = None      # current levels on premium (backend/exit_manager moves them)
-        self.pos = None
-        self.rules = None
+        # Current levels on premium (backend/exit_manager moves them). Not self.stop: that
+        # would shadow Strategy.stop(), which #8 fixed.
+        self.stop_px = self.target_px = None
+        self.exit_pos = None
+        self.exit_rules = None
         self.db = None
         self.why = None
         self.log_trades: list[tuple] = []
@@ -118,10 +120,10 @@ class IndexOptionsORB(Strategy):
                 self._exit("squareoff")
                 return
             # backend/exit_manager on the premium: R is entry minus the first stop.
-            pos = self.pos
-            why = em.update(pos, bid, em.minutes(now), self.rules, can_extend=t < EXTEND_END)
-            if (pos.stop, pos.target) != (self.stop, self.target):
-                self.stop, self.target = pos.stop, pos.target
+            pos = self.exit_pos
+            why = em.update(pos, bid, em.minutes(now), self.exit_rules, can_extend=t < EXTEND_END)
+            if (pos.stop, pos.target) != (self.stop_px, self.target_px):
+                self.stop_px, self.target_px = pos.stop, pos.target
                 if self.db:
                     store.update_levels(self.db, pos.stop, pos.target, TABLE)
             if why:
@@ -179,9 +181,9 @@ class IndexOptionsORB(Strategy):
         cfg = self._cfg()
         units = int(event.quantity)
         stop, target = self.entry * (1 - cfg["stop"]), self.entry * (1 + cfg["target"])
-        self.stop, self.target = stop, target
-        self.pos = em.Position(long=True, entry=self.entry, stop=stop, target=target, opened_min=em.minutes(self._now()))
-        self.rules = em.ExitRules.from_settings(px.setting_raw)
+        self.stop_px, self.target_px = stop, target
+        self.exit_pos = em.Position(long=True, entry=self.entry, stop=stop, target=target, opened_min=em.minutes(self._now()))
+        self.exit_rules = em.ExitRules.from_settings(px.setting_raw)
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,

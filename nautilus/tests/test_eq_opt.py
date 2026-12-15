@@ -33,9 +33,9 @@ def ist(hhmm):
     return datetime.fromisoformat(f"{DAY}T{hhmm}:00+05:30")
 
 
-def q(inst_id, hhmm, bid, ask, sec=0):
+def q(inst_id, hhmm, bid, ask, sec=0, size=500):
     ns = int((ist(hhmm).timestamp() + sec) * 1e9)
-    return QuoteTick(inst_id, Price(bid, 2), Price(ask, 2), Quantity.from_int(500), Quantity.from_int(500), ns, ns)
+    return QuoteTick(inst_id, Price(bid, 2), Price(ask, 2), Quantity.from_int(size), Quantity.from_int(size), ns, ns)
 
 
 @pytest.fixture()
@@ -227,3 +227,12 @@ def test_futures_strategy_never_picks_an_option_contract(env):
     chosen = [str(i) for i in strat._st]
     eng.dispose()
     assert chosen == ["NIFTY29DEC26.NFO"]
+
+
+def test_a_close_that_fills_only_the_quoted_size_is_finished_on_the_next_ticks(env):
+    px, fs, eq, op, path = env
+    # target is hit while only 1 share is quoted; the rest must be sent again once more size shows up
+    run_eq(eq, lambda i: RANGE_EQ(i) + [q(i, "09:40", 3024.5, 3025.5), q(i, "10:30", 3080, 3081, size=1),
+                                         q(i, "10:30", 3080, 3081, sec=3, size=500), q(i, "10:30", 3081, 3082, sec=6, size=500)])
+    side, why, status = sql(path, "SELECT side, reason, status FROM eq_intraday_trades")[0]
+    assert (side, why, status) == ("LONG", "target", "closed")

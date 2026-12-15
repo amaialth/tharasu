@@ -7,10 +7,10 @@ For each stock in the universe:
 4. Return top-ranked opportunities with clear BUY/SELL/HOLD recommendations
 """
 
-import yfinance as yf
 import numpy as np
-from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from backend import market_cache
+from backend.cyclical import month_seasonality
 from backend.scanner import NIFTY_50, NIFTY_100, BSE_250, UNIVERSES
 
 
@@ -27,8 +27,8 @@ DEFAULT_WEIGHTS = {
     "near_support": 2.0,       # Price near support = bounce candidate
     "near_resistance": -1.5,   # Price near resistance = rejection candidate
     "breakdown_support": -2.5, # Price broke below support = strong bearish
-    "cyclical_bullish": 1.5,   # Current month historically bullish
-    "cyclical_bearish": -1.5,  # Current month historically bearish
+    "cyclical_bullish": 1.5,   # This calendar month was bullish in past years
+    "cyclical_bearish": -1.5,  # This calendar month was bearish in past years
     "rsi_oversold": 1.5,       # RSI < 30 = oversold bounce candidate
     "rsi_overbought": -1.0,    # RSI > 70 = overbought pullback risk
     "uptrend_strong": 1.0,     # Price above 50 SMA and 200 SMA
@@ -123,6 +123,18 @@ def _compute_rsi(closes, period=14):
     return 100 - 100 / (1 + rs)
 
 
+def trend_direction(closes) -> str | None:
+    """"UP" when price > 50-day average > 200-day average, "DOWN" for the reverse."""
+    if len(closes) < 200:
+        return None
+    price, sma50, sma200 = float(closes[-1]), float(np.mean(closes[-50:])), float(np.mean(closes[-200:]))
+    if price > sma50 > sma200:
+        return "UP"
+    if price < sma50 < sma200:
+        return "DOWN"
+    return None
+
+
 def _apply_alpha_signals(result: dict, panel: dict, alphas: dict) -> dict:
     """Add today's Alpha101 signals to a stock's result and re-score.
 
@@ -171,9 +183,9 @@ def _analyze_stock(ticker: str) -> dict | None:
     """Analyze a single stock and return signals + score."""
     try:
         symbol = f"{ticker}.NS"
-        t = yf.Ticker(symbol)
-        hist = t.history(period="6mo")
-        if hist.empty or len(hist) < 50:
+        # The 200-day average needs 200 bars; 6 months is only ~125.
+        hist = market_cache.history(symbol, "1y")
+        if hist is None or len(hist) < 50:
             return None
 
         closes = hist["Close"].values
@@ -290,30 +302,24 @@ def _analyze_stock(ticker: str) -> dict | None:
                 signals.append({"type": "EMA 9/21 Cross Down", "direction": "BEARISH", "value": f"9EMA {spread_pct:+.2f}% vs 21EMA", "weight": _ACTIVE_WEIGHTS["ema9_below_ema21"]})
 
         # === CYCLICAL (MONTHLY) ===
-        current_month = datetime.now().month
-        hist_copy = hist.copy()
-        hist_copy["Month"] = hist_copy.index.month
-        hist_copy["MonthlyReturn"] = hist_copy["Close"].pct_change()
-        month_data = hist_copy[hist_copy["Month"] == current_month]["MonthlyReturn"].dropna()
-        if len(month_data) > 10:
-            avg_month_return = float(month_data.mean() * 100)
-            if avg_month_return > 0.2:
+        season = month_seasonality(symbol)
+        if season and season["signal"] != "NEUTRAL":
+            value = f"{season['avg_return_pct']:+.2f}% historical avg ({season['sample_years']} yrs)"
+            if season["signal"] == "BULLISH":
                 score += _ACTIVE_WEIGHTS["cyclical_bullish"]
-                signals.append({"type": "Cyclical (Bullish Month)", "direction": "BULLISH", "value": f"+{avg_month_return:.2f}% historical avg", "weight": _ACTIVE_WEIGHTS["cyclical_bullish"]})
-            elif avg_month_return < -0.2:
+                signals.append({"type": "Cyclical (Bullish Month)", "direction": "BULLISH", "value": value, "weight": _ACTIVE_WEIGHTS["cyclical_bullish"]})
+            else:
                 score += _ACTIVE_WEIGHTS["cyclical_bearish"]
-                signals.append({"type": "Cyclical (Bearish Month)", "direction": "BEARISH", "value": f"{avg_month_return:.2f}% historical avg", "weight": _ACTIVE_WEIGHTS["cyclical_bearish"]})
+                signals.append({"type": "Cyclical (Bearish Month)", "direction": "BEARISH", "value": value, "weight": _ACTIVE_WEIGHTS["cyclical_bearish"]})
 
         # === TREND (Moving Averages) ===
-        if len(closes) >= 200:
-            sma50 = float(np.mean(closes[-50:]))
-            sma200 = float(np.mean(closes[-200:]))
-            if current_close > sma50 > sma200:
-                score += _ACTIVE_WEIGHTS["uptrend_strong"]
-                signals.append({"type": "Strong Uptrend", "direction": "BULLISH", "value": "Price > 50 SMA > 200 SMA", "weight": _ACTIVE_WEIGHTS["uptrend_strong"]})
-            elif current_close < sma50 < sma200:
-                score += _ACTIVE_WEIGHTS["downtrend_strong"]
-                signals.append({"type": "Strong Downtrend", "direction": "BEARISH", "value": "Price < 50 SMA < 200 SMA", "weight": _ACTIVE_WEIGHTS["downtrend_strong"]})
+        trend = trend_direction(closes)
+        if trend == "UP":
+            score += _ACTIVE_WEIGHTS["uptrend_strong"]
+            signals.append({"type": "Strong Uptrend", "direction": "BULLISH", "value": "Price > 50 SMA > 200 SMA", "weight": _ACTIVE_WEIGHTS["uptrend_strong"]})
+        elif trend == "DOWN":
+            score += _ACTIVE_WEIGHTS["downtrend_strong"]
+            signals.append({"type": "Strong Downtrend", "direction": "BEARISH", "value": "Price < 50 SMA < 200 SMA", "weight": _ACTIVE_WEIGHTS["downtrend_strong"]})
 
         # === RSI x EMA CROSSOVER CONFLUENCE ===
         # The same crossover, counted only when RSI agrees with it. Scored as

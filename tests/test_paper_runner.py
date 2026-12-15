@@ -55,6 +55,7 @@ def fake_market(monkeypatch):
 
     monkeypatch.setattr("backend.market_cache.history", lambda symbol, period="3mo": pd.DataFrame({"Close": [100.0, 100.0]}))
     monkeypatch.setattr("backend.recommender.recommend", fake_recommend)
+    monkeypatch.setattr("backend.red_flags.tag_paper_trade", lambda trade_id, ticker: None)
     monkeypatch.setattr("backend.simulation.open_paper_trade", fake_open_paper_trade)
     monkeypatch.setattr("backend.simulation.refresh_paper_trade_prices", fake_refresh)
     return state

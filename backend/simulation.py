@@ -393,11 +393,13 @@ def _analyze_stock_at_date(ticker: str, target_date: date) -> dict | None:
     then checks actual prices AFTER target_date to see if the signal worked.
     """
     import numpy as np
+    from backend.cyclical import month_seasonality
+    from backend.recommender import trend_direction
     try:
         symbol = f"{ticker}.NS"
         t = yf.Ticker(symbol)
-        # Fetch data: 6 months BEFORE target + 15 days AFTER for outcome measurement
-        start = (target_date - timedelta(days=200)).strftime("%Y-%m-%d")
+        # A year BEFORE target (the 200-day average needs 200 bars) + 20 days AFTER for outcomes
+        start = (target_date - timedelta(days=365)).strftime("%Y-%m-%d")
         end = (target_date + timedelta(days=20)).strftime("%Y-%m-%d")
         hist = t.history(start=start, end=end)
         if hist.empty or len(hist) < 50:
@@ -471,6 +473,14 @@ def _analyze_stock_at_date(ticker: str, target_date: date) -> dict | None:
                     score += 1.5
                 elif rsi > 70:
                     score += -1.0
+
+        # Seasonality, from the years before target_date
+        season = month_seasonality(symbol, target_date)
+        if season:
+            score += {"BULLISH": 1.5, "BEARISH": -1.5}.get(season["signal"], 0)
+
+        # Trend
+        score += {"UP": 1.0, "DOWN": -1.0}.get(trend_direction(closes), 0)
 
         # Determine signal + direction
         if score >= 4.0:

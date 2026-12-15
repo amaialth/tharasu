@@ -2,8 +2,10 @@
 
 import yfinance as yf
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from collections import defaultdict
+from backend import market_cache
+from tradingagents.utils.market_calendar import today_ist
 from tradingagents.utils.ticker import normalize_ticker
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -19,6 +21,71 @@ SECTOR_MAP = {
     "Realty": ["DLF", "OBEROIRLTY", "PRESTIGE", "LODHA"],
     "Finance": ["BAJFINANCE", "BAJAJFINSV", "CHOLAFIN", "M&MFIN", "HDFCLIFE", "SBILIFE", "ICICIPRULI"],
 }
+
+
+# month_seasonality() looks at this many past years. One more is downloaded,
+# because a "5y" download starts part-way through this month five years ago.
+SEASONALITY_YEARS = 5
+# Fewer past years than this says nothing about a month.
+MIN_SEASONALITY_YEARS = 3
+
+# (symbol, year, month) -> result. Past months cannot change, so the long
+# history is downloaded once per stock per month, not on every 5-minute scan.
+_month_cache: dict[tuple[str, int, int], dict | None] = {}
+
+
+def reset_month_cache() -> None:
+    _month_cache.clear()
+
+
+def _classify_month(avg: float, win_rate: float) -> str:
+    if avg > 1 and win_rate > 60:
+        return "BULLISH"
+    if avg < -1 and win_rate < 40:
+        return "BEARISH"
+    return "NEUTRAL"
+
+
+def month_seasonality(symbol: str, as_of: date | None = None) -> dict | None:
+    """How this calendar month went for a stock in the five years before `as_of`.
+
+    The month in progress is left out: how it is going so far is momentum, not
+    seasonality. Returns None with under three past years of data, or when the
+    download fails (a failure is not cached, so the next scan tries again).
+    """
+    as_of = as_of or today_ist()
+    key = (symbol, as_of.year, as_of.month)
+    if key in _month_cache:
+        return _month_cache[key]
+    try:
+        hist = market_cache.history(symbol, f"{SEASONALITY_YEARS + 1}y")
+    except Exception:
+        return None
+    if hist is None or hist["Close"].dropna().empty:
+        return None
+
+    closes = hist["Close"].dropna()
+    # The first month of the data is cut short by the download window or by the listing date.
+    first = closes.index[0]
+    closes = closes[(closes.index.year != first.year) | (closes.index.month != first.month)]
+    returns = []
+    for year in range(as_of.year - SEASONALITY_YEARS, as_of.year):
+        month = closes[(closes.index.year == year) & (closes.index.month == as_of.month)]
+        if len(month) > 5:
+            returns.append(float(month.iloc[-1] / month.iloc[0] - 1) * 100)
+
+    result = None
+    if len(returns) >= MIN_SEASONALITY_YEARS:
+        avg = float(np.mean(returns))
+        win_rate = sum(r > 0 for r in returns) / len(returns) * 100
+        result = {
+            "avg_return_pct": round(avg, 2),
+            "win_rate": round(win_rate, 1),
+            "sample_years": len(returns),
+            "signal": _classify_month(avg, win_rate),
+        }
+    _month_cache[key] = result
+    return result
 
 
 def analyze_monthly_seasonality(ticker: str, years: int = 5) -> dict:
@@ -63,7 +130,7 @@ def analyze_monthly_seasonality(ticker: str, years: int = 5) -> dict:
             "best_return": round(best, 2),
             "worst_return": round(worst, 2),
             "sample_years": len(returns),
-            "signal": "BULLISH" if avg > 1 and win_rate > 60 else ("BEARISH" if avg < -1 and win_rate < 40 else "NEUTRAL"),
+            "signal": _classify_month(avg, win_rate),
         })
 
     # Current month signal
