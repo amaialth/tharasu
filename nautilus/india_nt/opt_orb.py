@@ -54,7 +54,7 @@ class IndexOptionsORB(Strategy):
         self.opt_side = None
         self.asked_at = None
         self.entry = None
-        self.stop = None                    # current stop on premium (trails up from entry * (1 - stop%))
+        self.stop_px = None                    # current stop on premium (trails up from entry * (1 - stop%))
         self.best = None                    # best bid since entry
         self.db = None
         self.why = None
@@ -116,15 +116,15 @@ class IndexOptionsORB(Strategy):
             cfg = self._cfg()
             # Trailing stop on premium (backend/trailing_stop): follows the best bid, never drops.
             self.best = max(self.best or self.entry, bid)
-            new = trail.option_stop(self.entry, self.stop, self.best, cfg["trail_pct"])
-            if new != self.stop:
-                self.stop = new
+            new = trail.option_stop(self.entry, self.stop_px, self.best, cfg["trail_pct"])
+            if new != self.stop_px:
+                self.stop_px = new
                 if self.db:
                     store.update_stop(self.db, new, TABLE)
             if t >= SQUARE_OFF:
                 self._exit("squareoff")
-            elif bid <= self.stop:
-                self._exit("trailing stop" if self.stop > self.entry * (1 - cfg["stop"]) + 1e-9 else "stop")
+            elif bid <= self.stop_px:
+                self._exit("trailing stop" if self.stop_px > self.entry * (1 - cfg["stop"]) + 1e-9 else "stop")
             elif bid >= self.entry * (1 + cfg["target"]):
                 self._exit("target")
 
@@ -180,7 +180,7 @@ class IndexOptionsORB(Strategy):
         cfg = self._cfg()
         units = int(event.quantity)
         stop, target = self.entry * (1 - cfg["stop"]), self.entry * (1 + cfg["target"])
-        self.stop, self.best = stop, self.entry
+        self.stop_px, self.best = stop, self.entry
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,

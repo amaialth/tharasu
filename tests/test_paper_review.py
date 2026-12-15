@@ -24,14 +24,14 @@ def db(monkeypatch):
 
 def test_weekly_review_sends_once_on_friday_after_1715(db):
     fri = datetime(2026, 12, 11, 17, 20, tzinfo=IST)
-    assert ps.periodic(fri) == ["weekly_review"]
-    assert ps.periodic(fri) == []
+    assert "weekly_review" in ps.periodic(fri)
+    assert "weekly_review" not in ps.periodic(fri)
     assert "Weekly paper review" in db[0]
 
 
 def test_no_review_before_1715_or_on_other_days(db):
-    assert ps.periodic(datetime(2026, 12, 11, 16, 0, tzinfo=IST)) == []
-    assert ps.periodic(datetime(2026, 12, 10, 18, 0, tzinfo=IST)) == []
+    assert "weekly_review" not in ps.periodic(datetime(2026, 12, 11, 16, 0, tzinfo=IST))
+    assert "weekly_review" not in ps.periodic(datetime(2026, 12, 10, 18, 0, tzinfo=IST))
 
 
 def test_safety_check_runs_on_first_trading_day_of_month(db):

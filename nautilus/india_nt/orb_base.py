@@ -42,6 +42,7 @@ class ORBBase(Strategy):
         super().__init__(config)
         self._st: dict[InstrumentId, dict] = {}
         self.log_trades: list[tuple] = []
+        self._last_retry: dict[InstrumentId, int] = {}
 
     # ---- to be provided by subclasses ----
     def _universe(self) -> list[tuple]:
@@ -98,6 +99,8 @@ class ORBBase(Strategy):
             return
         if s["phase"] == "in":
             self._manage(tick.instrument_id, s, bid, ask, t)
+        elif s["phase"] == "closing":
+            self._retry_close(tick.instrument_id)
         elif s["phase"] == "wait" and OR_END <= t < ENTRY_END and s["hi"] and s["lo"]:
             self._maybe_enter(tick.instrument_id, s, bid, ask, day)
 
@@ -153,6 +156,22 @@ class ORBBase(Strategy):
             s.update(phase="closing", why=why)
             for pos in self.cache.positions_open(instrument_id=iid):
                 self.close_position(pos)
+
+    def _retry_close(self, iid: InstrumentId) -> None:
+        """A close order can fill only the size quoted at the top of the book (seen: 1 share of 526), which leaves the position
+        open with no working order. While a position is still open and nothing is working, send the rest, at most every 2 s."""
+        now = self.clock.timestamp_ns()
+        if now - self._last_retry.get(iid, 0) < 2_000_000_000:
+            return
+        if self.cache.orders_open(instrument_id=iid):
+            return
+        left = self.cache.positions_open(instrument_id=iid)
+        if not left:
+            return
+        self._last_retry[iid] = now
+        self.log.warning(f"{iid}: close order left {left[0].quantity} open, sending the rest")
+        for pos in left:
+            self.close_position(pos)
 
     # ---- fills ----
     def on_position_opened(self, event: PositionOpened) -> None:
