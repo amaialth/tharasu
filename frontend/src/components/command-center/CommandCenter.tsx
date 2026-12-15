@@ -10,7 +10,6 @@
  */
 
 import { useState } from "react";
-import Link from "next/link";
 import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
 import { MissionScene } from "@/components/command-center/scene/MissionScene";
 import {
@@ -148,12 +147,6 @@ export function CommandCenter() {
           >
             scene
           </button>
-          <Link
-            href="/trace"
-            className="rounded-sm border border-[#1E293B] px-2 py-1 text-[9px] uppercase tracking-wider text-[#64748B] hover:text-[#94A3B8]"
-          >
-            replay
-          </Link>
           {/* There is no live order path, so only PAPER can be shown as active. */}
           <Tag tone="emerald">{bootstrap?.environments[0]?.label ?? "PAPER TRADING"}</Tag>
         </div>
