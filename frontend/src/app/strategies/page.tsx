@@ -51,7 +51,7 @@ const strategies = [
     bgColor: "bg-green-50 dark:bg-green-950/40",
     borderColor: "border-green-200 dark:border-green-800",
     tags: ["AI Powered", "Entry/SL/Target", "Debate"],
-    cost: "~Rs.15-25 per analysis",
+    cost: "Paid (the Analyze page shows your recent cost)",
     href: "/analysis",
   },
 ];

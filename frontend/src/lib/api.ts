@@ -134,9 +134,11 @@ export const runAnalysis = (data: {
   max_debate_rounds?: number;
   max_risk_discuss_rounds?: number;
   output_language?: string;
+  force?: boolean;
 }) => fetchAPI(`/api/analysis/run`, { method: "POST", body: JSON.stringify(data) });
 export const getAnalysisResult = (taskId: string) => fetchAPI(`/api/analysis/${taskId}`);
 export const getAnalysisHistory = (limit = 50) => fetchAPI(`/api/analysis/history/list?limit=${limit}`);
+export const getRecentAnalysisCost = (limit = 10) => fetchAPI(`/api/analysis/cost/recent?limit=${limit}`);
 // Omit exit_price to mark the trade as open (no exit yet).
 export const updatePnL = (taskId: string, data: { entry_price: number; exit_price?: number; reflect?: boolean }) =>
   fetchAPI(`/api/analysis/${taskId}/pnl`, { method: "PUT", body: JSON.stringify(data) });
@@ -375,8 +377,9 @@ export const listRecommenderBacktests = () =>
   fetchAPI(`/api/simulation/recommender-backtest-history`);
 
 // Recommendations
-export const getRecommendations = (universe = "nifty100", minSignals = 2) =>
-  fetchAPI(`/api/recommend/?universe=${universe}&min_signals=${minSignals}`);
+// fresh: skip the backend's few-minute cache of the last scan (the Refresh buttons).
+export const getRecommendations = (universe = "nifty100", minSignals = 2, fresh = false) =>
+  fetchAPI(`/api/recommend/?universe=${universe}&min_signals=${minSignals}${fresh ? "&fresh=true" : ""}`);
 export const analyzeRecommendation = (ticker: string) =>
   fetchAPI(`/api/recommend/stock/${ticker}`);
 

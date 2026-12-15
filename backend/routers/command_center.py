@@ -241,7 +241,8 @@ def simulate(req: SimulateRequest):
 
         # The analysis model requires a trade date; "today" is the
         # honest default for a simulated cycle.
-        request = AnalysisRequest(ticker=req.symbol, trade_date=date.today().isoformat())
+        # force: SIMULATE is asked to show a live run, not a saved one.
+        request = AnalysisRequest(ticker=req.symbol, trade_date=date.today().isoformat(), force=True)
         task = analysis.run_analysis(request)
     except Exception as exc:  # noqa: BLE001 - report, never 500 the dashboard
         bus.publish(

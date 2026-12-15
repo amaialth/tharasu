@@ -107,11 +107,20 @@ def get_api_keys_status() -> dict:
     return result
 
 
+# Public prefixes that say which provider a key is for; everything after them is secret.
+_KEY_PREFIXES = ("sk-ant-api03-", "sk-ant-", "sk-proj-", "sk-or-v1-", "sk-", "AIza", "xai-", "gsk_")
+
+
 def _mask_key(key: str) -> str:
-    """Mask an API key for display — show only first 7 and last 4 chars."""
+    """Mask an API key for display: its provider prefix and last 4 characters only.
+
+    It used to show the first 10 characters, which for an OpenAI key is
+    "sk-proj-" plus two secret characters.
+    """
     if not key or len(key) < 15:
         return "****"
-    return f"{key[:10]}...{key[-4:]}"
+    prefix = next((p for p in _KEY_PREFIXES if key.startswith(p)), "")
+    return f"{prefix}...{key[-4:]}"
 
 
 def test_api_key(provider: str, key: str | None = None) -> dict:

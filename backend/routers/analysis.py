@@ -456,8 +456,17 @@ def _run_analysis_sync(task_id: str, ticker: str, trade_date: str, config: dict,
 @router.post("/run")
 def run_analysis(req: AnalysisRequest):
     """Start a new analysis. Returns task_id for WebSocket streaming."""
-    task_id = str(uuid.uuid4())[:8]
     ticker = normalize_ticker(req.ticker)
+
+    # RELIANCE was analysed four times on 27 Nov 2026, each run paid for. Hand
+    # back the recent result instead, unless the request says to run again.
+    if not req.force:
+        from backend.db import find_recent_analysis
+        existing = find_recent_analysis(ticker, req.trade_date)
+        if existing:
+            return AnalysisResponse(task_id=existing["task_id"], status="reused", ticker=ticker, trade_date=req.trade_date)
+
+    task_id = str(uuid.uuid4())[:8]
 
     config = DEFAULT_CONFIG.copy()
     config["max_debate_rounds"] = req.max_debate_rounds
@@ -661,6 +670,22 @@ def get_memory_stats():
     except Exception as e:
         print(f"[Analysis] Memory stats failed: {e!r}", flush=True)
         return {"error": "Could not load agent memory stats."}
+
+
+@router.get("/cost/recent")
+def recent_analysis_cost(limit: int = 10):
+    """What your last analyses actually cost (StatsCallback), so every screen quotes one figure.
+
+    The app used to quote Rs 15-25 (Today, Settings), ~Rs 32 (Analyze) and a
+    Haiku + Sonnet setup that is no longer the default.
+    """
+    from statistics import median
+    from backend.db import recent_analysis_costs
+
+    costs = recent_analysis_costs(max(1, min(limit, 50)))
+    if not costs:
+        return {"n": 0, "median_inr": None, "low_inr": None, "high_inr": None}
+    return {"n": len(costs), "median_inr": round(median(costs)), "low_inr": round(min(costs)), "high_inr": round(max(costs))}
 
 
 @router.get("/history/list")

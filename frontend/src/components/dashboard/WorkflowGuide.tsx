@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Sparkles, Search, History, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { iconBadge } from "@/lib/status-colors";
+import { costLabel, useAnalysisCost } from "@/lib/useAnalysisCost";
 
 const steps = [
   {
@@ -25,7 +26,7 @@ const steps = [
     href: "/analysis",
     icon: Search,
     color: iconBadge("info"),
-    cost: "Rs.15-25 each",
+    cost: "Paid",
   },
   {
     number: 3,
@@ -40,6 +41,7 @@ const steps = [
 ];
 
 export function WorkflowGuide() {
+  const measured = costLabel(useAnalysisCost());
   return (
     <Card>
       <CardContent className="p-5">
@@ -58,7 +60,7 @@ export function WorkflowGuide() {
                   STEP {step.number}
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                  {step.cost}
+                  {step.cost === "Paid" && measured ? measured : step.cost}
                 </span>
               </div>
               <h3 className="font-medium text-sm mb-1">{step.title}</h3>

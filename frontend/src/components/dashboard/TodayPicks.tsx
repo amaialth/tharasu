@@ -78,9 +78,9 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
 
   // Fetches picks; callers that need the spinner set `loading` first.
   const fetchData = useCallback(
-    () =>
+    (fresh = false) =>
       Promise.all([
-        getRecommendations(universe, 2) as Promise<RecommendationsResponse>,
+        getRecommendations(universe, 2, fresh) as Promise<RecommendationsResponse>,
         getWatchlist().catch(() => []) as Promise<WatchlistItem[]>,
       ])
         .then(([result, watchlist]) => {
@@ -107,7 +107,7 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
 
   const load = () => {
     setLoading(true);
-    return fetchData();
+    return fetchData(true);
   };
 
   useEffect(() => {

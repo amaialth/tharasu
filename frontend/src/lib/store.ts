@@ -9,6 +9,7 @@ interface AnalysisOptions {
   max_debate_rounds?: number;
   max_risk_discuss_rounds?: number;
   output_language?: string;
+  force?: boolean;
 }
 
 interface AnalysisStats {
@@ -41,6 +42,8 @@ interface AnalysisState {
   lastUpdateAt: number;
   stats: AnalysisStats | null;
   graphRunId: string | null;
+  // Set when the backend handed back a recent analysis of the same ticker and date.
+  reusedTaskId: string | null;
 
   start: (ticker: string, tradeDate: string, options?: AnalysisOptions) => Promise<void>;
   reset: () => void;
@@ -62,6 +65,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   lastUpdateAt: 0,
   stats: null,
   graphRunId: null,
+  reusedTaskId: null,
 
   start: async (ticker: string, tradeDate: string, options: AnalysisOptions = {}) => {
     // Close existing WS if any
@@ -86,6 +90,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       lastUpdateAt: Date.now(),
       stats: null,
       graphRunId: null,
+      reusedTaskId: null,
     });
 
     try {
@@ -96,8 +101,13 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
         max_debate_rounds: options.max_debate_rounds,
         max_risk_discuss_rounds: options.max_risk_discuss_rounds,
         output_language: options.output_language,
+        force: options.force,
       })) as AnalysisStartResponse;
       const taskId = result.task_id;
+      if (result.status === "reused") {
+        set({ status: "idle", heartbeat: "", reusedTaskId: taskId });
+        return;
+      }
 
       const ws = connectAnalysisWS(taskId, (event: WSEvent) => {
         const state = get();
@@ -189,6 +199,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
       heartbeat: "",
       lastUpdateAt: 0,
       stats: null,
+      reusedTaskId: null,
     });
   },
 }));

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ChevronDown, ChevronUp, Settings2 } from "lucide-react";
+import { costLabel, useAnalysisCost } from "@/lib/useAnalysisCost";
 
 interface Props {
   analysts: string[];
@@ -57,6 +58,9 @@ export function AnalysisOptions({
   const debateCost = 6 * depth; // Rs per debate round
   const fixedCost = 10; // trader + portfolio manager
   const estCost = Math.round(baseCostPerAnalyst * analysts.length + debateCost + fixedCost);
+  // Your measured runs beat the formula, which ignores which models are set.
+  const measured = useAnalysisCost();
+  const measuredLabel = costLabel(measured);
 
   return (
     <Card>
@@ -73,7 +77,7 @@ export function AnalysisOptions({
             {analysts.length} agents · Depth {depth} · {language}
           </Badge>
           <Badge variant="outline" className="text-xs bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-800">
-            ~Rs.{estCost}
+            {measuredLabel ?? `~Rs.${estCost} (rough guess)`}
           </Badge>
         </div>
         {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}

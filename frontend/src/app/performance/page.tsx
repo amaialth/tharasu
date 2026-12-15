@@ -83,7 +83,7 @@ const performanceHelp = [
   },
   {
     question: "How to use this with the AI Analysis?",
-    answer: "Use this to identify which signals are WORTH running AI analysis on:\n\n1. See which strategy has best win rate in current market\n2. Run Scanner to find stocks triggering that strategy today\n3. Run AI Analysis on top candidates (costs Rs.15-25 each)\n4. Take only the trades where both the strategy AND the AI agree\n\nThis lets you spend API money only on high-probability setups.",
+    answer: "Use this to identify which signals are WORTH running AI analysis on:\n\n1. See which strategy has best win rate in current market\n2. Run Scanner to find stocks triggering that strategy today\n3. Run AI Analysis on top candidates (paid; the Analyze page shows what your runs cost)\n4. Take only the trades where both the strategy AND the AI agree\n\nThis lets you spend API money only on high-probability setups.",
   },
 ];
 
