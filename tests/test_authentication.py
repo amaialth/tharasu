@@ -173,6 +173,8 @@ class AuthenticationTests(IsolatedStateTestCase, unittest.TestCase):
 
     def test_authentication_configuration_fails_closed_in_public_mode(self):
         code = """
+import dotenv
+dotenv.load_dotenv = lambda *a, **k: False   # app.py lets a developer's .env override the values set here
 from fastapi.testclient import TestClient
 from backend.app import app
 with TestClient(app) as client:
@@ -183,6 +185,7 @@ with TestClient(app) as client:
         env = os.environ.copy()
         env.update({
             "TRADINGAGENTS_ENV": "public",
+            "TRADINGAGENTS_AUTH_MODE": "",            # a developer's .env may already have set it in this process
             "TRADINGAGENTS_AUTH_SECRET": "",
             "TRADINGAGENTS_AUTH_PASSWORD": "",
             "TRADINGAGENTS_AUTH_USERNAME": "",
