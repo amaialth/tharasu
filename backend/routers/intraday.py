@@ -149,7 +149,7 @@ def positions():
         snap = None
     age = None if not snap else round(time.time() - snap.get("ts", 0), 1)
     live = {p["id"]: p for p in (snap or {}).get("positions", [])}
-    rows, realised = [], {}
+    rows, realised, closed_today = [], {}, []
     with get_db() as conn:
         for book, table in TABLES.items():
             try:
@@ -157,6 +157,17 @@ def positions():
                 realised[book] = round(conn.execute(
                     f"SELECT COALESCE(SUM(pnl),0) FROM {table} WHERE status='closed' "
                     "AND date(exit_ts,'+330 minutes')=date('now','+330 minutes')").fetchone()[0], 2)
+                # Today's closed trades, so Mission control can show how each one ended.
+                for t in conn.execute(
+                        f"SELECT * FROM {table} WHERE status='closed' "
+                        "AND date(exit_ts,'+330 minutes')=date('now','+330 minutes') ORDER BY exit_ts DESC LIMIT 20"):
+                    t = dict(t)
+                    closed_today.append({
+                        "id": f"{book}:{t['id']}", "book": book, "instrument": t["instrument"],
+                        "side": "SHORT" if str(t["side"]).upper() in ("SHORT", "SELL") else "LONG", "units": t["units"],
+                        "entry": t["entry_price"], "exit": t["exit_price"], "reason": t["reason"], "pnl": t["pnl"],
+                        "stop": t.get("stop"), "first_stop": t.get("first_stop"), "target": t.get("target"),
+                        "entry_ts": t.get("entry_ts"), "exit_ts": t.get("exit_ts"), "extensions": t.get("extensions")})
             except sqlite3.OperationalError:
                 opened, realised[book] = [], 0
             for t in opened:
@@ -168,8 +179,9 @@ def positions():
                 mark = None
                 if unreal is not None and units:
                     mark = round(entry - unreal / units if short else entry + unreal / units, 2)
-                row = {"book": book, "instrument": t["instrument"], "side": "SHORT" if short else "LONG", "units": units,
-                       "entry": entry, "mark": mark, "stop": t.get("stop"), "target": t.get("target"),
+                row = {"id": f"{book}:{t['id']}", "book": book, "instrument": t["instrument"], "side": "SHORT" if short else "LONG",
+                       "units": units, "entry": entry, "mark": mark, "stop": t.get("stop"), "target": t.get("target"),
+                       "first_stop": t.get("first_stop"), "exit_mode": t.get("exit_mode"), "strategy": t.get("strategy"),
                        "unrealized": unreal, "entry_ts": t.get("entry_ts"), "tracked": lp is not None}
                 if mark and unreal is not None:
                     row["pnl_pct"] = round(unreal / (entry * units) * 100, 2) if entry * units else None
@@ -179,4 +191,5 @@ def positions():
                 rows.append(row)
     total = round(sum(r["unrealized"] or 0 for r in rows), 2)
     return {"live": age is not None and age < 15, "age": age, "positions": rows, "unrealized_total": total,
-            "realised_today": realised, "realised_total": round(sum(realised.values()), 2)}
+            "realised_today": realised, "realised_total": round(sum(realised.values()), 2),
+            "closed_today": sorted(closed_today, key=lambda r: r.get("exit_ts") or "", reverse=True)[:20]}

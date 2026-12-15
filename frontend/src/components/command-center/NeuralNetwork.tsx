@@ -59,6 +59,9 @@ const ACTIVE_WINDOW_MS = 60_000; // a node's ACTIVE state counts for this long
 const TRAVEL_MS = 900; // a handoff spark's trip along an edge
 
 type P = { x: number; y: number };
+type Caption = { node: string; text: string; born: number; rgb: [number, number, number] };
+const CAPTION_MS = 5000;
+const GENERIC = /^(step complete|.* handed off to .*|indicators ready|routing to .*)$/i;
 type Spark = { from: string; to: string; born: number; life: number; rgb: [number, number, number]; size: number; alpha: number; offset: number };
 type Fire = { at: number; rgb: [number, number, number] };
 
@@ -85,6 +88,7 @@ export function NeuralNetwork({
   nodeStats,
   selected,
   onSelect,
+  scene = false,
 }: {
   nodes: TopologyNode[];
   edges: TopologyEdge[];
@@ -92,13 +96,17 @@ export function NeuralNetwork({
   nodeStats: Record<string, NodeStat>;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** Full-screen Mission control: bigger neurons, captions of what agents say, risk dots. */
+  scene?: boolean;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   // Everything the frame loop reads lives in refs, so drawing never re-renders React.
-  const props = useRef({ nodes, edges, nodeStats, selected, onSelect });
+  const props = useRef({ nodes, edges, nodeStats, selected, onSelect, scene });
+  const captions = useRef<Caption[]>([]);
+  const riskDots = useRef<Record<string, { ok: boolean; at: number }>>({});
   const sparks = useRef<Spark[]>([]);
   const fires = useRef<Record<string, Fire>>({});
   const debateUntil = useRef(0);
@@ -109,8 +117,8 @@ export function NeuralNetwork({
   const lastSeq = useRef(0);
 
   useEffect(() => {
-    props.current = { nodes, edges, nodeStats, selected, onSelect };
-  }, [nodes, edges, nodeStats, selected, onSelect]);
+    props.current = { nodes, edges, nodeStats, selected, onSelect, scene };
+  }, [nodes, edges, nodeStats, selected, onSelect, scene]);
 
   // Size the canvas to its pane.
   useEffect(() => {
@@ -135,6 +143,18 @@ export function NeuralNetwork({
       if (Number.isFinite(age) && age > LIVE_WINDOW_MS) continue; // replayed backlog: don't animate history
       lastLiveAt.current = now;
       if (e.ticker) liveTicker.current = e.ticker;
+      // What the agent said, floated out of its neuron like a subtitle. Generic
+      // bookkeeping lines ("step complete") are left out.
+      const said = (e.summary ?? "").trim();
+      if (e.source && said && !GENERIC.test(said) && (e.type === "DEBATE_MSG" || e.type === "NODE_STATE" || e.type === "RISK_CHECK")) {
+        const text = said.length > 90 ? `${said.slice(0, 89)}…` : said;
+        captions.current = [...captions.current.filter((c) => c.node !== e.source), {
+          node: e.source, text, born: now, rgb: e.type === "DEBATE_MSG" ? AMBER : KIND_RGB[e.node_kind ?? ""] ?? KIND_RGB.deterministic,
+        }].slice(-4);
+      }
+      if (e.type === "RISK_CHECK" && e.check_id) {
+        riskDots.current[e.check_id] = { ok: (e.status ?? "").toUpperCase() !== "REJECTED", at: now };
+      }
       if (e.type === "EDGE_HANDOFF" && e.source && e.target) {
         for (let i = 0; i < 5; i++) {
           sparks.current.push({ from: e.source, to: e.target, born: now + i * 70, life: TRAVEL_MS, rgb: AMBER, size: 3.2 - i * 0.35, alpha: 1, offset: 0 });
@@ -287,7 +307,7 @@ export function NeuralNetwork({
         const phase = (n.id.length * 1.7) % (Math.PI * 2);
         const breathe = reduced ? 0 : Math.sin(t * 1.4 + phase) * 0.5 + 0.5;
         const isFocus = focus === n.id;
-        const R = 8;
+        const R = props.current.scene ? 10 : 8;
 
         const glowR = R * (active ? 4.2 + Math.sin(t * 6) * 0.6 : firing ? 5 - (sinceFire / 1400) * 2.5 : 2.4 + breathe * 0.5);
         const glowA = active ? 0.55 : firing ? 0.7 * (1 - sinceFire / 1400) + 0.2 : live ? 0.25 : 0.16 + breathe * 0.06;
@@ -341,14 +361,53 @@ export function NeuralNetwork({
         }
 
         const label = n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label;
-        ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.font = `${props.current.scene ? 10 : 9}px ui-monospace, SFMono-Regular, Menlo, monospace`;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.fillStyle = isFocus || active || firing ? "#E2E8F0" : "rgba(148,163,184,0.75)";
         ctx.fillText(label.toUpperCase(), p.x, p.y + R + 6);
+
+        // Risk ring: one dot per guardrail check that reported, green or red.
+        if (n.id === "risk_guardrail" && props.current.scene) {
+          const checks = Object.values(riskDots.current);
+          checks.forEach((c, i) => {
+            const a = -Math.PI / 2 + (i / Math.max(checks.length, 1)) * Math.PI * 2;
+            const fresh = now - c.at < 2000;
+            ctx.fillStyle = rgba(c.ok ? EMERALD : CRIMSON, fresh ? 1 : 0.7);
+            ctx.beginPath();
+            ctx.arc(p.x + Math.cos(a) * (R + 14), p.y + Math.sin(a) * (R + 14), fresh ? 3.2 : 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
         ctx.globalCompositeOperation = "lighter";
       }
       ctx.globalCompositeOperation = "source-over";
+
+      // Captions: the latest thing each agent said, beside its neuron, fading out.
+      captions.current = captions.current.filter((c) => now - c.born < CAPTION_MS);
+      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      captions.current.forEach((c, i) => {
+        const p = pos[c.node];
+        if (!p) return;
+        const age = (now - c.born) / CAPTION_MS;
+        const alpha = age < 0.1 ? age / 0.1 : 1 - Math.max(0, (age - 0.7) / 0.3);
+        const width = Math.min(ctx.measureText(c.text).width, W * 0.32);
+        const left = Math.min(Math.max(p.x + 16, 8), W - width - 20);
+        const top = Math.max(14, Math.min(H - 20, p.y - 26 - (i % 2) * 18 - age * 10));
+        ctx.fillStyle = `rgba(8,12,20,${0.78 * alpha})`;
+        ctx.beginPath();
+        ctx.roundRect(left - 8, top - 10, width + 16, 20, 10);
+        ctx.fill();
+        ctx.strokeStyle = rgba(c.rgb, 0.55 * alpha);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = `rgba(226,232,240,${alpha})`;
+        ctx.textAlign = "left";
+        let text = c.text;
+        while (ctx.measureText(text).width > width && text.length > 4) text = `${text.slice(0, -2)}…`;
+        ctx.fillText(text, left, top);
+      });
 
       // Status badge: LIVE only while a real run is sending events.
       const badge = live ? `● LIVE${liveTicker.current ? ` · ${liveTicker.current}` : ""}` : "○ IDLE · ambient motion only";

@@ -12,6 +12,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
+import { MissionScene } from "@/components/command-center/scene/MissionScene";
 import {
   ConvictionPane,
   DebatePane,
@@ -38,6 +39,8 @@ export function CommandCenter() {
   const [symbol, setSymbol] = useState("RELIANCE.NS");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // The full-screen scene is the default; Details brings back every panel.
+  const [view, setView] = useState<"scene" | "details">("scene");
 
   const session = bootstrap?.session;
   // The agent graph has no token accounting, so "0" would be a claim we
@@ -58,6 +61,19 @@ export function CommandCenter() {
       setBusy(false);
     }
   };
+
+  if (view === "scene") {
+    return (
+      <MissionScene
+        bootstrap={bootstrap}
+        events={events}
+        nodeStats={nodeStats}
+        connection={connection}
+        simulate={simulate}
+        onDetails={() => setView("details")}
+      />
+    );
+  }
 
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col gap-2 bg-[#06090F] p-2 font-mono text-[#CBD5E1]">
@@ -125,6 +141,12 @@ export function CommandCenter() {
             className="rounded-sm border border-[#1E293B] px-2 py-1 text-[9px] uppercase tracking-wider text-[#64748B] hover:text-[#94A3B8]"
           >
             new session
+          </button>
+          <button
+            onClick={() => setView("scene")}
+            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[9px] uppercase tracking-wider text-[#38BDF8]"
+          >
+            scene
           </button>
           <Link
             href="/trace"
