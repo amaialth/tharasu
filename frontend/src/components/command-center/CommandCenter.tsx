@@ -68,7 +68,7 @@ export function CommandCenter() {
             {bootstrap?.system.name ?? "INDIA-TRADING-AGENT"}
           </span>
           <span className="text-[10px] tracking-[0.16em] text-[#38BDF8]">
-            // {bootstrap?.system.title ?? "SWARM COMMAND"}
+            {"// "}{bootstrap?.system.title ?? "SWARM COMMAND"}
           </span>
         </div>
 

@@ -135,18 +135,25 @@ export function SwarmGraph({
       );
       if (link) link.particles = 2;
     }
-    setPulses((prev) => {
-      const next = { ...prev };
-      lit.forEach((id) => (next[id] = until));
-      return next;
-    });
+    // State updates go in timer callbacks, not the effect body: a synchronous
+    // setState here re-renders the graph again straight away.
+    const lightUp = setTimeout(() => {
+      setPulses((prev) => {
+        const next = { ...prev };
+        lit.forEach((id) => (next[id] = until));
+        return next;
+      });
+    }, 0);
 
     const timer = setTimeout(() => {
       for (const link of graphData.links) link.particles = 0;
       for (const node of graphData.nodes) node.pulseUntil = undefined;
       setPulses({});
     }, PULSE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(lightUp);
+      clearTimeout(timer);
+    };
   }, [events, graphData]);
 
   // Give the cluster room. The graph's default charge force is weak enough that

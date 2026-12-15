@@ -10,7 +10,7 @@
  * instead of printing a placeholder that would read as data.
  */
 
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import type { Bootstrap, OpenPosition, SwarmEvent } from "@/lib/commandCenterTypes";
 import type { NodeStat } from "@/lib/useSwarmFeed";
 import { Empty, Pane, Tag } from "@/components/command-center/Pane";
@@ -498,13 +498,20 @@ export function ConvictionPane({
 
 export function PnlPane({ positions }: { positions: OpenPosition[] }) {
   const total = positions.reduce((sum, p) => sum + (p.unrealized_pnl ?? 0), 0);
-  const history = useRef<number[]>([]);
-  history.current = [...history.current, total].slice(-60);
+  // The sparkline keeps the last 60 totals. It used to write a ref during
+  // render, which React may skip or repeat; this records each new total once,
+  // with the "adjust state while rendering" pattern React documents.
+  const [history, setHistory] = useState<number[]>([]);
+  const [lastTotal, setLastTotal] = useState<number | null>(null);
+  if (total !== lastTotal) {
+    setLastTotal(total);
+    setHistory((prev) => [...prev, total].slice(-60));
+  }
 
-  const max = Math.max(...history.current.map((v) => Math.abs(v)), 1);
-  const points = history.current
+  const max = Math.max(...history.map((v) => Math.abs(v)), 1);
+  const points = history
     .map((value, index) => {
-      const x = (index / Math.max(history.current.length - 1, 1)) * 100;
+      const x = (index / Math.max(history.length - 1, 1)) * 100;
       const y = 30 - (value / max) * 26;
       return `${x},${y}`;
     })
