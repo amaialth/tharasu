@@ -8,6 +8,12 @@ from contextlib import contextmanager
 from typing import Iterator
 from urllib.parse import urlsplit
 
+# Starting the app (TestClient runs its lifespan) also starts the heartbeat
+# thread, which keeps calling the recommender and writing to the test's
+# temporary database. It then raced each test's cleanup and failed it with
+# "Directory not empty" at random. Tests never need the background poller.
+os.environ["TRADINGAGENTS_HEARTBEAT"] = "0"
+
 
 AUTH_LOGIN_PATH = "/api/auth/login"
 AUTH_SECRET = "test-auth-secret-not-for-production"
