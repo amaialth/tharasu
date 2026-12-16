@@ -31,7 +31,7 @@ def _status_and_body(exc: BaseException) -> tuple[int | None, str]:
             body = exc.read() or b""
         except Exception:                                # noqa: BLE001 - the body is a nice-to-have
             body = b""
-    if isinstance(body, bytes):
+    if isinstance(body, (bytes, bytearray)):
         body = body.decode("utf-8", "replace")
     return (int(status) if status is not None else None), " ".join(str(body).split())[:200]
 

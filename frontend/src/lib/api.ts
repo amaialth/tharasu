@@ -182,6 +182,17 @@ export const saveUpstoxToken = (token: string) =>
   fetchAPI(`/api/upstox/token`, { method: "PUT", body: JSON.stringify({ token }) });
 export const verifyUpstoxToken = () => fetchAPI(`/api/upstox/verify`, { method: "POST" });
 export const removeUpstoxToken = () => fetchAPI(`/api/upstox/token`, { method: "DELETE" });
+
+// Groww API key and secret for the live price feed (saved in the app, never returned by the API)
+export const getGrowwStatus = () => fetchAPI(`/api/groww/status`);
+export const saveGrowwCredentials = (api_key: string, api_secret: string) =>
+  fetchAPI(`/api/groww/credentials`, { method: "PUT", body: JSON.stringify({ api_key, api_secret }) });
+export const removeGrowwCredentials = () => fetchAPI(`/api/groww/credentials`, { method: "DELETE" });
+
+// Which broker feeds live prices to the trading node (Upstox or Kite). Switching restarts the node.
+export const getFeed = () => fetchAPI(`/api/feed`);
+export const setFeed = (provider: "upstox" | "kite" | "groww", confirmOpenPositions = false) =>
+  fetchAPI(`/api/feed`, { method: "PUT", body: JSON.stringify({ provider, confirm_open_positions: confirmOpenPositions }) });
 // Intraday paper trading (futures, equity, options) and saved backtests
 export const getIntradaySummary = () => fetchAPI(`/api/intraday/summary`);
 export const getIntradayPositions = () => fetchAPI(`/api/intraday/positions`);

@@ -9,14 +9,16 @@ from nautilus_trader.adapters.sandbox.factory import SandboxLiveExecClientFactor
 from nautilus_trader.config import ImportableActorConfig, ImportableStrategyConfig, LoggingConfig, TradingNodeConfig
 from nautilus_trader.live.node import TradingNode
 
-from india_nt.data import UPSTOX, UpstoxDataClientConfig, UpstoxLiveDataClientFactory
+from india_nt.data import (GROWW, KITE, UPSTOX, GrowwLiveDataClientFactory, KiteLiveDataClientFactory, UpstoxDataClientConfig,
+                           UpstoxLiveDataClientFactory, feed_provider)
 
 
 def build() -> TradingNode:
+    provider = feed_provider()                                           # 'upstox' (default), 'kite' or 'groww'
     config = TradingNodeConfig(
         trader_id="IND-PAPER-001",
         logging=LoggingConfig(log_level="INFO", use_pyo3=False),
-        data_clients={UPSTOX: UpstoxDataClientConfig(symbols=())},       # empty = every NSE equity is loadable
+        data_clients={{"kite": KITE, "groww": GROWW}.get(provider, UPSTOX): UpstoxDataClientConfig(symbols=())},   # empty = every NSE equity is loadable
         # Only a SANDBOX venue for index futures (simulated fills on live quotes). Equities have no execution client.
         exec_clients={
             "NFO": SandboxExecutionClientConfig(venue="NFO", starting_balances=["1000000 INR"], base_currency="INR", oms_type="NETTING", account_type="MARGIN"),
@@ -35,7 +37,12 @@ def build() -> TradingNode:
         ],
     )
     node = TradingNode(config=config)
-    node.add_data_client_factory(UPSTOX, UpstoxLiveDataClientFactory)
+    if provider == "kite":
+        node.add_data_client_factory(KITE, KiteLiveDataClientFactory)
+    elif provider == "groww":
+        node.add_data_client_factory(GROWW, GrowwLiveDataClientFactory)
+    else:
+        node.add_data_client_factory(UPSTOX, UpstoxLiveDataClientFactory)
     node.add_exec_client_factory("NFO", SandboxLiveExecClientFactory)
     node.add_exec_client_factory("NSE", SandboxLiveExecClientFactory)
     node.build()

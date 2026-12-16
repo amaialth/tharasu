@@ -19,7 +19,7 @@ from nautilus_trader.model.identifiers import Venue
 
 PATH = Path("~/.tradingagents/live_status.json").expanduser()
 FEED: dict = {"connected": False, "ticks": 0, "last_tick": None, "instruments": 0, "since": None, "reconnects": 0,
-        "last_error": None, "last_error_status": None, "last_error_at": None, "source": "websocket", "poll_interval": None}
+        "last_error": None, "last_error_status": None, "last_error_at": None, "source": "websocket", "poll_interval": None, "provider": "upstox"}
 STRATS: dict = {}          # name -> strategy object
 STARTED = time.time()
 

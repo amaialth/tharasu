@@ -17,7 +17,7 @@ from nautilus_trader.cache.cache import Cache
 from nautilus_trader.common.component import LiveClock, MessageBus
 from nautilus_trader.common.providers import InstrumentProvider
 from nautilus_trader.config import InstrumentProviderConfig
-from india_nt import feed_errors, quote_poll, status
+from india_nt import feed_errors, groww_feed, kite_feed, quote_poll, status
 from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
 from nautilus_trader.live.config import LiveDataClientConfig
 from nautilus_trader.live.data_client import LiveMarketDataClient
@@ -34,16 +34,28 @@ UA = "Mozilla/5.0 (paper-trader; read-only quotes)"
 AUTH_URL = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
 DB = Path("~/.tradingagents/trading_agent.db").expanduser()
 UPSTOX = "UPSTOX"
+KITE = "KITE"
+GROWW = "GROWW"
 
 
-def read_token() -> str:
-    """The token lives in the app's settings table. Never logged."""
+def read_setting(key: str) -> str:
+    """One value from the app's settings table. Tokens live here; never log them."""
     con = sqlite3.connect(DB, timeout=10)
     try:
-        row = con.execute("SELECT value FROM settings WHERE key='upstox_analytics_token'").fetchone()
+        row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     finally:
         con.close()
     return (row[0] if row and row[0] else "").strip()
+
+
+def read_token() -> str:
+    return read_setting("upstox_analytics_token")
+
+
+def feed_provider() -> str:
+    """Which broker feeds the node: 'upstox' (default), 'kite' or 'groww'. Change it in Settings or with ./start-all.sh feed <name>."""
+    value = read_setting("feed_provider").lower()
+    return value if value in ("upstox", "kite", "groww") else "upstox"
 
 
 def index_spot(key: str = "NSE_INDEX|Nifty 50", fallback: float = 26000.0) -> float:
@@ -114,8 +126,11 @@ class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
 
 
 class UpstoxDataClient(LiveMarketDataClient):
+    LABEL = "Upstox"
+    CLIENT = UPSTOX
+
     def __init__(self, loop, msgbus: MessageBus, cache: Cache, clock: LiveClock, provider: UpstoxInstrumentProvider, config):
-        super().__init__(loop=loop, client_id=ClientId(UPSTOX), venue=None, msgbus=msgbus, cache=cache, clock=clock,
+        super().__init__(loop=loop, client_id=ClientId(self.CLIENT), venue=None, msgbus=msgbus, cache=cache, clock=clock,
                          instrument_provider=provider, config=config)
         self._provider = provider
         self._ws = None
@@ -147,12 +162,14 @@ class UpstoxDataClient(LiveMarketDataClient):
             self._log.error(f"no Upstox key for {command.instrument_id}")
             return
         self._wanted.add(key)
+        status.FEED["instruments"] = len(self._wanted)          # also right while only the REST backup is running
         await self._send("sub", [key])
 
     async def _unsubscribe_quote_ticks(self, command: UnsubscribeQuoteTicks) -> None:
         key = self._provider.keys.get(command.instrument_id)
         if key:
             self._wanted.discard(key)
+            status.FEED["instruments"] = len(self._wanted)
             await self._send("unsub", [key])
 
     async def _send(self, method: str, keys: list[str]) -> None:
@@ -243,7 +260,7 @@ class UpstoxDataClient(LiveMarketDataClient):
         now = self._clock.timestamp_ns()
         if now / 1e9 > self._next_log:
             self._next_log = now / 1e9 + 30
-            via = "Upstox feed" if source == "feed" else "Upstox quote poll (backup)"
+            via = f"{self.LABEL} feed" if source == "feed" else f"{self.LABEL} quote poll (backup)"
             self._log.info(f"{via} alive: {self._ticks} quote ticks so far, {len(self._wanted)} instruments")
         for key, row in rows.items():
             iid = self._by_key.get(key)
@@ -257,8 +274,257 @@ class UpstoxDataClient(LiveMarketDataClient):
             self._handle_data(QuoteTick(iid, Price(bid, 2), Price(ask, 2), Quantity.from_int(bq), Quantity.from_int(aq), now, now))
 
 
+class KiteDataClient(UpstoxDataClient):
+    """Same node, Kite Connect prices. Instruments still come from Upstox's public instrument file; each one is mapped to its
+    Kite instrument token (from Kite's instruments dump, or by the exchange_token<<8|segment formula) so strategies are
+    unchanged. No REST backup poll: that is Upstox-only. Read-only, like the Upstox client."""
+
+    LABEL = "Kite"
+    CLIENT = KITE
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._token_of: dict[str, int] = {}          # Upstox key -> Kite instrument token
+        self._key_of: dict[int, str] = {}            # Kite instrument token -> Upstox key
+
+    def _map_tokens(self, api_key: str, access_token: str) -> None:
+        from india_nt.instruments import instrument_rows
+        meta = {r["instrument_key"]: (r.get("segment", ""), r.get("exchange_token")) for r in instrument_rows()}
+        dumps: dict = {}
+        for exchange in sorted({kite_feed.EXCHANGE[seg] for seg, _ in meta.values() if seg in kite_feed.EXCHANGE}):
+            try:
+                dumps.update(kite_feed.fetch_dump(api_key, access_token, exchange))
+            except Exception as exc:                 # noqa: BLE001 - the formula still works without the dump
+                self._log.warning(f"Kite instruments dump for {exchange} unavailable ({type(exc).__name__}); using the token formula")
+        missing = 0
+        for key in self._provider.keys.values():
+            seg, ext = meta.get(key, ("", None))
+            token = dumps.get((kite_feed.EXCHANGE.get(seg, ""), str(ext))) or kite_feed.token_for(seg, ext)
+            if token is None:
+                missing += 1
+                continue
+            self._token_of[key] = token
+            self._key_of[token] = key
+        self._log.info(f"Kite tokens mapped for {len(self._token_of)} of {len(self._provider.keys)} instruments"
+                       + (f" ({missing} have no Kite token and get no prices)" if missing else ""))
+
+    async def _connect(self) -> None:
+        await self._instrument_provider.initialize()
+        for inst in self._provider.list_all():
+            self._handle_data(inst)
+        self._by_key = {key: iid for iid, key in self._provider.keys.items()}
+        status.FEED.update(provider="kite")
+        self._runner = self.create_task(self._run_kite(), log_msg="kite feed")
+
+    def _start_polling(self) -> None:
+        pass                                         # the REST backup is Upstox's; with Kite the prices simply pause
+
+    async def _send(self, method: str, keys: list[str]) -> None:
+        tokens = [self._token_of[k] for k in keys if k in self._token_of]
+        if self._ws is None or not tokens:
+            return
+        action = {"sub": "subscribe", "unsub": "unsubscribe"}[method]
+        await self._ws.send(json.dumps({"a": action, "v": tokens}))
+        if method == "sub":
+            await self._ws.send(json.dumps({"a": "mode", "v": ["full", tokens]}))
+
+    async def _run_kite(self) -> None:
+        delay = 2
+        while True:
+            wait = delay
+            secret = ""
+            try:
+                api_key, secret = read_setting("kite_api_key"), read_setting("kite_access_token")
+                if not api_key or not secret:
+                    raise RuntimeError("no Kite API key or access token saved: log in to Kite in Settings")
+                if not self._token_of:
+                    await self._loop.run_in_executor(None, self._map_tokens, api_key, secret)
+                async with websockets.connect(kite_feed.ws_url(api_key, secret), max_size=None, ping_interval=None) as ws:
+                    self._ws = ws
+                    delay = 2
+                    status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time(),
+                                       last_error=None, last_error_status=None)
+                    status.FEED["reconnects"] += 1
+                    self._log.info(f"Kite feed connected, {len(self._wanted)} instruments")
+                    await self._send("sub", sorted(self._wanted))
+                    while True:
+                        # Kite sends a 1-byte heartbeat every second or two, so 30 s of silence means a dead connection.
+                        raw = await asyncio.wait_for(ws.recv(), timeout=30)
+                        if isinstance(raw, bytes):
+                            rows = kite_feed.decode(raw)
+                            self._on_rows({self._key_of[t]: row for t, row in rows.items() if t in self._key_of}, "feed")
+                        else:
+                            self._on_text(raw)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:                            # noqa: BLE001 - reconnect on anything
+                info = kite_feed.describe(exc, secret)
+                if isinstance(exc, RuntimeError):
+                    info = {"status": None, "retry_after": kite_feed.TOKEN_RETRY, "message": str(exc)}
+                wait = max(delay, info["retry_after"])
+                status.FEED.update(last_error=info["message"], last_error_status=info["status"], last_error_at=time.time())
+                self._log.warning(f"Kite feed down: {info['message']} Retry in {wait}s")
+            finally:
+                self._ws = None
+                status.FEED["connected"] = False
+            await asyncio.sleep(wait)
+            delay = min(delay * 2, 60)
+
+    def _on_text(self, raw: str) -> None:
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return
+        if isinstance(msg, dict) and msg.get("type") == "error":
+            self._log.warning(f"Kite feed error message: {str(msg.get('data'))[:200]}")
+
+
+class GrowwDataClient(UpstoxDataClient):
+    """Same node, Groww Trade API prices (market-depth stream, top of book). Instruments still come from Upstox's public file;
+    Groww uses the same exchange tokens. The SDK is blocking and threaded: it is built in an executor, and its callback only
+    flags new data, so decoding happens on the node's own loop. No REST backup poll. Read-only, like the other clients."""
+
+    LABEL = "Groww"
+    CLIENT = GROWW
+    MIN_RETRY = 30                   # token generation is capped (150 a day), so never retry faster than this
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._inst_of: dict[str, dict] = {}                     # Upstox key -> Groww subscription dict
+        self._key_of: dict[tuple[str, str, str], str] = {}      # (exchange, segment, token) -> Upstox key
+        self._feed = None
+        self._access_token = ""                                 # reused across reconnects, dropped on an auth failure
+        self._dirty: asyncio.Event | None = None
+
+    def _map_instruments(self) -> None:
+        from india_nt.instruments import instrument_rows
+        meta = {r["instrument_key"]: (r.get("segment", ""), r.get("exchange_token")) for r in instrument_rows()}
+        for key in self._provider.keys.values():
+            seg, ext = meta.get(key, ("", None))
+            inst = groww_feed.instrument(seg, ext)
+            if inst:
+                self._inst_of[key] = inst
+                self._key_of[(inst["exchange"], inst["segment"], inst["exchange_token"])] = key
+        missing = len(self._provider.keys) - len(self._inst_of)
+        self._log.info(f"Groww instruments mapped for {len(self._inst_of)} of {len(self._provider.keys)}"
+                       + (f" ({missing} are not streamed: indices and other segments)" if missing else ""))
+
+    async def _connect(self) -> None:
+        await self._instrument_provider.initialize()
+        for inst in self._provider.list_all():
+            self._handle_data(inst)
+        self._by_key = {key: iid for iid, key in self._provider.keys.items()}
+        self._map_instruments()
+        status.FEED.update(provider="groww")
+        self._runner = self.create_task(self._run_groww(), log_msg="groww feed")
+
+    async def _disconnect(self) -> None:
+        if self._runner:
+            self._runner.cancel()
+        self._close_feed(self._feed)
+        self._feed = None
+
+    def _start_polling(self) -> None:
+        pass                                                    # the REST backup is Upstox's; with Groww the prices simply pause
+
+    def _on_new_data(self, *_meta) -> None:
+        """Runs on the SDK's thread. Only flags that something arrived."""
+        try:
+            self._loop.call_soon_threadsafe(self._dirty.set)
+        except Exception:                                       # noqa: BLE001 - never raise into the SDK thread
+            pass
+
+    async def _send(self, method: str, keys: list[str]) -> None:
+        insts = [self._inst_of[k] for k in keys if k in self._inst_of]
+        if self._feed is None or not insts:
+            return
+        feed = self._feed
+        call = feed.subscribe_market_depth if method == "sub" else feed.unsubscribe_market_depth
+        args = (insts, self._on_new_data) if method == "sub" else (insts,)
+        await self._loop.run_in_executor(None, lambda: call(*args))
+
+    @staticmethod
+    def _close_feed(feed) -> None:
+        """Stop the SDK's NATS connection and thread. Best effort: it has no public close."""
+        nats = getattr(feed, "_nats_client", None)
+        if nats is None:
+            return
+        try:
+            from growwapi import GrowwFeed
+            GrowwFeed._nats_clients.pop(getattr(feed, "_client_key", None), None)
+            asyncio.run_coroutine_threadsafe(nats._socket.close(), nats._loop)
+            nats._loop.call_soon_threadsafe(nats._loop.stop)
+        except Exception:                                       # noqa: BLE001
+            pass
+
+    def _login_and_connect(self, api_key: str, api_secret: str):
+        from growwapi import GrowwAPI, GrowwFeed
+        if not self._access_token:
+            self._access_token = GrowwAPI.get_access_token(api_key=api_key, secret=api_secret)
+        with groww_feed.private_files():                        # the SDK writes its socket token and key seed to files
+            return GrowwFeed(GrowwAPI(self._access_token))
+
+    async def _run_groww(self) -> None:
+        delay = self.MIN_RETRY
+        while True:
+            wait = delay
+            secrets: list[str] = []
+            pump = None
+            try:
+                api_key, api_secret = read_setting("groww_api_key"), read_setting("groww_api_secret")
+                secrets = [api_key, api_secret, self._access_token]
+                if not api_key or not api_secret:
+                    raise RuntimeError("no Groww API key and secret saved: add them in Settings")
+                self._dirty = asyncio.Event()
+                self._feed = await self._loop.run_in_executor(None, self._login_and_connect, api_key, api_secret)
+                secrets.append(self._access_token)
+                delay = self.MIN_RETRY
+                await self._send("sub", sorted(self._wanted))
+                status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time(),
+                                   last_error=None, last_error_status=None)
+                status.FEED["reconnects"] += 1
+                self._log.info(f"Groww feed connected, {len(self._wanted)} instruments")
+                while True:                                     # decode when the SDK says something changed; coalesce bursts
+                    await self._dirty.wait()
+                    self._dirty.clear()
+                    await asyncio.sleep(0.2)
+                    rows = groww_feed.rows_from_snapshot(self._feed.get_market_depth(), self._key_of)
+                    self._on_rows(rows, "feed")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:                            # noqa: BLE001 - reconnect on anything
+                info = groww_feed.describe(exc, secrets)
+                if isinstance(exc, RuntimeError):
+                    info = {"status": None, "retry_after": groww_feed.AUTH_RETRY, "message": str(exc)}
+                if info["status"] in (401, 403):
+                    self._access_token = ""                      # fetch a fresh one next time
+                wait = max(delay, info["retry_after"])
+                status.FEED.update(last_error=info["message"], last_error_status=info["status"], last_error_at=time.time())
+                self._log.warning(f"Groww feed down: {info['message']} Retry in {wait}s")
+            finally:
+                self._close_feed(self._feed)
+                self._feed = None
+                status.FEED["connected"] = False
+            await asyncio.sleep(wait)
+            delay = min(delay * 2, 300)
+
+
 class UpstoxLiveDataClientFactory(LiveDataClientFactory):
     @staticmethod
     def create(loop, name, config, msgbus, cache, clock):
         provider = UpstoxInstrumentProvider(list(config.symbols))
         return UpstoxDataClient(loop, msgbus, cache, clock, provider, config)
+
+
+class KiteLiveDataClientFactory(LiveDataClientFactory):
+    @staticmethod
+    def create(loop, name, config, msgbus, cache, clock):
+        provider = UpstoxInstrumentProvider(list(config.symbols))
+        return KiteDataClient(loop, msgbus, cache, clock, provider, config)
+
+
+class GrowwLiveDataClientFactory(LiveDataClientFactory):
+    @staticmethod
+    def create(loop, name, config, msgbus, cache, clock):
+        provider = UpstoxInstrumentProvider(list(config.symbols))
+        return GrowwDataClient(loop, msgbus, cache, clock, provider, config)

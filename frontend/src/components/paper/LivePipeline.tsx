@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 type Inst = { id: string; phase: string | null; hi: number | null; lo: number | null; stop: number | null; target: number | null; side: string };
 type Snap = {
   ts: number; uptime: number; instruments_loaded: number;
-  feed: { connected: boolean; ticks: number; rate: number; age: number | null; instruments: number; reconnects: number; last_error?: string | null; last_error_status?: number | null; source?: string; poll_interval?: number | null };
+  feed: { connected: boolean; ticks: number; rate: number; age: number | null; instruments: number; reconnects: number; last_error?: string | null; last_error_status?: number | null; source?: string; poll_interval?: number | null; provider?: string };
   strategies: { name: string; kind: string; instruments: Inst[] }[];
   accounts: { venue: string; balance: number | null; free: number | null; unrealized: number }[];
   positions: { id: string; side: string; qty: number; entry: number; unrealized: number }[];
@@ -65,7 +65,7 @@ export function LivePipeline() {
       </p>
 
       <div className="flex flex-wrap gap-2 items-stretch">
-        <Box title="Upstox feed" sub="Data client (websocket)" ok={feedOk} warn={quiet}>
+        <Box title={`${s.feed.provider === "kite" ? "Kite" : s.feed.provider === "groww" ? "Groww" : "Upstox"} feed`} sub="Data client (websocket)" ok={feedOk} warn={quiet}>
           <div>{feedOk ? "Connected" : "Disconnected"}, {s.feed.instruments} instruments</div>
           <div>{s.feed.ticks.toLocaleString()} ticks, {s.feed.rate}/s</div>
           <div>Last tick {s.feed.age == null ? "none yet" : `${Math.round(s.feed.age)} s ago`}</div>
