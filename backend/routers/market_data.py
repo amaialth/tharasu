@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 import yfinance as yf
 from datetime import datetime, timedelta
 from tradingagents.utils.ticker import normalize_ticker
+from backend.market_cache import drop_unpriced
 
 router = APIRouter(prefix="/api/market-data", tags=["market-data"])
 
@@ -58,7 +59,7 @@ def get_quote(ticker: str):
     t = yf.Ticker(symbol)
     info = t.info
 
-    hist = t.history(period="2d")
+    hist = drop_unpriced(t.history(period="2d"))
     if hist.empty:
         return {"error": f"No data found for {symbol}"}
 
@@ -95,7 +96,7 @@ def get_chart_data(
     """Get OHLCV chart data for a ticker."""
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period=period, interval=interval)
+    hist = drop_unpriced(t.history(period=period, interval=interval))
 
     if hist.empty:
         return {"error": f"No data for {symbol}", "data": []}
@@ -206,8 +207,8 @@ def get_market_status():
     nifty = yf.Ticker("^NSEI")
     banknifty = yf.Ticker("^NSEBANK")
 
-    nifty_hist = nifty.history(period="2d")
-    banknifty_hist = banknifty.history(period="2d")
+    nifty_hist = drop_unpriced(nifty.history(period="2d"))
+    banknifty_hist = drop_unpriced(banknifty.history(period="2d"))
 
     def extract_quote(hist, info_ticker):
         if hist.empty:

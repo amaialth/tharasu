@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from collections import defaultdict
 from backend import market_cache
 from tradingagents.utils.market_calendar import today_ist
+from backend.market_cache import drop_unpriced
 from tradingagents.utils.ticker import normalize_ticker
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -92,7 +93,7 @@ def analyze_monthly_seasonality(ticker: str, years: int = 5) -> dict:
     """Analyze monthly return patterns for a stock over N years."""
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period=f"{years}y")
+    hist = drop_unpriced(t.history(period=f"{years}y"))
 
     if hist.empty or len(hist) < 100:
         return {"error": f"Insufficient data for {symbol}"}
@@ -154,7 +155,7 @@ def analyze_day_of_week(ticker: str, months: int = 6) -> dict:
     """Analyze day-of-week return patterns."""
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period=f"{months}mo")
+    hist = drop_unpriced(t.history(period=f"{months}mo"))
 
     if hist.empty or len(hist) < 20:
         return {"error": f"Insufficient data for {symbol}"}
@@ -196,7 +197,7 @@ def analyze_sector_rotation(months: int = 3) -> dict:
             try:
                 symbol = f"{ticker}.NS"
                 t = yf.Ticker(symbol)
-                hist = t.history(period=f"{months}mo")
+                hist = drop_unpriced(t.history(period=f"{months}mo"))
                 if len(hist) > 10:
                     ret = float((hist["Close"].iloc[-1] / hist["Close"].iloc[0] - 1) * 100)
                     returns.append(ret)
@@ -230,7 +231,7 @@ def backtest_seasonal_strategy(ticker: str, buy_months: list[int], sell_months: 
     """
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period=f"{years}y")
+    hist = drop_unpriced(t.history(period=f"{years}y"))
 
     if hist.empty or len(hist) < 100:
         return {"error": f"Insufficient data for {symbol}"}

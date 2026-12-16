@@ -26,6 +26,13 @@ _cache: dict[tuple[str, str], tuple[float, object]] = {}
 _dead: dict[str, float] = {}
 
 
+def drop_unpriced(hist):
+    """Yahoo can return a session with volume but no prices; NaN then breaks JSON responses and signals."""
+    if hist is None or "Close" not in hist:
+        return hist
+    return hist.dropna(subset=["Close"])
+
+
 def history(symbol: str, period: str = "3mo", now: float | None = None):
     """Cached `yf.Ticker(symbol).history(period=period)`. Returns None for a known-dead symbol."""
     now = time.time() if now is None else now
@@ -37,6 +44,7 @@ def history(symbol: str, period: str = "3mo", now: float | None = None):
         if hit and now - hit[0] < TTL_SECONDS:
             return hit[1]
     hist = yf.Ticker(symbol).history(period=period)
+    hist = drop_unpriced(hist)
     with _lock:
         if hist is None or hist.empty:
             _dead[symbol] = now + DEAD_TTL_SECONDS
