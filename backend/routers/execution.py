@@ -1,12 +1,15 @@
 """Execution modes and the shadow order log (phase 1: no live orders).
 
     GET /api/execution/status     modes, brokers and limits per book, today's counts
-    PUT /api/execution/mode       {"book": "equity", "mode": "paper" | "shadow"}
+    PUT /api/execution/mode       {"book": "equity", "mode": "paper" | "shadow" | "sandbox"}
     PUT /api/execution/broker     {"book": "equity", "broker": "kite" | "upstox"}
     PUT /api/execution/limits     any Limits field, e.g. {"max_daily_loss": 5000}
     GET /api/execution/shadow     the latest shadow orders: what would have gone to Kite or Upstox
+    PUT /api/execution/sandbox-token     {"token": "..."} the Upstox sandbox app's token (never returned)
+    DELETE /api/execution/sandbox-token
 
-Nothing here contacts a broker or places an order. "live" is refused until phase 2.
+Nothing here places a real order. Sandbox mode sends Upstox orders only to Upstox's sandbox, which is
+not a trading account. "live" is refused until phase 2.
 """
 
 from __future__ import annotations
@@ -31,6 +34,10 @@ class ModeUpdate(BaseModel):
 class BrokerUpdate(BaseModel):
     book: str
     broker: str
+
+
+class SandboxToken(BaseModel):
+    token: str
 
 
 @router.get("/status")
@@ -76,6 +83,25 @@ def set_limits(body: dict):
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail=f"{key} must be a {type(default).__name__}") from None
     set_setting("exec_limits", Limits.from_json(json.dumps(merged)).as_json())
+    return xr.status_today()
+
+
+@router.put("/sandbox-token")
+def put_sandbox_token(body: SandboxToken):
+    from backend.execution import upstox_sandbox
+
+    try:
+        upstox_sandbox.save_token(body.token)
+    except upstox_sandbox.SandboxConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return xr.status_today()
+
+
+@router.delete("/sandbox-token")
+def delete_sandbox_token():
+    from backend.execution import upstox_sandbox
+
+    upstox_sandbox.clear_token()
     return xr.status_today()
 
 

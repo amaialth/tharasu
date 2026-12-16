@@ -211,6 +211,10 @@ export const setExecutionBroker = (book: string, broker: string) =>
 export const setExecutionLimits = (limits: Record<string, unknown>) =>
   fetchAPI(`/api/execution/limits`, { method: "PUT", body: JSON.stringify(limits) });
 export const getShadowOrders = (limit = 100) => fetchAPI(`/api/execution/shadow?limit=${limit}`);
+// Sandbox mode: the token of a separate Upstox sandbox app. Saved, never returned.
+export const setSandboxToken = (token: string) =>
+  fetchAPI(`/api/execution/sandbox-token`, { method: "PUT", body: JSON.stringify({ token }) });
+export const clearSandboxToken = () => fetchAPI(`/api/execution/sandbox-token`, { method: "DELETE" });
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
 export const runEquityPortfolioReview = () =>
   fetchAPI(`/api/equity-portfolio/reviews`, { method: "POST" });
