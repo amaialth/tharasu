@@ -32,11 +32,8 @@ const CONNECTION_TONE: Record<string, "emerald" | "amber" | "crimson"> = {
 };
 
 export function CommandCenter() {
-  const { bootstrap, events, connection, error, nodeStats, simulate, resetSession } =
-    useSwarmFeed();
+  const { bootstrap, events, connection, error, nodeStats, resetSession } = useSwarmFeed();
   const [selected, setSelected] = useState<string | null>("portfolio_manager");
-  const [symbol, setSymbol] = useState("RELIANCE.NS");
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // The full-screen scene is the default; Details brings back every panel.
   const [view, setView] = useState<"scene" | "details">("scene");
@@ -48,19 +45,6 @@ export function CommandCenter() {
     ? (session.tokens ?? 0).toLocaleString("en-IN")
     : "not measured";
 
-  const runSimulation = async () => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await simulate(symbol);
-      setNotice(`run ${result.run_id.slice(0, 16)} started — frames are arriving on the stream`);
-    } catch (e) {
-      setNotice(`simulation refused: ${(e as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (view === "scene") {
     return (
       <MissionScene
@@ -68,7 +52,6 @@ export function CommandCenter() {
         events={events}
         nodeStats={nodeStats}
         connection={connection}
-        simulate={simulate}
         onDetails={() => setView("details")}
       />
     );
@@ -85,23 +68,6 @@ export function CommandCenter() {
           <span className="text-[10px] tracking-[0.16em] text-[#38BDF8]">
             {"// "}{bootstrap?.system.title ?? "SWARM COMMAND"}
           </span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <input
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-            spellCheck={false}
-            className="w-32 rounded-sm border border-[#1E293B] bg-[#080C14] px-2 py-1 text-[10px] text-[#F59E0B] outline-none focus:border-[#38BDF8]/60"
-            aria-label="Symbol to simulate"
-          />
-          <button
-            onClick={runSimulation}
-            disabled={busy}
-            className="rounded-sm border border-[#F59E0B]/50 px-2 py-1 text-[10px] uppercase tracking-wider text-[#F59E0B] disabled:opacity-40"
-          >
-            {busy ? "running" : "simulate"}
-          </button>
         </div>
 
         <div className="flex items-center gap-1.5">
