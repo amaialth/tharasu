@@ -13,6 +13,46 @@ from backend.app import app
 from backend.routers.trace import INDICATOR_GROUPS, NODES, _group_for
 
 
+# A fixed scan, so the tests check the shape of the stream and not the day's
+# market. With the live recommender, two of these tests failed whenever the
+# scan found no BUYs: before the open, on holidays, or with no network.
+_SCAN = {
+    "total_with_signals": 3,
+    "market_bias": {"bias": "neutral"},
+    "strong_buys": [
+        {"ticker": "RELIANCE.NS", "direction": "STRONG BUY", "score": 7.5, "signals": [
+            {"type": "Breakout (Volume Confirmed)", "direction": "BULLISH", "weight": 2.0, "value": 1.8},
+            {"type": "EMA 9/21 Cross Up", "direction": "BULLISH", "weight": 1.5, "value": None},
+            {"type": "Sector Concentration (Energy)", "direction": "BEARISH", "weight": -0.5, "value": None},
+        ]},
+    ],
+    "buys": [
+        {"ticker": "TCS.NS", "direction": "BUY", "score": 4.0, "signals": [
+            {"type": "RSI Oversold", "direction": "BULLISH", "weight": 1.5, "value": 28.4},
+            {"type": "Volume Spike (Bullish)", "direction": "BULLISH", "weight": 1.0, "value": 2.6},
+        ]},
+        # Only one aligned signal, so the gate must skip it with a reason.
+        {"ticker": "INFY.NS", "direction": "BUY", "score": 3.0, "signals": [
+            {"type": "Near Major Support", "direction": "BULLISH", "weight": 1.5, "value": 1450.0},
+            {"type": "Strong Downtrend", "direction": "BEARISH", "weight": -1.0, "value": None},
+        ]},
+    ],
+}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def fixed_scan():
+    # _run_trace imports these at call time, so patching the modules is enough.
+    import backend.paper_runner as runner
+    import backend.recommender as recommender
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(recommender, "recommend", lambda universe="nifty100", **_: _SCAN)
+    mp.setattr(runner, "_already_open", lambda ticker: False)
+    yield
+    mp.undo()
+
+
 @pytest.fixture(scope="module")
 def client():
     # The API only answers to loopback host names in open mode (that is the
@@ -72,6 +112,12 @@ def test_every_pick_reports_pass_or_skip_with_a_reason(client):
         assert pick["status"] in ("pass", "skip")
         if pick["status"] == "skip":
             assert pick.get("reason"), f"{pick['ticker']} skipped with no reason"
+
+
+def test_gate_passes_aligned_picks_and_skips_the_rest(client):
+    events = _collect(client)
+    status = {e["ticker"]: e["status"] for e in events if e["type"] == "pick"}
+    assert status == {"RELIANCE.NS": "pass", "TCS.NS": "pass", "INFY.NS": "skip"}
 
 
 def test_signals_carry_the_numbers_the_runner_used(client):

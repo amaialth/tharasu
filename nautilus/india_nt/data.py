@@ -17,7 +17,7 @@ from nautilus_trader.cache.cache import Cache
 from nautilus_trader.common.component import LiveClock, MessageBus
 from nautilus_trader.common.providers import InstrumentProvider
 from nautilus_trader.config import InstrumentProviderConfig
-from india_nt import status
+from india_nt import feed_errors, status
 from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
 from nautilus_trader.live.config import LiveDataClientConfig
 from nautilus_trader.live.data_client import LiveMarketDataClient
@@ -168,12 +168,16 @@ class UpstoxDataClient(LiveMarketDataClient):
     async def _run(self) -> None:
         delay = 2
         while True:
+            wait = delay
+            step = "authorize"
             try:
                 uri = await self._loop.run_in_executor(None, self._authorize)
+                step = "feed"
                 async with websockets.connect(uri, max_size=None, ping_interval=20) as ws:
                     self._ws = ws
                     delay = 2
-                    status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time())
+                    status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time(),
+                                       last_error=None, last_error_status=None)
                     status.FEED["reconnects"] += 1
                     self._log.info(f"Upstox feed connected, {len(self._wanted)} instruments")
                     await self._send("sub", sorted(self._wanted))
@@ -183,11 +187,14 @@ class UpstoxDataClient(LiveMarketDataClient):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:                            # noqa: BLE001 - reconnect on anything
-                self._log.warning(f"Upstox feed dropped ({type(exc).__name__}); retry in {delay}s")
+                info = feed_errors.describe(exc, step)
+                wait = max(delay, info["retry_after"])
+                status.FEED.update(last_error=info["message"], last_error_status=info["status"], last_error_at=time.time())
+                self._log.warning(f"Upstox feed down: {info['message']} Retry in {wait}s")
             finally:
                 self._ws = None
                 status.FEED["connected"] = False
-            await asyncio.sleep(delay)
+            await asyncio.sleep(wait)
             delay = min(delay * 2, 60)
 
     def _on_feed(self, raw: bytes) -> None:
