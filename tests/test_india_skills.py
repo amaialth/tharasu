@@ -12,6 +12,10 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "skills")
 
+# .claude/ is git-ignored, so a fresh clone (CI) does not have these skills: skip there rather than fail to import.
+if not os.path.isdir(ROOT):
+    raise unittest.SkipTest("the local day-trader skills (.claude/skills) are not installed")
+
 
 def load(folder, name):
     path = os.path.join(ROOT, folder, name + ".py")
