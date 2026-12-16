@@ -29,6 +29,16 @@ RULES = {
     "exit_tight_trail_r": ("num", 0, 5, None), "exit_extend_by_r": ("num", 0, 5, None), "exit_max_extensions": ("num", 0, 5, None),
     "exit_time_stop_min": ("num", 0, 360, None), "exit_scratch_after_r": ("num", 0, 1, None),
     "intraday_follow_verdict": ("choice", None, None, ("0", "1")),
+    # Breakout filters for the futures and equity books, and three more equity strategies (nautilus/india_nt/signals.py). All off by default.
+    "intraday_watch_enabled": ("choice", None, None, ("0", "1")), "intraday_watch_max": ("num", 0, 50, None),
+    "orb_filter_trend": ("choice", None, None, ("0", "1")), "orb_filter_narrow": ("choice", None, None, ("0", "1")),
+    "orb_trend_days": ("num", 5, 30, None), "orb_narrow_mult": ("num", 0.1, 2, None),
+    "gap_enabled": ("choice", None, None, ("0", "1")), "gap_mode": ("choice", None, None, ("follow", "fade")),
+    "gap_min": ("num", 0.1, 5, None), "gap_max": ("num", 1, 10, None), "gap_fade_min": ("num", 0.3, 5, None), "gap_rr": ("num", 0.5, 5, None),
+    "trend_enabled": ("choice", None, None, ("0", "1")), "trend_fast": ("num", 3, 20, None), "trend_slow": ("num", 10, 60, None),
+    "trend_atr_mult": ("num", 0.5, 5, None), "trend_rr": ("num", 0.5, 5, None),
+    "vwap_enabled": ("choice", None, None, ("0", "1")), "vwap_touch_pct": ("num", 0.01, 0.5, None), "vwap_min_above": ("num", 0.5, 1, None),
+    "vwap_atr_mult": ("num", 0.3, 3, None), "vwap_rr": ("num", 0.5, 5, None),
     "eq_enabled": ("choice", None, None, ("0", "1")), "eq_rr": ("num", 0.5, 5, None), "eq_risk_rupees": ("num", 100, 20000, None),
     "eq_max_notional": ("num", 10000, 1000000, None), "eq_max_positions": ("num", 1, 10, None), "eq_daily_loss_cap": ("num", 500, 200000, None),
     "opt_enabled": ("choice", None, None, ("0", "1")), "opt_lots": ("num", 1, 5, None), "opt_stop_pct": ("num", 5, 90, None),
@@ -108,6 +118,28 @@ def update_rule(body: RuleUpdate):
         v = str(int(num)) if num == int(num) else str(num)
     set_setting(body.key, v)
     return {"rules": _rules()}
+
+
+@router.get("/watchlist")
+def watchlist():
+    """The fixed core stocks plus today's picks (if the list has been built for today)."""
+    from backend import intraday_watchlist as wl
+    from backend.intraday_universe import CORE_EQUITIES
+    from datetime import datetime
+    day = datetime.now(wl.IST).date().isoformat()
+    return {"date": day, "enabled": wl.enabled(), "max": wl.limit(), "core": list(CORE_EQUITIES), "today": wl.load(day)}
+
+
+@router.post("/watchlist/refresh")
+def refresh_watchlist():
+    """Build today's list now (about a minute: it downloads daily data). The node picks it up within a minute."""
+    from backend import intraday_watchlist as wl
+    from datetime import datetime
+    day = datetime.now(wl.IST).date().isoformat()
+    try:
+        return {"today": wl.build(day)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not build the watch list: {type(exc).__name__}")
 
 
 @router.get("/backtests")

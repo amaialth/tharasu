@@ -89,3 +89,12 @@ def test_fetch_sends_token_only_in_the_header(monkeypatch):
     assert quote_poll.fetch(["NSE_EQ|A", "NSE_EQ|B"], "secret") == {"status": "success", "data": {}}
     assert "secret" not in seen["url"] and seen["auth"] == "Bearer secret"
     assert "NSE_EQ%7CA%2CNSE_EQ%7CB" in seen["url"]
+
+
+def test_volumes_come_from_the_same_payload_and_skip_empty_ones():
+    payload = {"data": {"NSE_EQ:NHPC": {"instrument_token": "NSE_EQ|INE848E01016", "volume": 1234567},
+                        "NSE_EQ:X": {"instrument_token": "NSE_EQ|X", "volume": 0},
+                        "NSE_EQ:Y": {"instrument_token": "NSE_EQ|Y"},
+                        "bad": "not a dict"}}
+    assert quote_poll.parse_volumes(payload) == {"NSE_EQ|INE848E01016": 1234567.0}
+    assert quote_poll.parse_volumes({}) == {}

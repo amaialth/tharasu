@@ -38,7 +38,14 @@ _round_trip_cost = _load_round_trip_cost()
 DB_PATH = os.path.expanduser(os.getenv("TRADING_AGENT_DB", "~/.tradingagents/trading_agent.db"))
 DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_pct": "8", "reactor_max_days": "10",
             "fno_enabled": "1", "fno_lots": "1", "fno_rr": "1.5", "fno_daily_loss_cap": "10000",
-            "intraday_follow_verdict": "0", "daily_verdict_latest": ""}
+            "intraday_follow_verdict": "0", "daily_verdict_latest": "",
+            # ORB filters (nautilus/india_nt/signals.py): both off until chosen; a filter that is on but has no daily history refuses the trade
+            "orb_filter_trend": "0", "orb_filter_narrow": "0", "orb_trend_days": "10", "orb_narrow_mult": "0.4",
+            "intraday_watch_enabled": "1", "intraday_watch_max": "20",
+            # extra equity strategies (nautilus/india_nt/extra_strategies.py): off until you switch them on in Paper > Intraday
+            "gap_enabled": "0", "gap_mode": "follow", "gap_min": "0.5", "gap_max": "3.0", "gap_fade_min": "1.0", "gap_rr": "1.5",
+            "trend_enabled": "0", "trend_fast": "9", "trend_slow": "21", "trend_atr_mult": "1.5", "trend_rr": "2.0",
+            "vwap_enabled": "0", "vwap_touch_pct": "0.05", "vwap_min_above": "0.7", "vwap_atr_mult": "1.0", "vwap_rr": "1.5"}
 
 
 EXITS_SCHEMA = """CREATE TABLE IF NOT EXISTS paper_exits (

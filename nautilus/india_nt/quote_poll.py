@@ -88,6 +88,22 @@ def parse_quotes(payload: dict) -> dict[str, tuple[float, float, int, int, int]]
     return out
 
 
+def parse_volumes(payload: dict) -> dict[str, float]:
+    """Upstox full-quote answer -> {instrument_key: volume traded today}. Entries with no volume are left out."""
+    out: dict[str, float] = {}
+    for entry in (payload.get("data") or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("instrument_token")
+        try:
+            vol = float(entry.get("volume") or 0)
+        except (TypeError, ValueError):
+            continue
+        if key and vol > 0:
+            out[key] = vol
+    return out
+
+
 def fetch(keys: list[str], token: str, timeout: float = 10) -> dict:
     """One full-quote request for up to 500 instrument keys. The token goes only in the Authorization header."""
     url = QUOTES_URL + "?" + urllib.parse.urlencode({"instrument_key": ",".join(keys)})

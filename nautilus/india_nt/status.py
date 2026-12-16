@@ -21,6 +21,9 @@ PATH = Path("~/.tradingagents/live_status.json").expanduser()
 FEED: dict = {"connected": False, "ticks": 0, "last_tick": None, "instruments": 0, "since": None, "reconnects": 0,
         "last_error": None, "last_error_status": None, "last_error_at": None, "source": "websocket", "poll_interval": None, "provider": "upstox"}
 STRATS: dict = {}          # name -> strategy object
+# Instrument -> (trade table, strategy name) while a strategy holds a position or an order in it. The sandbox venue nets positions per
+# instrument across strategies, so two strategies in one stock would close each other's trades: only one may hold it at a time.
+CLAIMS: dict = {}
 STARTED = time.time()
 
 

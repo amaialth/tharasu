@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px
 from backend import exit_manager as em              # noqa: E402  (stdlib only)
 from india_nt import fno_store as store           # noqa: E402
+from india_nt import signals as sg, status        # noqa: E402
 from backend.execution import router as xr        # noqa: E402  (stdlib only; shadow orders, no network)
 from backend.execution.orders import OrderIntent  # noqa: E402
 
@@ -42,6 +43,7 @@ class ORBBase(Strategy):
     EVENT = "fno"
     ALLOW_SHORT = True
     MAX_RANGE_PCT = 0.02
+    LABEL = "Intraday strategy"
 
     def __init__(self, config):
         super().__init__(config)
@@ -72,13 +74,38 @@ class ORBBase(Strategy):
         n = store.orphan_open_trades(self.TABLE)
         if n:
             self.log.warning(f"{n} trade(s) were open when the node last stopped; marked orphaned")
-        from india_nt import status
         status.STRATS[type(self).__name__] = self
+        for k, v in list(status.CLAIMS.items()):
+            if v[1] == type(self).__name__:
+                del status.CLAIMS[k]                  # a claim left by an earlier run in this process (backtests) is stale
         for inst, meta in self._universe():
-            self._st[inst.id] = {**meta, "hi": None, "lo": None, "day": None, "phase": "wait", "side": None,
-                                 "stop": None, "target": None, "db": None, "why": None}
+            self._st[inst.id] = self._new_state(meta)
+            self._preload(inst, self._st[inst.id])
             self.subscribe_quote_ticks(inst.id)
             self.log.info(f"trading {inst.id} ({meta})")
+
+    @staticmethod
+    def _new_state(meta: dict) -> dict:
+        return {**meta, "hi": None, "lo": None, "day": None, "phase": "wait", "side": None,
+                "stop": None, "target": None, "db": None, "why": None, "ds": sg.DailyStats(), "plan": None}
+
+    def _preload(self, inst, s: dict) -> None:
+        """Hook: fill s["ds"] with earlier days (live only). The default does nothing; it must never raise."""
+
+    def _claimed_elsewhere(self, iid: InstrumentId) -> bool:
+        claim = status.CLAIMS.get(str(iid))
+        return claim is not None and claim[1] != type(self).__name__
+
+    def _release(self, iid: InstrumentId) -> None:
+        claim = status.CLAIMS.get(str(iid))
+        if claim is not None and claim[1] == type(self).__name__:
+            del status.CLAIMS[str(iid)]
+
+    def _filters(self) -> dict:
+        """ORB filter settings (off by default). The same flags apply to every ORB book."""
+        on = lambda k: px.setting(k) == "1"          # noqa: E731
+        return {"trend": on("orb_filter_trend"), "narrow": on("orb_filter_narrow"),
+                "trend_days": int(float(px.setting("orb_trend_days"))), "narrow_mult": float(px.setting("orb_narrow_mult"))}
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock.timestamp_ns() / 1e9, tz=IST)
@@ -95,9 +122,13 @@ class ORBBase(Strategy):
         if self.config.force_market_hours and now.weekday() >= 5:
             return
         t, day = now.time(), now.date().isoformat()
-        if s["day"] != day:
-            s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None)
         bid, ask = float(tick.bid_price), float(tick.ask_price)
+        try:
+            s["ds"].update(day, (bid + ask) / 2)
+        except Exception:                                   # noqa: BLE001 - daily context is optional; never raise in a quote handler
+            pass
+        if s["day"] != day:
+            s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None, plan=None, gate_logged=set())
         if OR_START <= t < OR_END:
             s["hi"] = ask if s["hi"] is None else max(s["hi"], ask)
             s["lo"] = bid if s["lo"] is None else min(s["lo"], bid)
@@ -110,7 +141,8 @@ class ORBBase(Strategy):
             self._maybe_enter(tick.instrument_id, s, bid, ask, day)
 
     def _open_count(self) -> int:
-        return sum(1 for v in self._st.values() if v["phase"] in ("pending", "in", "closing"))
+        """Open or pending trades in this book, across every strategy that writes to the same table."""
+        return sum(1 for table, _name in status.CLAIMS.values() if table == self.TABLE)
 
     def _maybe_enter(self, iid: InstrumentId, s: dict, bid: float, ask: float, day: str) -> None:
         cfg = self._settings()
@@ -128,11 +160,28 @@ class ORBBase(Strategy):
             side, ref = OrderSide.SELL, bid
         else:
             return
+        word = "BUY" if side == OrderSide.BUY else "SELL"
+        try:
+            allowed, why = sg.orb_gate(word, s["ds"], rng, self._filters())
+        except Exception as exc:                            # noqa: BLE001 - a broken filter must refuse the trade, not crash the node
+            allowed, why = False, f"filter error {exc!r}"
+        if not allowed:
+            if word not in s["gate_logged"]:                # say it once a day per side, not on every tick
+                s["gate_logged"].add(word)
+                self.log.info(f"{iid}: {word} breakout skipped by an ORB filter: {why}")
+            return
+        self._submit(iid, s, side, ref, rng)
+
+    def _submit(self, iid: InstrumentId, s: dict, side: OrderSide, ref: float, rng: float, plan: "sg.Plan | None" = None) -> None:
+        """Size, claim the instrument and send the entry. `rng` is the per-unit risk used for sizing."""
+        if self._claimed_elsewhere(iid):
+            return
         units = self._units(s, ref, rng)
         if units <= 0:
             s["phase"] = "done"
             return
-        s.update(phase="pending", side=side)
+        s.update(phase="pending", side=side, plan=plan)
+        status.CLAIMS[str(iid)] = (self.TABLE, type(self).__name__)
         self.submit_order(self.order_factory.market(instrument_id=iid, order_side=side, quantity=Quantity.from_int(units)))
 
     def _exec(self, s: dict, iid: InstrumentId, kind: str, side: str, qty: int, order_type: str = "MARKET",
@@ -190,10 +239,18 @@ class ORBBase(Strategy):
             return
         cfg = self._settings()
         entry = float(event.avg_px_open)
-        rng = s["hi"] - s["lo"]
+        plan = s.get("plan")
         long = event.entry == OrderSide.BUY
-        s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL,
-                 stop=s["lo"] if long else s["hi"], target=entry + cfg["rr"] * rng if long else entry - cfg["rr"] * rng)
+        if plan is not None:                                  # a strategy that brought its own stop and target
+            rng = abs(entry - plan.stop)
+            target = plan.target
+            if target is None or (target > entry) != long:      # no target, or the fill moved it to the wrong side
+                target = entry + plan.rr * rng if long else entry - plan.rr * rng
+            s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL, stop=plan.stop, target=target)
+        else:
+            rng = s["hi"] - s["lo"]
+            s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL,
+                     stop=s["lo"] if long else s["hi"], target=entry + cfg["rr"] * rng if long else entry - cfg["rr"] * rng)
         s.update(pos=em.Position(long=long, entry=entry, stop=s["stop"], target=s["target"], opened_min=em.minutes(self._now())),
                  rules=em.ExitRules.from_settings(px.setting_raw))
         units = int(event.quantity)
@@ -201,24 +258,29 @@ class ORBBase(Strategy):
         s["db"] = store.open_trade(str(event.instrument_id), s.get("und", event.instrument_id.symbol.value), "LONG" if long else "SHORT",
                                    units, units // lot, entry, s["stop"], s["target"], self._utc(), self.TABLE)
         try:                                  # context is for later comparison; it must never break a live fill
-            side_word, edge = ("above", s["hi"]) if long else ("below", s["lo"])
+            if plan is not None:
+                name, setup, hi, lo = f"{self.LABEL} ({type(self).__name__})", plan.setup, plan.hi, plan.lo
+            else:
+                side_word, edge = ("above", s["hi"]) if long else ("below", s["lo"])
+                name = f"Opening-range breakout ({type(self).__name__})"
+                setup = (f"Broke {side_word} the 09:15-09:30 range {s['lo']:.2f}-{s['hi']:.2f} ({rng / s['hi'] * 100:.2f}% wide) at {edge:.2f}; "
+                         f"stop at the other side, target {cfg['rr']:g}R x range")
+                hi, lo = s["hi"], s["lo"]
             store.set_context(s["db"], self.TABLE, **store.entry_context(
-                f"Opening-range breakout ({type(self).__name__})",
-                f"Broke {side_word} the 09:15-09:30 range {s['lo']:.2f}-{s['hi']:.2f} ({rng / s['hi'] * 100:.2f}% wide) at {edge:.2f}; "
-                f"stop at the other side, target {cfg['rr']:g}R x range",
-                s["pos"], s["rules"], s["hi"], s["lo"], px.verdict_on(self._now().date().isoformat())))
+                name, setup, s["pos"], s["rules"], hi, lo, px.verdict_on(self._now().date().isoformat())))
         except Exception:
             pass
         px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_open", entry,
                         f"{'LONG' if long else 'SHORT'} {units} units at {entry:.2f}, stop {s['stop']:.2f}, target {s['target']:.2f} (paper)")
         s["units"] = units
-        self._exec(s, event.instrument_id, "ENTRY", "BUY" if long else "SELL", units, price_hint=entry, reason="opening-range breakout")
+        self._exec(s, event.instrument_id, "ENTRY", "BUY" if long else "SELL", units, price_hint=entry, reason=(plan.setup[:80] if plan is not None else "opening-range breakout"))
         self._exec(s, event.instrument_id, "STOP", "SELL" if long else "BUY", units, "SL-M", trigger=s["stop"], reason="protective stop")
 
     def on_position_closed(self, event: PositionClosed) -> None:
         s = self._st.get(event.instrument_id)
         if s is None or s["db"] is None:
             return
+        self._release(event.instrument_id)
         pnl = float(event.realized_pnl.as_decimal())           # already net of the modelled commissions
         exit_px = float(event.avg_px_close) if event.avg_px_close is not None else 0.0
         store.close_trade(s["db"], exit_px, s["why"] or "closed", pnl, 0.0, self._utc(), self.TABLE,
@@ -235,7 +297,8 @@ class ORBBase(Strategy):
         s.update(phase="done", db=None, last_db=s.get("db"))
 
     def on_order_rejected(self, event) -> None:
-        for s in self._st.values():
+        for iid, s in self._st.items():
             if s["phase"] == "pending":
                 s["phase"] = "done"
+                self._release(iid)
                 self.log.error(f"order rejected: {event.reason}")

@@ -164,6 +164,91 @@ def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: 
     return out
 
 
+def run_extra(strategy: str, symbols, start: date, end: date, settings: dict | None = None, spread_pct: float = 0.0003,
+              order: str = "convention") -> dict:
+    """One of the extra equity strategies (GapStrategy, TrendCrossStrategy, VwapPullbackStrategy) or the plain ORB with
+    breakout filters on, replayed on the same candles as run_equity. VWAP gets each candle's volume as VolumeUpdate data.
+    The strategy learns its daily context (prior close, ATR, trend) from the replayed days, so the first ~10 days are warm-up."""
+    import importlib
+    import backend.paper_exits as px
+    import india_nt.eq_orb as eq
+    import india_nt.extra_strategies as ex
+    import india_nt.fno_store as fs
+    import india_nt.orb_base as ob
+    for m in (px, fs, ob, eq, ex):
+        importlib.reload(m)
+    from nautilus_trader.model.data import CustomData
+    from nautilus_trader.model.identifiers import ClientId
+    from india_nt import volume
+    from india_nt.instruments import NSE, load_equities
+    fresh_db({"eq_daily_loss_cap": 10**9, "eq_max_positions": 3, "exit_mode": "adaptive", **(settings or {})})
+    mod = ex if hasattr(ex, strategy) else eq
+    cls, cfg = getattr(mod, strategy), getattr(mod, strategy + "Config")
+    eqs = load_equities(list(symbols))
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NSE, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(10_000_000, INR)], default_leverage=Decimal(1))
+    days, ticks, vols = set(), [], []
+    for sym in symbols:
+        inst, key = eqs[sym]
+        eng.add_instrument(inst)
+        candles = history.load(key, start, end)
+        days |= {c[0][:10] for c in candles}
+        ref = candles[len(candles) // 2][4]
+        ticks += candles_to_ticks(inst.id, candles, round(ref * spread_pct, 2), order=order)
+        cum, day = 0.0, None
+        for c in candles:                                   # running volume for the day, stamped just after the candle's last quote
+            if c[0][:10] != day:
+                day, cum = c[0][:10], 0.0
+            cum += c[5]
+            vols.append(CustomData(volume.DATA_TYPE, volume.VolumeUpdate(inst.id, cum, int((datetime.fromisoformat(c[0]).timestamp() + 59) * 1e9))))
+    ticks.sort(key=lambda t: t.ts_init)
+    eng.add_data(ticks)
+    vols.sort(key=lambda d: d.ts_init)
+    eng.add_data(vols, client_id=ClientId("VOL"))
+    eng.add_strategy(cls(cfg(symbols=tuple(symbols))))
+    eng.run()
+    eng.dispose()
+    con = sqlite3.connect(os.environ["TRADING_AGENT_DB"])
+    rows = con.execute("SELECT exit_ts, pnl, reason, side FROM eq_intraday_trades WHERE status='closed' ORDER BY exit_ts").fetchall()
+    con.close()
+    out = metrics([(r[0], r[1]) for r in rows])
+    out["reasons"] = {k: sum(1 for r in rows if r[2] == k) for k in {r[2] for r in rows}}
+    out["long_short"] = {"LONG": sum(1 for r in rows if r[3] == "LONG"), "SHORT": sum(1 for r in rows if r[3] == "SHORT")}
+    out["days"] = len(days)
+    return out
+
+
+EXTRA_CASES = {          # name -> (strategy class, settings). Rules were fixed before these were run; nothing here is tuned.
+    "ORB baseline": ("EquityIntradayORB", {}),
+    "ORB + daily-trend filter": ("EquityIntradayORB", {"orb_filter_trend": 1}),
+    "ORB + narrow-range filter": ("EquityIntradayORB", {"orb_filter_narrow": 1}),
+    "Gap follow": ("GapStrategy", {"gap_enabled": 1, "gap_mode": "follow"}),
+    "Gap fade": ("GapStrategy", {"gap_enabled": 1, "gap_mode": "fade"}),
+    "EMA trend": ("TrendCrossStrategy", {"trend_enabled": 1}),
+    "VWAP pullback": ("VwapPullbackStrategy", {"vwap_enabled": 1}),
+}
+
+
+def main_extra(start: date, end: date, halves: bool = False) -> None:
+    """Each case over the full period; `halves` adds the first-half / second-half split (three times the run time).
+    Results are saved after every case, so a long run can be read while it is still going."""
+    from india_nt.eq_orb import DEFAULT_UNIVERSE
+    mid = start + (end - start) / 2
+    results = {}
+    for name, (cls, settings) in EXTRA_CASES.items():
+        full = run_extra(cls, DEFAULT_UNIVERSE, start, end, settings)
+        results[f"{name}: full period"] = full
+        print(fmt(f"{name} {start}..{end}", full), flush=True)
+        if halves:
+            h1 = run_extra(cls, DEFAULT_UNIVERSE, start, mid, settings)
+            h2 = run_extra(cls, DEFAULT_UNIVERSE, mid + timedelta(days=1), end, settings)
+            results[f"{name}: first half"], results[f"{name}: second half"] = h1, h2
+            print(fmt("  first half ", h1), flush=True)
+            print(fmt("  second half", h2), flush=True)
+        save("extra_strategies", f"Extra equity strategies and ORB filters, {len(DEFAULT_UNIVERSE)} stocks", start, end, results)
+
+
 def split_halves(und, key, start, end, spread, rr=1.5):
     mid = start + (end - start) / 2
     return run_fno(und, key, start, mid, spread, rr), run_fno(und, key, mid + timedelta(days=1), end, spread, rr)
@@ -216,6 +301,10 @@ def main_equity(start: date, end: date) -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "extra":
+        main_extra(date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 9, 1),
+                   date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date(2026, 12, 11), halves="--halves" in sys.argv)
+        sys.exit(0)
     if len(sys.argv) > 1 and sys.argv[1] == "equity":
         main_equity(date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 6, 1),
                     date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date(2026, 12, 11))

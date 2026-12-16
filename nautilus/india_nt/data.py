@@ -17,7 +17,7 @@ from nautilus_trader.cache.cache import Cache
 from nautilus_trader.common.component import LiveClock, MessageBus
 from nautilus_trader.common.providers import InstrumentProvider
 from nautilus_trader.config import InstrumentProviderConfig
-from india_nt import feed_errors, groww_feed, kite_feed, quote_poll, status
+from india_nt import feed_errors, groww_feed, kite_feed, quote_poll, status, volume
 from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
 from nautilus_trader.live.config import LiveDataClientConfig
 from nautilus_trader.live.data_client import LiveMarketDataClient
@@ -90,6 +90,8 @@ def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
             if q.bidP > 0 and q.askP > 0 and q.bidP <= q.askP:
                 bid, ask, bq, aq = float(q.bidP), float(q.askP), max(int(q.bidQ), 1), max(int(q.askQ), 1)
         out[key] = (bid, ask, bq, aq, int(ltpc.ltt or 0))
+        if feed.HasField("fullFeed"):
+            volume.note(key, feed.fullFeed.marketFF.vtt)
     return out
 
 
@@ -141,6 +143,14 @@ class UpstoxDataClient(LiveMarketDataClient):
         self._ticks = 0
         self._next_log = 0.0
         self._poller: asyncio.Task | None = None
+        self._vol_sent: dict[str, float] = {}
+        status.FEED["client"] = self.CLIENT                      # strategies subscribe to VolumeUpdate through this client
+
+    async def _subscribe(self, command) -> None:
+        """Custom data (VolumeUpdate) is pushed by this client; there is nothing to start."""
+
+    async def _unsubscribe(self, command) -> None:
+        """See _subscribe."""
 
     async def _connect(self) -> None:
         await self._instrument_provider.initialize()
@@ -242,6 +252,8 @@ class UpstoxDataClient(LiveMarketDataClient):
                     token = read_token()
                     for chunk in quote_poll.batches(keys):
                         payload = await self._loop.run_in_executor(None, quote_poll.fetch, chunk, token)
+                        for k, v in quote_poll.parse_volumes(payload).items():
+                            volume.note(k, v)
                         self._on_rows(quote_poll.parse_quotes(payload), "poll")
             except asyncio.CancelledError:
                 raise
@@ -256,6 +268,16 @@ class UpstoxDataClient(LiveMarketDataClient):
     def _on_feed(self, raw: bytes) -> None:
         self._on_rows(decode_feed(raw), "feed")
 
+    def _emit_volume(self, key: str, iid, now: int) -> None:
+        """Publish the day's cumulative volume when it changed. Never raises into the quote path."""
+        try:
+            cum = volume.latest.get(key)
+            if iid is not None and cum and cum != self._vol_sent.get(key):
+                self._vol_sent[key] = cum
+                self._handle_data(volume.CustomData(volume.DATA_TYPE, volume.VolumeUpdate(iid, cum, now)))
+        except Exception:                                       # noqa: BLE001
+            pass
+
     def _on_rows(self, rows: dict, source: str) -> None:
         now = self._clock.timestamp_ns()
         if now / 1e9 > self._next_log:
@@ -264,6 +286,7 @@ class UpstoxDataClient(LiveMarketDataClient):
             self._log.info(f"{via} alive: {self._ticks} quote ticks so far, {len(self._wanted)} instruments")
         for key, row in rows.items():
             iid = self._by_key.get(key)
+            self._emit_volume(key, iid, now)
             if iid is None or self._last.get(key) == row:
                 continue
             self._last[key] = row

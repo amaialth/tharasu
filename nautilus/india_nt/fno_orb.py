@@ -17,6 +17,7 @@ class IndexFutORBConfig(StrategyConfig, frozen=True):
     underlyings: tuple[str, ...] = ("NIFTY", "BANKNIFTY")
     force_market_hours: bool = True          # tests and backtests keep the weekday check; set False to ignore it
     roll_days: int = 3                       # skip a contract this close to expiry
+    preload_daily: bool = False              # live node: load earlier days (from the spot index) for the ORB filters
 
 
 class IndexFutORB(ORBBase):
@@ -33,6 +34,13 @@ class IndexFutORB(ORBBase):
             inst = min(cands, key=lambda i: i.expiration_ns)
             out.append((inst, {"und": und, "lot": int(inst.lot_size)}))
         return out
+
+    def _preload(self, inst, s: dict) -> None:
+        if getattr(self.config, "preload_daily", False):
+            from india_nt import daily_history as dh
+            key = dh.INDEX_KEYS.get(s.get("und", ""))
+            if key:
+                s["ds"].load(dh.load_days(key))
 
     def _settings(self) -> dict:
         return {"on": px.setting("fno_enabled") == "1", "rr": float(px.setting("fno_rr")), "cap": float(px.setting("fno_daily_loss_cap")),

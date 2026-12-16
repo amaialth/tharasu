@@ -364,7 +364,14 @@ def main(argv=None) -> int:
         flush_reactor_events()
     except Exception:  # noqa: BLE001 - alerts must never block the daily run
         pass
+    try:                                              # before the open: today's intraday watch list (backend/intraday_watchlist.py)
+        from backend import intraday_watchlist
+
+        watchlist = intraday_watchlist.ensure_for_today(now_ist())
+    except Exception as exc:  # noqa: BLE001 - extras must never fail the run
+        watchlist = f"error: {exc!r}"[:200]
     out = run_for_today(force=args.force)
+    out["watchlist"] = watchlist
     try:
         out["periodic"] = periodic(now_ist())
     except Exception as exc:  # noqa: BLE001 - extras must never fail the run

@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { OpenPositions } from "./OpenPositions";
 import { ShadowExecution } from "./ShadowExecution";
+import { WatchList } from "./WatchList";
 import { formatIstDateTime } from "@/lib/ist";
 
 type Trade = {
   id: number; instrument: string; side: string; units: number; entry_price: number; exit_price: number | null; reason: string | null;
-  pnl: number | null; status: string; entry_ts: string;
+  pnl: number | null; status: string; entry_ts: string; strategy?: string | null; setup?: string | null;
 };
 type Book = { trades: Trade[]; closed: number; net_pnl: number; wins: number; open: number };
 type EventRow = { id: number; ts: string; ticker: string; kind: string; detail: string };
@@ -31,6 +32,26 @@ const EXIT_RULES: [string, string, string[]][] = [
   ["exit_max_extensions", "Max target moves", ["adaptive"]],
   ["exit_scratch_after_r", "Scratch after a dip of (R)", ["adaptive"]],
   ["exit_time_stop_min", "Time stop for losers (min)", ["adaptive"]],
+];
+
+// Breakout filters and three more equity strategies. Switch key first; every one starts off.
+const EXTRA: { title: string; about: string; switchKey: string; rules: [string, string][]; choice?: { key: string; label: string; options: string[] } }[] = [
+  { title: "Breakout filters (futures and equity)", switchKey: "orb_filter_trend",
+    about: "Only take an opening-range break that agrees with the daily trend (close vs its EMA). No daily history means no trade.",
+    rules: [["orb_trend_days", "Trend EMA days"]] },
+  { title: "Narrow-range filter (futures and equity)", switchKey: "orb_filter_narrow",
+    about: "Only take the break when the 09:15-09:30 range is small against the 14-day ATR (a quiet open that may expand).",
+    rules: [["orb_narrow_mult", "Max range, x ATR"]] },
+  { title: "Gap strategy (equity)", switchKey: "gap_enabled",
+    about: "Follow: a gap of the set size, then the opening range breaks the same way. Fade: a bigger gap loses its open, aiming at the prior close.",
+    choice: { key: "gap_mode", label: "Mode", options: ["follow", "fade"] },
+    rules: [["gap_min", "Follow min gap (%)"], ["gap_max", "Follow max gap (%)"], ["gap_fade_min", "Fade min gap (%)"], ["gap_rr", "Reward:risk"]] },
+  { title: "EMA trend (equity)", switchKey: "trend_enabled",
+    about: "5-minute fast/slow EMA cross after at least the slow EMA's bars; stop at a multiple of the 5-minute ATR.",
+    rules: [["trend_fast", "Fast EMA"], ["trend_slow", "Slow EMA"], ["trend_atr_mult", "Stop, x ATR"], ["trend_rr", "Reward:risk"]] },
+  { title: "VWAP pullback (equity, Upstox feed only)", switchKey: "vwap_enabled",
+    about: "On a day that has stayed on one side of a sloping VWAP, enter on a touch of VWAP. Needs traded volume, which only the Upstox feed carries.",
+    rules: [["vwap_touch_pct", "Touch band (%)"], ["vwap_min_above", "Share of bars on the side"], ["vwap_atr_mult", "Stop, x ATR"], ["vwap_rr", "Reward:risk"]] },
 ];
 
 const GROUPS: { key: "futures" | "equity" | "options"; title: string; about: string; switchKey: string; rules: [string, string][] }[] = [
@@ -63,6 +84,7 @@ export function IntradayPanel() {
     <div className="p-6 space-y-6">
       <OpenPositions />
       <ShadowExecution />
+      <WatchList />
       <div className="rounded-md border border-border p-3 text-sm space-y-1">
         {data.limits.map((l) => <p key={l} className="text-muted-foreground">{l}</p>)}
         <p className="text-muted-foreground">{data.node.note}</p>
@@ -134,6 +156,50 @@ export function IntradayPanel() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">More strategies and breakout filters</CardTitle>
+          <CardDescription>
+            All off until you turn them on. The three equity strategies trade the same 10 stocks and write to the equity book below, one strategy per
+            stock at a time. Rules were fixed before any backtest; judge each on net P&amp;L after costs over many trades, not a few.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {EXTRA.map((g) => {
+            const on = data.rules[g.switchKey] === "1";
+            return (
+              <div key={g.switchKey} className="space-y-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium">{g.title}</p>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={on ? "default" : "secondary"}>{on ? "On" : "Off"}</Badge>
+                    <Button size="sm" variant="outline" onClick={() => save(g.switchKey, on ? "0" : "1")}>{on ? "Turn off" : "Turn on"}</Button>
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground">{g.about}</p>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  {g.choice && (
+                    <span className="flex items-center gap-1">
+                      {g.choice.label}
+                      {g.choice.options.map((o) => (
+                        <Button key={o} size="sm" variant={data.rules[g.choice!.key] === o ? "default" : "outline"} onClick={() => save(g.choice!.key, o)}>{o}</Button>
+                      ))}
+                    </span>
+                  )}
+                  {g.rules.map(([k, label]) => (
+                    <label key={k} className="flex items-center gap-1">
+                      {label}
+                      <Input className="w-20 h-8" value={draft[k] ?? data.rules[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                      {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
       {GROUPS.map((g) => {
         const b = data.books[g.key];
         const on = data.rules[g.switchKey] === "1";
@@ -168,12 +234,13 @@ export function IntradayPanel() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (IST)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
+                    <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (IST)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Strategy</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
                     <tbody>
                       {b.trades.slice(0, 15).map((t) => (
                         <tr key={t.id} className="border-t border-border">
                           <td className="pr-3">{t.entry_ts ? formatIstDateTime(t.entry_ts) : "-"}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
                           <td className="pr-3">{t.units}</td><td className="pr-3">{t.entry_price?.toFixed(2)}</td><td className="pr-3">{t.exit_price?.toFixed(2) ?? "-"}</td>
+                          <td className="pr-3" title={t.setup ?? undefined}>{(t.strategy ?? "").replace(/ \(.*\)$/, "") || "-"}</td>
                           <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-red-500" : "text-green-500"}>{rs(t.pnl)}</td>
                         </tr>
                       ))}
