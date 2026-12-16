@@ -751,9 +751,10 @@ export default function SimulationPage() {
               <CardTitle className="text-sm">All Paper Trades</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <ScrollArea className="max-h-[500px]">
-                <Table>
-                  <TableHeader>
+              {/* A native scroll box: the ScrollArea component never scrolls here because its viewport grows to fit every row. */}
+              <div>
+                <Table containerClassName="max-h-[500px] overflow-y-auto">
+                  <TableHeader className="sticky top-0 z-10 bg-background shadow-[0_1px_0_var(--border)]">
                     <TableRow>
                       <TableHead className="w-6"></TableHead>
                       <TableHead>Entry Date</TableHead>
@@ -804,7 +805,7 @@ export default function SimulationPage() {
                     ))}
                   </TableBody>
                 </Table>
-              </ScrollArea>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
