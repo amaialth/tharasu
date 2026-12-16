@@ -22,6 +22,7 @@ class Base(IsolatedStateTestCase, unittest.TestCase):
         self.s.ensure_tables()
         self.said, self.opened, self.ids = [], [], 0
         self.price = 500.0
+        self.status = "running"
         for target, fake in (("backend.market_cache.history", self._history),
                              ("backend.simulation.open_paper_trade", self._open),
                              ("backend.red_flags.tag_paper_trade", lambda *a: None)):
@@ -57,7 +58,7 @@ class Base(IsolatedStateTestCase, unittest.TestCase):
         return self.w.start_next(when, post=self.post, say=self.said.append)
 
     def collect(self, when):
-        self.w.collect_finished(when, say=self.said.append)
+        self.w.collect_finished(when, say=self.said.append, status=lambda task_id: self.status)
 
 
 class StartTests(Base):
@@ -99,7 +100,51 @@ class StartTests(Base):
         self.assertEqual(len(self.said), 1)
 
 
+    def test_backend_error_fails_at_once_and_a_restart_is_not_a_model_failure(self):
+        for symbol, status, state in (("AAA", "error", "failed"), ("BBB", "lost", "lost")):
+            self.queue(symbol)
+            self.start(at(10, 0))
+            self.status = status
+            self.collect(at(10, 1))
+            self.assertEqual(self.entry(symbol)["state"], state)
+        self.assertEqual(self.s.count_failed(DAY), 1)
+
+    def test_unreachable_backend_after_the_timeout_is_not_a_model_failure(self):
+        self.queue("AAA")
+        self.start(at(10, 0))
+        self.status = None
+        self.collect(at(10, 5))
+        self.assertEqual(self.entry("AAA")["state"], "running")
+        self.collect(at(10, 30))
+        self.assertEqual(self.entry("AAA")["state"], "lost")
+
+    def test_yesterdays_result_is_never_traded(self):
+        self.queue("AAA")
+        self.start(at(14, 58))
+        self.finish("AAA", "BUY")
+        self.collect(datetime(2026, 12, 18, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata")))
+        self.assertEqual((self.entry("AAA")["state"], self.opened), ("skipped", []))
+        self.assertIn("earlier day", self.entry("AAA")["outcome"])
+
+    def test_login_required_is_named(self):
+        import urllib.error
+        self.queue("AAA")
+
+        def refused(symbol, trade_date):
+            raise urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)
+        self.w.start_next(at(10, 0), post=refused, say=self.said.append)
+        self.assertIn("login", self.said[0])
+
+
 class TradeTests(Base):
+    def test_a_decorated_rating_is_read(self):
+        for i, signal in enumerate(("BUY.", "**BUY**", "Rating: buy")):
+            self.queue(f"D{i}")
+            self.start(at(11, 0))
+            self.finish(f"D{i}", signal)
+            self.collect(at(11, 1))
+            self.assertEqual(self.entry(f"D{i}")["state"], "bought", signal)
+
     def test_only_buy_opens_a_trade(self):
         for i, signal in enumerate(("OVERWEIGHT", "HOLD", "UNDERWEIGHT", "SELL", "", "BUY")):
             sym = f"S{i}"

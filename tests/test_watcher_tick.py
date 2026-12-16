@@ -53,6 +53,18 @@ class TickTests(IsolatedStateTestCase, unittest.TestCase):
         self.collect([item("u1", "Infosys deal")], strong("TCS", 5.0), self.yes("INFY"))
         self.assertEqual((self.entry("INFY")["rank"], self.entry("TCS")["rank"]), (1.0, 7.0))
 
+    def test_recommender_runs_at_most_every_30_minutes(self):
+        calls = []
+
+        def recs(**kw):
+            calls.append(1)
+            return {"strong_buys": [{"ticker": "TCS", "score": 5.0}]}
+        for when in (at(10, 0), at(10, 5), at(10, 29)):
+            self.collect(recs=recs, when=when)
+        self.assertEqual(len(calls), 1)
+        self.collect(recs=recs, when=at(10, 31))
+        self.assertEqual(len(calls), 2)
+
     def test_held_stock_is_not_queued(self):
         with patch("backend.paper_runner._already_open", lambda t: True):
             self.assertEqual(self.collect([item("u1", "t")], strong("TCS", 5.0)), 0)

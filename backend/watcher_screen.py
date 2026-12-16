@@ -60,6 +60,8 @@ def screen(title: str, summary: str, universe: set[str], post=_post) -> dict | N
         symbol = RENAMED.get(symbol, symbol)
         if answer["analyse"] is not True or symbol not in universe or not _names(symbol, f"{title} {summary}"):
             return None
-        return {"symbol": symbol, "reason": str(answer.get("reason", ""))[:200]}
+        # The reason comes from untrusted article text and ends up in a Telegram message: no links in it.
+        reason = re.sub(r"(https?://|www\.)\S+", "", str(answer.get("reason", "")))
+        return {"symbol": symbol, "reason": reason[:200]}
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         return None

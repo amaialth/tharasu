@@ -8,7 +8,9 @@ A tick never waits for an analysis: it starts one through the backend API and co
 from __future__ import annotations
 
 import json
+import re
 import traceback
+import urllib.error
 import urllib.request
 from datetime import datetime, time as dtime, timedelta, timezone
 
@@ -17,7 +19,7 @@ from backend.news_sources import fetch_all_news
 from backend.recommender import recommend
 from backend.scanner import NIFTY_100
 from backend.watcher_screen import ScreenerDown, screen as screen_item
-from backend.db import get_db, get_setting, paper_trade_quantity
+from backend.db import get_db, get_setting, paper_trade_quantity, set_setting
 from backend.paper_scheduler import _once, notify
 from tradingagents.utils.market_calendar import is_market_open, is_trading_day, now_ist
 
@@ -30,6 +32,7 @@ FIRST_TICK, LAST_TICK = dtime(8, 0), dtime(15, 45)
 OPEN_AT = dtime(9, 15)
 BRIEF_FROM = dtime(8, 45)
 SCREEN_PER_TICK = 30
+SIGNALS_EVERY = timedelta(minutes=30)   # a full Nifty 100 scan downloads a year of prices per stock
 NEWS_MAX_AGE = timedelta(hours=24)
 
 
@@ -48,6 +51,19 @@ def _start_analysis(symbol: str, trade_date: str) -> str:
         return json.load(r)["task_id"]
 
 
+def _analysis_status(task_id: str) -> str | None:
+    """"running", "done", "error", "lost" (the backend restarted and forgot it), or None if it did not answer."""
+    try:
+        with urllib.request.urlopen(f"{API.rsplit('/', 1)[0]}/{task_id}", timeout=30) as r:
+            body = json.load(r)
+    except (OSError, ValueError):
+        return None
+    if body.get("error"):
+        return "lost"
+    status = body.get("status")
+    return "error" if status == "error" else "running" if status in ("pending", "running") else "done"
+
+
 def start_next(now: datetime, post=_start_analysis, say=notify) -> str | None:
     """Start the best queued stock, if the day's limits allow. Returns its symbol."""
     day = now.date().isoformat()
@@ -63,8 +79,11 @@ def start_next(now: datetime, post=_start_analysis, say=notify) -> str | None:
     try:
         task_id = post(entry["symbol"], day)
     except (OSError, ValueError, KeyError) as exc:
+        why = str(exc)
+        if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403):
+            why = "the app has a login set, and the watcher only works without one"
         if _once("watcher_backend_told", day):
-            say(f"Watcher: could not start an analysis ({exc}). {entry['symbol']} stays queued.")
+            say(f"Watcher: could not start an analysis ({why}). {entry['symbol']} stays queued.")
         return None
     store.update(day, entry["symbol"], state="running", task_id=task_id, started_at=now.isoformat())
     return entry["symbol"]
@@ -105,22 +124,47 @@ def trade(symbol: str, now: datetime) -> tuple[str, str]:
     return "bought", f"paper trade at Rs {result['entry_price']}"
 
 
-def collect_finished(now: datetime, say=notify) -> None:
-    """A run is finished when its analysis is saved. One that takes too long is failed and not retried."""
+def collect_finished(now: datetime, say=notify, status=_analysis_status) -> None:
+    """A run is finished when its analysis is saved. One that fails or takes too long is not retried."""
     entry = store.running()
     if not entry:
         return
     with get_db() as conn:
         row = conn.execute("SELECT signal FROM analysis_history WHERE task_id = ?", (entry["task_id"],)).fetchone()
+    signal = ""
     if row:
-        signal = (row["signal"] or "").strip().upper()
-        state, outcome = trade(entry["symbol"], now) if signal == "BUY" else ("skipped", f"rating {signal or 'missing'}")
-    elif now - datetime.fromisoformat(entry["started_at"]) > TIMEOUT:
-        signal, state, outcome = "", "failed", "no result after 20 minutes"
+        words = re.findall(r"\b(BUY|OVERWEIGHT|HOLD|UNDERWEIGHT|SELL)\b", (row["signal"] or "").upper())
+        signal = words[0] if len(set(words)) == 1 else ""
+        if entry["day"] != now.date().isoformat():
+            state, outcome = "skipped", "analysed on an earlier day"
+        else:
+            state, outcome = trade(entry["symbol"], now) if signal == "BUY" else ("skipped", f"rating {signal or 'missing'}")
     else:
-        return
+        seen_as = status(entry["task_id"])
+        late = now - datetime.fromisoformat(entry["started_at"]) > TIMEOUT
+        if seen_as == "error":
+            state, outcome = "failed", "the analysis stopped with an error"
+        elif seen_as == "lost" or (seen_as is None and late):
+            state, outcome = "lost", "the app restarted or could not be reached"
+        elif late:
+            state, outcome = "failed", "no result after 20 minutes"
+        else:
+            return
     store.update(entry["day"], entry["symbol"], state=state, signal=signal, outcome=outcome, finished_at=now.isoformat())
     say(f"Watcher: {entry['symbol']} ({entry['reason']}). Agents: {signal or 'no rating'}. {state}: {outcome}")
+
+
+def _strong_signals(now: datetime, recs) -> dict[str, float]:
+    """The recommender's strong buys, rescanned at most every SIGNALS_EVERY."""
+    try:
+        cached = json.loads(get_setting("watcher_signals") or "")
+        if timedelta(0) <= now - datetime.fromisoformat(cached["at"]) < SIGNALS_EVERY:
+            return cached["scores"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    scores = {r["ticker"]: float(r.get("score") or 0) for r in recs(universe="nifty100").get("strong_buys", [])}
+    set_setting("watcher_signals", json.dumps({"at": now.isoformat(), "scores": scores}))
+    return scores
 
 
 def _fresh(published_at: str, now: datetime) -> bool:
@@ -137,7 +181,7 @@ def collect(now: datetime, news=fetch_all_news, recs=recommend, screen=screen_it
     from backend.paper_runner import _already_open
 
     day, universe = now.date().isoformat(), set(NIFTY_100)
-    signals = {r["ticker"]: float(r.get("score") or 0) for r in recs(universe="nifty100").get("strong_buys", [])}
+    signals = _strong_signals(now, recs)
 
     stories: dict[str, str] = {}
     items = sorted(news(), key=lambda a: a.get("published_at") or "", reverse=True)

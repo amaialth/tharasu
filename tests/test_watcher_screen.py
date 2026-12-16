@@ -50,6 +50,12 @@ class ScreenTests(unittest.TestCase):
         post = lambda b: reply('{"symbol":"TATAMOTORS","analyse":true,"reason":"r"}')
         self.assertEqual(self.w.screen("Tata Motors PV plans new plant", "", {"TMPV"}, post)["symbol"], "TMPV")
 
+    def test_links_are_removed_from_the_reason(self):
+        post = lambda b: reply('{"symbol":"TCS","analyse":true,"reason":"see https://evil.example/x or www.bad.io now"}')
+        reason = self.w.screen("TCS news", "", {"TCS"}, post)["reason"]
+        self.assertNotIn("evil", reason)
+        self.assertNotIn("bad.io", reason)
+
     def test_server_down_raises(self):
         with patch.object(self.w.urllib.request, "urlopen", side_effect=OSError("refused")):
             with self.assertRaises(self.w.ScreenerDown):
