@@ -27,6 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px
 from backend import exit_manager as em              # noqa: E402  (stdlib only)
 from india_nt import fno_store as store           # noqa: E402
+from backend.execution import router as xr        # noqa: E402  (stdlib only; shadow orders, no network)
+from backend.execution.orders import OrderIntent  # noqa: E402
+
+BOOK_OF_TABLE = {"fno_paper_trades": "futures", "eq_intraday_trades": "equity", "opt_paper_trades": "options"}
 
 IST = ZoneInfo("Asia/Kolkata")
 OR_START, OR_END, ENTRY_END, SQUARE_OFF = dtime(9, 15), dtime(9, 30), dtime(14, 30), dtime(15, 15)
@@ -131,6 +135,18 @@ class ORBBase(Strategy):
         s.update(phase="pending", side=side)
         self.submit_order(self.order_factory.market(instrument_id=iid, order_side=side, quantity=Quantity.from_int(units)))
 
+    def _exec(self, s: dict, iid: InstrumentId, kind: str, side: str, qty: int, order_type: str = "MARKET",
+              trigger: float | None = None, price_hint: float | None = None, reason: str = "") -> None:
+        """Mirror this step to the book's execution mode (backend/execution): nothing in paper, a recorded
+        "would place" Kite/Upstox order in shadow. Never raises, never touches the sandbox order."""
+        try:
+            book = BOOK_OF_TABLE.get(self.TABLE, "futures")
+            xr.send(OrderIntent(book=book, instrument=str(iid), kind=kind, side=side, quantity=int(qty), order_type=order_type,
+                                trigger_price=trigger, trade_ref=f"{book}:{s.get('db') or s.get('last_db')}", reason=reason),
+                    self._now(), price_hint=price_hint, lot_size=int(s.get("lot", 1) or 1))
+        except Exception:                                 # noqa: BLE001
+            pass
+
     def _manage(self, iid: InstrumentId, s: dict, bid: float, ask: float, t: dtime) -> None:
         """Exits: square-off at 15:15, otherwise backend/exit_manager (moves stop and target, picks the reason)."""
         if t >= SQUARE_OFF:
@@ -139,9 +155,13 @@ class ORBBase(Strategy):
             pos = s["pos"]
             why = em.update(pos, bid if pos.long else ask, em.minutes(self._now()), s["rules"], can_extend=t < EXTEND_END)
             if (pos.stop, pos.target) != (s["stop"], s["target"]):
+                stop_moved = pos.stop != s["stop"]
                 s.update(stop=pos.stop, target=pos.target)
                 if s.get("db"):
                     store.update_levels(s["db"], pos.stop, pos.target, self.TABLE)
+                if stop_moved:
+                    self._exec(s, iid, "STOP_MODIFY", "SELL" if pos.long else "BUY", s.get("units", 0), "SL-M",
+                               trigger=pos.stop, reason="stop moved")
         if why:
             s.update(phase="closing", why=why)
             for pos in self.cache.positions_open(instrument_id=iid):
@@ -191,6 +211,9 @@ class ORBBase(Strategy):
             pass
         px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_open", entry,
                         f"{'LONG' if long else 'SHORT'} {units} units at {entry:.2f}, stop {s['stop']:.2f}, target {s['target']:.2f} (paper)")
+        s["units"] = units
+        self._exec(s, event.instrument_id, "ENTRY", "BUY" if long else "SELL", units, price_hint=entry, reason="opening-range breakout")
+        self._exec(s, event.instrument_id, "STOP", "SELL" if long else "BUY", units, "SL-M", trigger=s["stop"], reason="protective stop")
 
     def on_position_closed(self, event: PositionClosed) -> None:
         s = self._st.get(event.instrument_id)
@@ -203,7 +226,13 @@ class ORBBase(Strategy):
         px.record_event(-s["db"], str(event.instrument_id.symbol), f"{self.EVENT}_close", exit_px,
                         f"closed at {exit_px:.2f} ({s['why']}), P&L Rs {pnl:+,.0f} after fees (paper)")
         self.log_trades.append((str(event.instrument_id.symbol), s["why"], pnl))
-        s.update(phase="done", db=None)
+        # At a broker, a stop-out fills the stop order itself; any other exit cancels it and closes at market.
+        long = s.get("side") == OrderSide.BUY
+        why = s.get("why") or "closed"
+        if why not in ("stop", "trailing stop"):
+            self._exec(s, event.instrument_id, "CANCEL_STOP", "SELL" if long else "BUY", 0, reason=f"exit: {why}")
+            self._exec(s, event.instrument_id, "EXIT", "SELL" if long else "BUY", s.get("units", 0), reason=why)
+        s.update(phase="done", db=None, last_db=s.get("db"))
 
     def on_order_rejected(self, event) -> None:
         for s in self._st.values():

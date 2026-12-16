@@ -28,6 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
 from backend import exit_manager as em            # noqa: E402
+from backend.execution import router as xr        # noqa: E402  (stdlib only; shadow orders, no network)
+from backend.execution.orders import OrderIntent  # noqa: E402
 
 px.DEFAULTS.update({"opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
                     "opt_max_premium": "15000", "opt_daily_loss_cap": "8000"})
@@ -60,6 +62,7 @@ class IndexOptionsORB(Strategy):
         self.stop_px = self.target_px = None
         self.exit_pos = None
         self.exit_rules = None
+        self.units = 0
         self.opt_kind_up = True
         self.db = None
         self.why = None
@@ -124,9 +127,12 @@ class IndexOptionsORB(Strategy):
             pos = self.exit_pos
             why = em.update(pos, bid, em.minutes(now), self.exit_rules, can_extend=t < EXTEND_END)
             if (pos.stop, pos.target) != (self.stop_px, self.target_px):
+                stop_moved = pos.stop != self.stop_px
                 self.stop_px, self.target_px = pos.stop, pos.target
                 if self.db:
                     store.update_levels(self.db, pos.stop, pos.target, TABLE)
+                if stop_moved:
+                    self._exec("STOP_MODIFY", "SELL", self.units, "SL-M", trigger=pos.stop, reason="stop moved")
             if why:
                 self._exit(why)
 
@@ -175,6 +181,17 @@ class IndexOptionsORB(Strategy):
         for pos in self.cache.positions_open(instrument_id=self.opt):
             self.close_position(pos)
 
+    def _exec(self, kind: str, side: str, qty: int, order_type: str = "MARKET", trigger: float | None = None,
+              price_hint: float | None = None, reason: str = "") -> None:
+        """Mirror this step to the options book's execution mode (backend/execution). Never raises."""
+        try:
+            lot = int(self.cache.instrument(self.opt).lot_size) if self.opt else 1
+            xr.send(OrderIntent(book="options", instrument=str(self.opt), kind=kind, side=side, quantity=int(qty),
+                                order_type=order_type, trigger_price=trigger, trade_ref=f"options:{self.db}", reason=reason),
+                    self._now(), price_hint=price_hint, lot_size=lot)
+        except Exception:                                 # noqa: BLE001
+            pass
+
     def on_position_opened(self, event: PositionOpened) -> None:
         if event.instrument_id != self.opt:
             return
@@ -199,6 +216,9 @@ class IndexOptionsORB(Strategy):
             pass
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_open", self.entry,
                         f"BUY {units} units at premium {self.entry:.2f} (cost Rs {self.entry * units:,.0f}), stop {stop:.2f}, target {target:.2f} (paper)")
+        self.units = units
+        self._exec("ENTRY", "BUY", units, price_hint=self.entry, reason="opening-range breakout, bought the option")
+        self._exec("STOP", "SELL", units, "SL-M", trigger=stop, reason="protective stop on premium")
 
     def on_position_closed(self, event: PositionClosed) -> None:
         if event.instrument_id != self.opt or self.db is None:
@@ -210,6 +230,9 @@ class IndexOptionsORB(Strategy):
         px.record_event(-self.db, str(event.instrument_id.symbol), "opt_close", exit_px,
                         f"sold at {exit_px:.2f} ({self.why}), P&L Rs {pnl:+,.0f} after fees (paper)")
         self.log_trades.append((str(event.instrument_id.symbol), self.why, pnl))
+        if (self.why or "closed") not in ("stop", "trailing stop"):      # a stop-out fills the broker stop itself
+            self._exec("CANCEL_STOP", "SELL", 0, reason=f"exit: {self.why}")
+            self._exec("EXIT", "SELL", self.units, reason=self.why or "closed")
         self.phase, self.db = "done", None
 
     def on_order_rejected(self, event) -> None:
