@@ -1,9 +1,13 @@
-"""Send an order intent where its book's mode says: nowhere (paper) or the shadow ledger.
+"""Send an order intent where its book's mode says: nowhere (paper), the shadow ledger, or the Upstox sandbox.
 
 Modes, per book (settings exec_mode_futures / exec_mode_equity / exec_mode_options):
   paper   the default: the strategy's sandbox fills are all there is, nothing is recorded here
   shadow  check the limits, build the exact Kite or Upstox request (exec_broker_<book>,
           default kite) and record it in `shadow_orders` as "would place". No network call.
+  sandbox shadow, and for an Upstox book also send each "would place" order to Upstox's sandbox
+          (upstox_sandbox.py) on a background thread and store Upstox's answer on the row. The sandbox
+          is not a trading account: nothing sent there can become a real order. A Kite book in
+          sandbox mode is recorded as shadow, since Kite has no sandbox.
 
 Phase 1 has no live mode. Any other value is treated as shadow and the row says so.
 Never raises: this runs inside the node's fill and quote handlers.
@@ -25,7 +29,7 @@ from backend.execution.symbols import broker_symbol
 
 IST = ZoneInfo("Asia/Kolkata")
 BOOKS = ("futures", "equity", "options")
-MODES = ("paper", "shadow")
+MODES = ("paper", "shadow", "sandbox")
 BROKERS = ("kite", "upstox")
 INTRADAY_TABLES = ("fno_paper_trades", "eq_intraday_trades", "opt_paper_trades")
 
@@ -53,6 +57,9 @@ def ensure() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, book TEXT, trade_ref TEXT, kind TEXT, broker TEXT,
             instrument TEXT, broker_symbol TEXT, side TEXT, quantity INTEGER, order_type TEXT, price REAL, trigger_price REAL,
             status TEXT, reason TEXT, payload TEXT, note TEXT, shadow_order_id TEXT)""")
+        from backend.execution import upstox_sandbox
+
+        upstox_sandbox.ensure_columns(c)
 
 
 def _setting(key: str) -> str | None:
@@ -121,8 +128,10 @@ def send(intent: OrderIntent, now: datetime | None = None, *, price_hint: float 
         gap = payloads.missing(chosen, sym)
         stop_id = _stop_id(intent.trade_ref) if intent.kind in ("STOP_MODIFY", "CANCEL_STOP") else None
         status = "blocked" if refusal else "unmapped" if gap else "would_place"
-        notes = [n for n in (sym.note, gap, None if book_mode in MODES else f"mode '{book_mode}' isn't available yet: recorded as shadow")
-                 if n]
+        to_sandbox = book_mode == "sandbox" and chosen == "upstox" and status == "would_place"
+        kite_sandbox = "Kite has no sandbox: recorded as shadow" if book_mode == "sandbox" and chosen != "upstox" else None
+        notes = [n for n in (sym.note, gap, kite_sandbox,
+                             None if book_mode in MODES else f"mode '{book_mode}' isn't available yet: recorded as shadow") if n]
         row = {
             "ts": now.astimezone(timezone.utc).isoformat(timespec="seconds"), "book": intent.book, "trade_ref": intent.trade_ref,
             "kind": intent.kind, "broker": chosen, "instrument": intent.instrument,
@@ -130,10 +139,15 @@ def send(intent: OrderIntent, now: datetime | None = None, *, price_hint: float 
             "quantity": intent.quantity, "order_type": intent.order_type, "price": intent.price, "trigger_price": intent.trigger_price,
             "status": status, "reason": refusal or intent.reason, "payload": json.dumps(payloads.build(chosen, intent, sym, stop_id)),
             "note": "; ".join(notes), "shadow_order_id": f"shadow-{uuid.uuid4().hex[:10]}" if status == "would_place" else None,
+            "sandbox_status": "queued" if to_sandbox else None,
         }
         with _db() as c:
             row["id"] = c.execute(f"INSERT INTO shadow_orders ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
                                   tuple(row.values())).lastrowid
+        if to_sandbox:
+            from backend.execution import upstox_sandbox
+
+            upstox_sandbox.enqueue(row["id"])
         return row
     except Exception:          # noqa: BLE001 - recording a shadow order must never disturb trading
         return None
@@ -150,4 +164,14 @@ def status_today(now: datetime | None = None) -> dict:
     orders_today, opened, realised = _counts(now.date().isoformat())
     return {"modes": {b: mode(b) for b in BOOKS}, "brokers": {b: broker(b) for b in BOOKS},
             "limits": json.loads(limits().as_json()), "entry_orders_today": orders_today,
-            "open_positions": opened, "realised_today": round(realised, 2), "live_available": False}
+            "open_positions": opened, "realised_today": round(realised, 2), "live_available": False,
+            "sandbox_token": _sandbox_token_status()}
+
+
+def _sandbox_token_status() -> dict:
+    try:
+        from backend.execution import upstox_sandbox
+
+        return upstox_sandbox.token_status()
+    except Exception:          # noqa: BLE001
+        return {"configured": False}
