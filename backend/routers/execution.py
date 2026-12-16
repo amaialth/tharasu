@@ -7,9 +7,13 @@
     GET /api/execution/shadow     the latest shadow orders: what would have gone to Kite or Upstox
     PUT /api/execution/sandbox-token     {"token": "..."} the Upstox sandbox app's token (never returned)
     DELETE /api/execution/sandbox-token
+    POST /api/execution/arm       {"book": "equity", "confirm": "LIVE"} arm a live Kite book for today only
+    POST /api/execution/disarm    {"book": "equity"}
+    POST /api/execution/kill      {"confirm": "STOP"} disarm all, cancel the app's open Kite orders, close its positions
+    GET /api/execution/live       today's live Kite orders and the live checks
 
-Nothing here places a real order. Sandbox mode sends Upstox orders only to Upstox's sandbox, which is
-not a trading account. "live" is refused until phase 2.
+Live mode (phase 2) places REAL Kite orders for a book only while it is armed for today. Arming needs the
+typed word LIVE and lapses the next day. Sandbox mode sends Upstox orders only to Upstox's sandbox.
 """
 
 from __future__ import annotations
@@ -40,6 +44,15 @@ class SandboxToken(BaseModel):
     token: str
 
 
+class Arm(BaseModel):
+    book: str
+    confirm: str = ""
+
+
+class Kill(BaseModel):
+    confirm: str = ""
+
+
 @router.get("/status")
 def status():
     return xr.status_today()
@@ -49,11 +62,15 @@ def status():
 def set_mode(body: ModeUpdate):
     if body.book not in xr.BOOKS:
         raise HTTPException(status_code=400, detail=f"book must be one of {xr.BOOKS}")
-    if body.mode == "live":
-        raise HTTPException(status_code=400, detail="Live orders aren't available yet: phase 1 is shadow mode only.")
+    if body.mode == "live" and xr.broker(body.book) != "kite":
+        raise HTTPException(status_code=400, detail="Live orders go through Kite only for now: set this book's broker to Kite first.")
     if body.mode not in xr.MODES:
         raise HTTPException(status_code=400, detail=f"mode must be one of {xr.MODES}")
     set_setting(f"exec_mode_{body.book}", body.mode)
+    if body.mode != "live":
+        from backend.execution import live
+
+        live.disarm(body.book)
     return xr.status_today()
 
 
@@ -105,6 +122,52 @@ def delete_sandbox_token():
     return xr.status_today()
 
 
+@router.post("/arm")
+def arm(body: Arm):
+    from backend.execution import kite_live, live
+
+    if body.book not in xr.BOOKS:
+        raise HTTPException(status_code=400, detail=f"book must be one of {xr.BOOKS}")
+    if body.confirm != "LIVE":
+        raise HTTPException(status_code=400, detail='Type LIVE to arm real Kite orders for today.')
+    if xr.mode(body.book) != "live" or xr.broker(body.book) != "kite":
+        raise HTTPException(status_code=400, detail="Set this book to Live with Kite as its broker first.")
+    if not kite_live.logged_in_today():
+        raise HTTPException(status_code=400, detail="Log in to Kite for today first: Connect Kite for Today on the Equity portfolio page.")
+    try:
+        live.arm(body.book)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return xr.status_today()
+
+
+@router.post("/disarm")
+def disarm(body: Arm):
+    from backend.execution import live
+
+    if body.book not in xr.BOOKS:
+        raise HTTPException(status_code=400, detail=f"book must be one of {xr.BOOKS}")
+    live.disarm(body.book)
+    return xr.status_today()
+
+
+@router.post("/kill")
+def kill(body: Kill):
+    from backend.execution import live
+
+    if body.confirm != "STOP":
+        raise HTTPException(status_code=400, detail="Type STOP to use the kill switch.")
+    report = live.kill_switch()
+    return {**xr.status_today(), "kill_report": report}
+
+
+@router.get("/live")
+def live_orders(limit: int = 100):
+    from backend.execution import live
+
+    return {"orders": live.recent(max(1, min(limit, 500))), **live.status()}
+
+
 @router.get("/shadow")
 def shadow(limit: int = 100):
     rows = xr.recent(max(1, min(limit, 500)))
@@ -113,4 +176,4 @@ def shadow(limit: int = 100):
             r["payload"] = json.loads(r["payload"] or "{}")
         except ValueError:
             pass
-    return {"orders": rows, "live_available": False}
+    return {"orders": rows, "live_available": True}

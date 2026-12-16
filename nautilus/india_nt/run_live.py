@@ -56,7 +56,39 @@ def build() -> TradingNode:
     return node
 
 
+LOCK_PATH = __import__("pathlib").Path("~/.tradingagents/node.lock").expanduser()
+
+
+def single_instance(path=None):
+    """Hold an exclusive lock for this node's lifetime, or exit if another node already holds it.
+
+    A second node would open a second broker stream: Upstox allows 2 feed connections per account and Kite 3 per API
+    key, and refuses the rest (Upstox's 403). The lock is released by the OS when the process ends, even on a crash.
+    """
+    import fcntl
+    import os
+    import sys
+
+    path = path or LOCK_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.seek(0)
+        other = handle.read().strip() or "?"
+        print(f"Another trading node is already running (pid {other}). Stop it first: a second one would open a second "
+              f"broker connection, which Upstox and Kite refuse.", file=sys.stderr)
+        sys.exit(3)
+    handle.seek(0)
+    handle.truncate()
+    handle.write(str(os.getpid()))
+    handle.flush()
+    return handle
+
+
 if __name__ == "__main__":
+    _lock = single_instance()
     node = build()
     try:
         node.run()

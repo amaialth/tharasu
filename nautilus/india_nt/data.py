@@ -300,7 +300,12 @@ class UpstoxDataClient(LiveMarketDataClient):
 class KiteDataClient(UpstoxDataClient):
     """Same node, Kite Connect prices. Instruments still come from Upstox's public instrument file; each one is mapped to its
     Kite instrument token (from Kite's instruments dump, or by the exchange_token<<8|segment formula) so strategies are
-    unchanged. No REST backup poll: that is Upstox-only. Read-only, like the Upstox client."""
+    unchanged. Read-only, like the Upstox client.
+
+    Staying inside Kite's limits (https://kite.trade/docs/connect/v3/websocket/): one stream connection per node (Kite
+    allows 3 per API key, and run_live.py refuses to start a second node), well under 3,000 instruments, and a 30 s
+    silence closes and reopens it. While the stream is down, prices come from GET /quote (1 call a second allowed), as
+    the Upstox client does with its quote API. Order updates that Kite sends on the stream are stored for live mode."""
 
     LABEL = "Kite"
     CLIENT = KITE
@@ -309,6 +314,7 @@ class KiteDataClient(UpstoxDataClient):
         super().__init__(*args, **kwargs)
         self._token_of: dict[str, int] = {}          # Upstox key -> Kite instrument token
         self._key_of: dict[int, str] = {}            # Kite instrument token -> Upstox key
+        self._name_of: dict[str, str] = {}           # Upstox key -> "NSE:ITC", for the quote backup
 
     def _map_tokens(self, api_key: str, access_token: str) -> None:
         from india_nt.instruments import instrument_rows
@@ -328,6 +334,13 @@ class KiteDataClient(UpstoxDataClient):
                 continue
             self._token_of[key] = token
             self._key_of[token] = key
+        names: dict = {}
+        for exchange in ("NSE", "NFO"):
+            try:
+                names.update(kite_feed.cached_symbols(exchange))
+            except Exception:                        # noqa: BLE001 - only the quote backup needs these
+                pass
+        self._name_of = {k: names[t] for k, t in self._token_of.items() if t in names}
         self._log.info(f"Kite tokens mapped for {len(self._token_of)} of {len(self._provider.keys)} instruments"
                        + (f" ({missing} have no Kite token and get no prices)" if missing else ""))
 
@@ -340,7 +353,36 @@ class KiteDataClient(UpstoxDataClient):
         self._runner = self.create_task(self._run_kite(), log_msg="kite feed")
 
     def _start_polling(self) -> None:
-        pass                                         # the REST backup is Upstox's; with Kite the prices simply pause
+        if self._poller is None or self._poller.done():
+            self._log.warning("Kite feed down: polling Kite quotes as a backup until the stream connects")
+            self._poller = self.create_task(self._poll_kite(), log_msg="kite quote poll")
+
+    async def _poll_kite(self) -> None:
+        next_warn = 0.0
+        while True:
+            pairs = [(k, self._name_of[k]) for k in sorted(self._wanted) if k in self._name_of]
+            wait = kite_feed.quote_interval(len(pairs), quote_poll.in_session())
+            status.FEED.update(source="rest_poll", poll_interval=wait)
+            secret = ""
+            try:
+                api_key, secret = read_setting("kite_api_key"), read_setting("kite_access_token")
+                if pairs and api_key and secret:
+                    key_of = {name: k for k, name in pairs}
+                    names = [name for _, name in pairs]
+                    for i in range(0, len(names), kite_feed.QUOTE_BATCH):
+                        payload = await self._loop.run_in_executor(None, kite_feed.fetch_quotes, api_key, secret,
+                                                                   names[i:i + kite_feed.QUOTE_BATCH])
+                        self._on_rows(kite_feed.parse_quotes(payload, key_of), "poll")
+                        await asyncio.sleep(1.1)             # Kite allows one quote call a second
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:                         # noqa: BLE001 - keep polling; the stream may come back
+                info = kite_feed.describe(exc, secret)
+                wait = max(wait, min(info["retry_after"], 60))
+                if time.time() > next_warn:
+                    next_warn = time.time() + 60
+                    self._log.warning(f"Kite quote poll failed: {info['message']}")
+            await asyncio.sleep(wait)
 
     async def _send(self, method: str, keys: list[str]) -> None:
         tokens = [self._token_of[k] for k in keys if k in self._token_of]
@@ -368,6 +410,7 @@ class KiteDataClient(UpstoxDataClient):
                     status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time(),
                                        last_error=None, last_error_status=None)
                     status.FEED["reconnects"] += 1
+                    self._stop_polling()
                     self._log.info(f"Kite feed connected, {len(self._wanted)} instruments")
                     await self._send("sub", sorted(self._wanted))
                     while True:
@@ -387,6 +430,8 @@ class KiteDataClient(UpstoxDataClient):
                 wait = max(delay, info["retry_after"])
                 status.FEED.update(last_error=info["message"], last_error_status=info["status"], last_error_at=time.time())
                 self._log.warning(f"Kite feed down: {info['message']} Retry in {wait}s")
+                if self._token_of:
+                    self._start_polling()
             finally:
                 self._ws = None
                 status.FEED["connected"] = False
@@ -400,6 +445,12 @@ class KiteDataClient(UpstoxDataClient):
             return
         if isinstance(msg, dict) and msg.get("type") == "error":
             self._log.warning(f"Kite feed error message: {str(msg.get('data'))[:200]}")
+        elif isinstance(msg, dict) and msg.get("type") == "order" and isinstance(msg.get("data"), dict):
+            try:                                         # live mode: Kite's order update for one of the app's orders
+                from backend.execution import live
+                live.on_postback(msg["data"])
+            except Exception:                            # noqa: BLE001 - never disturb the price stream
+                pass
 
 
 class GrowwDataClient(UpstoxDataClient):

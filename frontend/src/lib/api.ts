@@ -218,6 +218,13 @@ export const getShadowOrders = (limit = 100) => fetchAPI(`/api/execution/shadow?
 export const setSandboxToken = (token: string) =>
   fetchAPI(`/api/execution/sandbox-token`, { method: "PUT", body: JSON.stringify({ token }) });
 export const clearSandboxToken = () => fetchAPI(`/api/execution/sandbox-token`, { method: "DELETE" });
+// Live Kite orders (phase 2): arm a book for today with the typed word LIVE; the kill switch needs STOP.
+export const armLive = (book: string, confirm: string) =>
+  fetchAPI(`/api/execution/arm`, { method: "POST", body: JSON.stringify({ book, confirm }) });
+export const disarmLive = (book: string) =>
+  fetchAPI(`/api/execution/disarm`, { method: "POST", body: JSON.stringify({ book }) });
+export const killLive = (confirm: string) =>
+  fetchAPI(`/api/execution/kill`, { method: "POST", body: JSON.stringify({ confirm }) });
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
 export const runEquityPortfolioReview = () =>
   fetchAPI(`/api/equity-portfolio/reviews`, { method: "POST" });

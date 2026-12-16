@@ -136,14 +136,36 @@ class RouterTests(unittest.TestCase):
         self.assertEqual((row["status"], row["broker"]), ("blocked", "upstox"))
         self.assertIn("daily loss", row["reason"])
 
-    def test_live_is_not_a_mode_yet(self):
-        self.put("exec_mode_equity", "live")
-        row = self.xr.send(self.intent(), OPEN, price_hint=300)
-        self.assertEqual(row["status"], "would_place")
-        self.assertIn("isn't available yet", row["note"])
-        self.assertEqual(self.xr.status_today(OPEN)["modes"]["equity"], "shadow")
-        self.assertFalse(self.xr.status_today(OPEN)["live_available"])
+    def test_live_mode_records_and_queues_a_kite_order(self):
+        from backend.execution import live
 
+        queued = []
+        old = live.enqueue
+        live.enqueue = queued.append                          # the Kite worker is tested in test_execution_live.py
+        try:
+            self.put("exec_mode_equity", "live")
+            row = self.xr.send(self.intent(), OPEN, price_hint=300)
+        finally:
+            live.enqueue = old
+        self.assertEqual((row["status"], row["live_status"]), ("would_place", "queued"))
+        self.assertEqual(queued[0]["kind"], "ENTRY")
+        self.assertEqual(self.xr.status_today(OPEN)["modes"]["equity"], "live")
+        self.assertTrue(self.xr.status_today(OPEN)["live_available"])
+
+    def test_upstox_book_in_live_mode_is_shadow_only(self):
+        from backend.execution import live
+
+        queued = []
+        old = live.enqueue
+        live.enqueue = queued.append
+        try:
+            self.put("exec_mode_equity", "live")
+            self.put("exec_broker_equity", "upstox")
+            row = self.xr.send(self.intent(), OPEN, price_hint=300)
+        finally:
+            live.enqueue = old
+        self.assertIn("live Upstox orders aren't built yet", row["note"])
+        self.assertEqual(queued, [])
 
 if __name__ == "__main__":
     unittest.main()
