@@ -42,7 +42,7 @@ def describe(exc: BaseException, where: str = "feed") -> dict:
     retry_after is the minimum wait in seconds (0 = use the normal backoff).
     """
     status, body = _status_and_body(exc)
-    step = "authorize call" if where == "authorize" else "feed connection"
+    step = {"authorize": "authorize call", "quotes": "quote request"}.get(where, "feed connection")
     detail = f" Upstox said: {body}" if body else ""
 
     if status == 401:

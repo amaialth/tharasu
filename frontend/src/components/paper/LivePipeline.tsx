@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 type Inst = { id: string; phase: string | null; hi: number | null; lo: number | null; stop: number | null; target: number | null; side: string };
 type Snap = {
   ts: number; uptime: number; instruments_loaded: number;
-  feed: { connected: boolean; ticks: number; rate: number; age: number | null; instruments: number; reconnects: number; last_error?: string | null; last_error_status?: number | null };
+  feed: { connected: boolean; ticks: number; rate: number; age: number | null; instruments: number; reconnects: number; last_error?: string | null; last_error_status?: number | null; source?: string; poll_interval?: number | null };
   strategies: { name: string; kind: string; instruments: Inst[] }[];
   accounts: { venue: string; balance: number | null; free: number | null; unrealized: number }[];
   positions: { id: string; side: string; qty: number; entry: number; unrealized: number }[];
@@ -69,6 +69,11 @@ export function LivePipeline() {
           <div>{feedOk ? "Connected" : "Disconnected"}, {s.feed.instruments} instruments</div>
           <div>{s.feed.ticks.toLocaleString()} ticks, {s.feed.rate}/s</div>
           <div>Last tick {s.feed.age == null ? "none yet" : `${Math.round(s.feed.age)} s ago`}</div>
+          {!feedOk && s.feed.source === "rest_poll" && (
+            <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Backup: polling Upstox quotes every {s.feed.poll_interval ?? "?"} s until the feed connects
+            </div>
+          )}
           {!feedOk && s.feed.last_error && (
             <div className="mt-1 max-w-xs text-xs text-red-600 dark:text-red-400">{s.feed.last_error}</div>
           )}

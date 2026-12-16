@@ -17,7 +17,7 @@ from nautilus_trader.cache.cache import Cache
 from nautilus_trader.common.component import LiveClock, MessageBus
 from nautilus_trader.common.providers import InstrumentProvider
 from nautilus_trader.config import InstrumentProviderConfig
-from india_nt import feed_errors, status
+from india_nt import feed_errors, quote_poll, status
 from nautilus_trader.data.messages import SubscribeQuoteTicks, UnsubscribeQuoteTicks
 from nautilus_trader.live.config import LiveDataClientConfig
 from nautilus_trader.live.data_client import LiveMarketDataClient
@@ -125,6 +125,7 @@ class UpstoxDataClient(LiveMarketDataClient):
         self._last: dict[str, tuple] = {}
         self._ticks = 0
         self._next_log = 0.0
+        self._poller: asyncio.Task | None = None
 
     async def _connect(self) -> None:
         await self._instrument_provider.initialize()
@@ -136,6 +137,7 @@ class UpstoxDataClient(LiveMarketDataClient):
     async def _disconnect(self) -> None:
         if self._runner:
             self._runner.cancel()
+        self._stop_polling()
         if self._ws:
             await self._ws.close()
 
@@ -179,6 +181,7 @@ class UpstoxDataClient(LiveMarketDataClient):
                     status.FEED.update(connected=True, instruments=len(self._wanted), since=time.time(),
                                        last_error=None, last_error_status=None)
                     status.FEED["reconnects"] += 1
+                    self._stop_polling()
                     self._log.info(f"Upstox feed connected, {len(self._wanted)} instruments")
                     await self._send("sub", sorted(self._wanted))
                     async for raw in ws:
@@ -191,18 +194,58 @@ class UpstoxDataClient(LiveMarketDataClient):
                 wait = max(delay, info["retry_after"])
                 status.FEED.update(last_error=info["message"], last_error_status=info["status"], last_error_at=time.time())
                 self._log.warning(f"Upstox feed down: {info['message']} Retry in {wait}s")
+                self._start_polling()
             finally:
                 self._ws = None
                 status.FEED["connected"] = False
             await asyncio.sleep(wait)
             delay = min(delay * 2, 60)
 
+    # While the websocket is refused, keep prices flowing from the REST full-quote API (see quote_poll.py).
+    def _start_polling(self) -> None:
+        if self._poller is None or self._poller.done():
+            self._log.warning("Upstox feed down: polling REST quotes as a backup until the feed connects")
+            self._poller = self.create_task(self._poll(), log_msg="upstox quote poll")
+
+    def _stop_polling(self) -> None:
+        if self._poller is not None and not self._poller.done():
+            self._poller.cancel()
+            self._log.info("Upstox feed back: stopped polling REST quotes")
+        self._poller = None
+        status.FEED.update(source="websocket", poll_interval=None)
+
+    async def _poll(self) -> None:
+        next_warn = 0.0
+        while True:
+            keys = sorted(self._wanted)
+            wait = quote_poll.interval(len(keys))
+            status.FEED.update(source="rest_poll", poll_interval=wait)
+            try:
+                if keys:
+                    token = read_token()
+                    for chunk in quote_poll.batches(keys):
+                        payload = await self._loop.run_in_executor(None, quote_poll.fetch, chunk, token)
+                        self._on_rows(quote_poll.parse_quotes(payload), "poll")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:                            # noqa: BLE001 - keep polling; the websocket may come back
+                info = feed_errors.describe(exc, "quotes")
+                wait = max(wait, info["retry_after"])
+                if time.time() > next_warn:
+                    next_warn = time.time() + 60
+                    self._log.warning(f"Upstox quote poll failed: {info['message']}")
+            await asyncio.sleep(wait)
+
     def _on_feed(self, raw: bytes) -> None:
+        self._on_rows(decode_feed(raw), "feed")
+
+    def _on_rows(self, rows: dict, source: str) -> None:
         now = self._clock.timestamp_ns()
         if now / 1e9 > self._next_log:
             self._next_log = now / 1e9 + 30
-            self._log.info(f"Upstox feed alive: {self._ticks} quote ticks so far, {len(self._wanted)} instruments")
-        for key, row in decode_feed(raw).items():
+            via = "Upstox feed" if source == "feed" else "Upstox quote poll (backup)"
+            self._log.info(f"{via} alive: {self._ticks} quote ticks so far, {len(self._wanted)} instruments")
+        for key, row in rows.items():
             iid = self._by_key.get(key)
             if iid is None or self._last.get(key) == row:
                 continue
