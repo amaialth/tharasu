@@ -90,6 +90,13 @@ def single_instance(path=None):
 if __name__ == "__main__":
     _lock = single_instance()
     node = build()
+    try:                                  # live mode: compare Kite's positions with the app's every minute (backend/execution/live.py)
+        import sys as _sys
+        _sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))     # repo root
+        from backend.execution import live as _live
+        _live.start_position_checks()
+    except Exception as exc:              # noqa: BLE001 - paper trading doesn't need it
+        print(f"position check not started: {type(exc).__name__}: {exc}")
     try:
         node.run()
     finally:

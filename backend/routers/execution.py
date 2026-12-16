@@ -11,6 +11,7 @@
     POST /api/execution/disarm    {"book": "equity"}
     POST /api/execution/kill      {"confirm": "STOP"} disarm all, cancel the app's open Kite orders, close its positions
     GET /api/execution/live       today's live Kite orders and the live checks
+    POST /api/execution/reconcile compare Kite's positions with the app's live orders now (halts entries on a mismatch)
 
 Live mode (phase 2) places REAL Kite orders for a book only while it is armed for today. Arming needs the
 typed word LIVE and lapses the next day. Sandbox mode sends Upstox orders only to Upstox's sandbox.
@@ -159,6 +160,14 @@ def kill(body: Kill):
         raise HTTPException(status_code=400, detail="Type STOP to use the kill switch.")
     report = live.kill_switch()
     return {**xr.status_today(), "kill_report": report}
+
+
+@router.post("/reconcile")
+def reconcile():
+    """Compare Kite's intraday positions with the app's live orders now. Halts new live entries on a mismatch."""
+    from backend.execution import live
+
+    return {**xr.status_today(), "check": live.reconcile()}
 
 
 @router.get("/live")

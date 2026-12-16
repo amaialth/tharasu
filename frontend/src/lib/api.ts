@@ -225,6 +225,7 @@ export const disarmLive = (book: string) =>
   fetchAPI(`/api/execution/disarm`, { method: "POST", body: JSON.stringify({ book }) });
 export const killLive = (confirm: string) =>
   fetchAPI(`/api/execution/kill`, { method: "POST", body: JSON.stringify({ confirm }) });
+export const checkLivePositions = () => fetchAPI(`/api/execution/reconcile`, { method: "POST" });
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
 export const runEquityPortfolioReview = () =>
   fetchAPI(`/api/equity-portfolio/reviews`, { method: "POST" });
