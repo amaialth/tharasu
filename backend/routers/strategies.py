@@ -5,6 +5,7 @@ import yfinance as yf
 import numpy as np
 from datetime import datetime, timedelta
 from tradingagents.utils.ticker import normalize_ticker
+from backend.market_cache import drop_unpriced
 from backend.cyclical import (
     analyze_monthly_seasonality,
     analyze_day_of_week,
@@ -106,7 +107,7 @@ def get_support_resistance(
     """Calculate support and resistance levels for a ticker."""
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period=period)
+    hist = drop_unpriced(t.history(period=period))
 
     if hist.empty or len(hist) < 10:
         return {"error": f"Insufficient data for {symbol}"}
@@ -149,7 +150,7 @@ def get_pivot_points(ticker: str):
     """Calculate daily pivot points (based on previous session)."""
     symbol = normalize_ticker(ticker)
     t = yf.Ticker(symbol)
-    hist = t.history(period="5d")
+    hist = drop_unpriced(t.history(period="5d"))
 
     if hist.empty or len(hist) < 2:
         return {"error": f"Insufficient data for {symbol}"}

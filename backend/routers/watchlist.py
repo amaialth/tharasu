@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 from backend.models import WatchlistItem
+from backend.market_cache import drop_unpriced
 from backend.db import get_watchlist, add_to_watchlist, remove_from_watchlist
 from tradingagents.utils.ticker import normalize_ticker
 import yfinance as yf
@@ -19,7 +20,7 @@ def list_watchlist():
         try:
             symbol = normalize_ticker(ticker)
             t = yf.Ticker(symbol)
-            hist = t.history(period="2d")
+            hist = drop_unpriced(t.history(period="2d"))
             if not hist.empty:
                 current = hist.iloc[-1]
                 prev = hist.iloc[-2]["Close"] if len(hist) > 1 else current["Close"]
