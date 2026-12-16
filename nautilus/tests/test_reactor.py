@@ -138,3 +138,26 @@ def test_decode_feed_reads_protobuf():
     g.fullFeed.marketFF.ltpc.ltp = 0
     out = decode_feed(m.SerializeToString())
     assert out == {"NSE_EQ|INE467B01029": (2614.4, 2614.6, 50, 70, 0)}
+
+
+def test_adaptive_exits_trail_a_winner_in_auto_mode(db):
+    px, rx, path = db
+    con = sqlite3.connect(path)
+    con.executemany("INSERT INTO settings VALUES (?,?)", [("reactor_mode", "auto"), ("stock_exit_mode", "trailing")])
+    con.commit()
+    con.close()
+    # TCS runs to about +7% after charges, then falls back: the trailing stop (1R = 5 points behind) closes it near +2%,
+    # where the fixed rules would have held on to the -5% stop. INFY never moves enough to trail.
+    run(rx, {"TCS": [(ist(10, 0), 1030.0), (ist(10, 1), 1075.0), (ist(10, 2), 1040.0), (ist(10, 3), 1018.0)],
+             "INFY": [(ist(10, 0), 1010.0)]})
+    assert events(path) == [(1, "TCS", "trailing_stop")]
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT status FROM paper_trades WHERE id=1").fetchone()[0] == "exited"
+    assert con.execute("SELECT exit_price, reason FROM paper_exits WHERE trade_id=1").fetchone() == (1018.0, "trailing_stop")
+    assert con.execute("SELECT status FROM paper_trades WHERE id=2").fetchone()[0] == "active"
+
+
+def test_fixed_exits_are_unchanged_by_default(db):
+    px, rx, path = db
+    run(rx, {"TCS": [(ist(10, 0), 1075.0), (ist(10, 1), 1018.0)]})
+    assert events(path) == []                       # no target at +7%, no stop at +1.6%: fixed rules only

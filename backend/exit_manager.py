@@ -54,13 +54,17 @@ class ExitRules:
     breakeven_buffer_r: float = 0.05   # a little over entry, to cover costs
 
     @classmethod
-    def from_settings(cls, get) -> "ExitRules":
-        """Build from app settings. `get(key)` returns the stored string, or None for the default."""
-        base = cls()
-        names = {"mode": "exit_mode", "breakeven_r": "exit_breakeven_r", "trail_start_r": "exit_trail_start_r",
-                 "trail_r": "exit_trail_r", "tight_trail_r": "exit_tight_trail_r", "extend_by_r": "exit_extend_by_r",
-                 "max_extensions": "exit_max_extensions", "time_stop_min": "exit_time_stop_min",
-                 "scratch_after_r": "exit_scratch_after_r"}
+    def from_settings(cls, get, prefix: str = "exit_", base: "ExitRules | None" = None) -> "ExitRules":
+        """Build from app settings. `get(key)` returns the stored string, or None for the default.
+
+        The intraday books read exit_mode, exit_trail_r, ...; the stock book reads the same names with
+        prefix "stock_exit_" (backend/stock_exits.py) on top of its own `base`.
+        """
+        base = base or cls()
+        names = {attr: prefix + attr.removesuffix("_r").removesuffix("_min") + suffix
+                 for attr, suffix in (("mode", ""), ("breakeven_r", "_r"), ("trail_start_r", "_r"), ("trail_r", "_r"),
+                                      ("tight_trail_r", "_r"), ("extend_by_r", "_r"), ("max_extensions", ""),
+                                      ("time_stop_min", "_min"), ("scratch_after_r", "_r"))}
         values = {}
         for attr, key in names.items():
             raw = get(key)
@@ -72,7 +76,7 @@ class ExitRules:
             except (TypeError, ValueError):
                 continue
         rules = replace(base, **values)
-        return rules if rules.mode in MODES else replace(rules, mode="adaptive")
+        return rules if rules.mode in MODES else replace(rules, mode=base.mode)
 
 
 @dataclass

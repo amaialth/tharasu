@@ -21,6 +21,12 @@ TABLES = {"futures": "fno_paper_trades", "equity": "eq_intraday_trades", "option
 RULES = {
     "reactor_mode": ("choice", None, None, ("alert", "auto")),
     "reactor_stop_pct": ("num", -50, -0.5, None), "reactor_target_pct": ("num", 0.5, 100, None),
+    # Exits for the swing stock book (backend/stock_exits.py), distances in R = the stop distance.
+    "stock_exit_mode": ("choice", None, None, ("fixed", "trailing", "adaptive")),
+    "stock_exit_breakeven_r": ("num", 0, 5, None), "stock_exit_trail_start_r": ("num", 0, 5, None),
+    "stock_exit_trail_r": ("num", 0, 5, None), "stock_exit_tight_trail_r": ("num", 0, 5, None),
+    "stock_exit_extend_by_r": ("num", 0, 5, None), "stock_exit_max_extensions": ("num", 0, 5, None),
+    "stock_exit_scratch_after_r": ("num", 0, 1, None),
     "fno_enabled": ("choice", None, None, ("0", "1")), "fno_lots": ("num", 1, 5, None), "fno_rr": ("num", 0.5, 5, None),
     "fno_daily_loss_cap": ("num", 1000, 200000, None),
     # Exits for all three intraday books (backend/exit_manager), distances in R.
