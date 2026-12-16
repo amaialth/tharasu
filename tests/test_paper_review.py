@@ -36,3 +36,12 @@ def test_no_review_before_1715_or_on_other_days(db):
 
 def test_safety_check_runs_on_first_trading_day_of_month(db):
     assert "safety_check" in ps.periodic(datetime(2026, 12, 1, 17, 5, tzinfo=IST))
+
+
+def test_safety_check_works_where_launchctl_is_missing(db, monkeypatch):
+    from backend import paper_review
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("launchctl")
+    monkeypatch.setattr(paper_review.subprocess, "run", missing)
+    assert "Jobs: could not be listed" in paper_review.safety_check()
