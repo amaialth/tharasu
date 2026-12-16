@@ -44,8 +44,11 @@ PROVIDERS_INFO = {
         "name": "Google Gemini",
         "key_format": "AIza...",
         "signup_url": "https://aistudio.google.com/app/apikey",
-        "models_deep": ["gemini-3.1-pro", "gemini-3-pro"],
-        "models_quick": ["gemini-2.5-flash", "gemini-2-flash"],
+        # Real API ids, checked against Google's ListModels for this key. "gemini-3-pro", "gemini-3.1-pro" and "gemini-2-flash" do not
+        # exist and fail with 404 NOT_FOUND. Keep these in step with tradingagents/llm_clients/model_catalog.py.
+        # Pro models need a paid Google plan (429 quota on the free tier) and gemini-2.5-pro is closed to new users (404).
+        "models_deep": ["gemini-3.1-pro-preview", "gemini-3-flash-preview"],
+        "models_quick": ["gemini-2.5-flash", "gemini-3-flash-preview"],
     },
     "ollama": {
         "name": "Ollama (Local)",
