@@ -189,6 +189,15 @@ export const getIntradayLive = () => fetchAPI(`/api/intraday/live`);
 export const getIntradayBacktests = () => fetchAPI(`/api/intraday/backtests`);
 export const updateIntradayRule = (key: string, value: string) =>
   fetchAPI(`/api/intraday/rules`, { method: "PUT", body: JSON.stringify({ key, value }) });
+// Execution modes and shadow orders (phase 1: nothing is sent to a broker).
+export const getExecutionStatus = () => fetchAPI(`/api/execution/status`);
+export const setExecutionMode = (book: string, mode: string) =>
+  fetchAPI(`/api/execution/mode`, { method: "PUT", body: JSON.stringify({ book, mode }) });
+export const setExecutionBroker = (book: string, broker: string) =>
+  fetchAPI(`/api/execution/broker`, { method: "PUT", body: JSON.stringify({ book, broker }) });
+export const setExecutionLimits = (limits: Record<string, unknown>) =>
+  fetchAPI(`/api/execution/limits`, { method: "PUT", body: JSON.stringify(limits) });
+export const getShadowOrders = (limit = 100) => fetchAPI(`/api/execution/shadow?limit=${limit}`);
 export const getEquityHoldings = () => fetchAPI(`/api/equity-portfolio/holdings`);
 export const runEquityPortfolioReview = () =>
   fetchAPI(`/api/equity-portfolio/reviews`, { method: "POST" });

@@ -101,6 +101,12 @@ class UpstoxInstrumentProvider(InstrumentProvider):
         for sym, (oc, key, _lot) in load_index_options(index_spot()).items():
             self.add(oc)
             self.keys[oc.id] = key
+        try:                                              # broker names for shadow/live orders (backend/execution)
+            from backend.execution import symbols as xs
+            for iid, key in self.keys.items():
+                xs.register(str(iid), key)
+        except Exception:                                 # noqa: BLE001 - never block loading instruments
+            pass
 
 
 class UpstoxDataClientConfig(LiveDataClientConfig, frozen=True):
