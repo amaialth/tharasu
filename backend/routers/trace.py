@@ -87,7 +87,7 @@ def _bus_stage(node: str, status: str, detail: str) -> None:
 
     bus.publish(
         "NODE_STATE",
-        run_id=bus_run_id(),
+        run_id=_bus_run_id(),
         mode="PAPER",
         source=node,
         node_kind="deterministic",
