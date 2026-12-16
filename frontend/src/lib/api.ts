@@ -190,6 +190,9 @@ export const saveGrowwCredentials = (api_key: string, api_secret: string) =>
 export const removeGrowwCredentials = () => fetchAPI(`/api/groww/credentials`, { method: "DELETE" });
 
 // Which broker feeds live prices to the trading node (Upstox or Kite). Switching restarts the node.
+export const getWatcher = () => fetchAPI(`/api/watcher/`);
+export const setWatcher = (settings: { enabled?: boolean; trade?: boolean; cap?: number }) =>
+  fetchAPI(`/api/watcher/settings`, { method: "PUT", body: JSON.stringify(settings) });
 export const getFeed = () => fetchAPI(`/api/feed`);
 export const setFeed = (provider: "upstox" | "kite" | "groww", confirmOpenPositions = false) =>
   fetchAPI(`/api/feed`, { method: "PUT", body: JSON.stringify({ provider, confirm_open_positions: confirmOpenPositions }) });
