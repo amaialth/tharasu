@@ -8,19 +8,29 @@ A tick never waits for an analysis: it starts one through the backend API and co
 from __future__ import annotations
 
 import json
+import traceback
 import urllib.request
-from datetime import datetime, time as dtime, timedelta
+from datetime import datetime, time as dtime, timedelta, timezone
 
 from backend import watcher_store as store
+from backend.news_sources import fetch_all_news
+from backend.recommender import recommend
+from backend.scanner import NIFTY_100
+from backend.watcher_screen import ScreenerDown, screen as screen_item
 from backend.db import get_db, get_setting, paper_trade_quantity
 from backend.paper_scheduler import _once, notify
-from tradingagents.utils.market_calendar import is_market_open
+from tradingagents.utils.market_calendar import is_market_open, is_trading_day, now_ist
 
 API = "http://127.0.0.1:8000/api/analysis/run"
 DEFAULT_CAP = 10
 LAST_START = dtime(15, 0)
 TIMEOUT = timedelta(minutes=20)
 MAX_FAILURES = 3
+FIRST_TICK, LAST_TICK = dtime(8, 0), dtime(15, 45)
+OPEN_AT = dtime(9, 15)
+BRIEF_FROM = dtime(8, 45)
+SCREEN_PER_TICK = 30
+NEWS_MAX_AGE = timedelta(hours=24)
 
 
 def daily_cap() -> int:
@@ -111,3 +121,92 @@ def collect_finished(now: datetime, say=notify) -> None:
         return
     store.update(entry["day"], entry["symbol"], state=state, signal=signal, outcome=outcome, finished_at=now.isoformat())
     say(f"Watcher: {entry['symbol']} ({entry['reason']}). Agents: {signal or 'no rating'}. {state}: {outcome}")
+
+
+def _fresh(published_at: str, now: datetime) -> bool:
+    """Feed dates are UTC. One that cannot be read counts as fresh: the seen list stops repeats."""
+    try:
+        when = datetime.strptime(published_at, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return True
+    return now - when <= NEWS_MAX_AGE
+
+
+def collect(now: datetime, news=fetch_all_news, recs=recommend, screen=screen_item, say=notify) -> int:
+    """Queue strong signals and the news the local model thinks matters. Returns the number of new entries."""
+    from backend.paper_runner import _already_open
+
+    day, universe = now.date().isoformat(), set(NIFTY_100)
+    signals = {r["ticker"]: float(r.get("score") or 0) for r in recs(universe="nifty100").get("strong_buys", [])}
+
+    stories: dict[str, str] = {}
+    items = sorted(news(), key=lambda a: a.get("published_at") or "", reverse=True)
+    unseen = [(a.get("url") or a.get("title"), a) for a in items if _fresh(a.get("published_at"), now)]
+    unseen = [(key, a) for key, a in unseen if key and not store.seen(key)]
+    for key, a in unseen[:SCREEN_PER_TICK]:
+        try:
+            hit = screen(a.get("title", ""), a.get("summary", ""), universe)
+        except ScreenerDown:
+            if _once("watcher_screener_told", day):
+                say("Watcher: the local model is not answering, so news is not being screened. Signals still queue.")
+            break
+        store.mark_seen(key)
+        if hit:
+            stories.setdefault(hit["symbol"], hit["reason"])
+
+    new = 0
+    for symbol in {*signals, *stories}:
+        if _already_open(symbol):
+            continue
+        score = signals.get(symbol)
+        if score is None:
+            source, reason, rank = "news", stories[symbol], 1.0
+        elif symbol in stories:
+            source, reason, rank = "news+signal", stories[symbol], 10.0 + score
+        else:
+            source, reason, rank = "signal", f"STRONG BUY signal, score {score:g}", 2.0 + score
+        new += store.enqueue(day, symbol, source, reason, rank)
+    return new
+
+
+def morning_brief(now: datetime, say=notify) -> bool:
+    """One message before the open: what is queued and today's market events."""
+    from backend.calendar_data import get_market_events_in_range
+
+    day = now.date().isoformat()
+    if not BRIEF_FROM <= now.time() < OPEN_AT or not _once("watcher_brief_last", day):
+        return False
+    lines = [f"Watcher, {day}"]
+    lines += [f"Event: {e.get('description') or e.get('type')}" for e in get_market_events_in_range(now.date(), now.date())]
+    lines += [f"{e['symbol']}: {e['reason']}" for e in store.entries(day)[:10]] or ["Nothing queued yet."]
+    say("\n".join(lines))
+    return True
+
+
+def tick(now: datetime) -> None:
+    if get_setting("watcher_enabled") != "1" or not is_trading_day(now.date()) or not FIRST_TICK <= now.time() <= LAST_TICK:
+        return
+    collect_finished(now)
+    collect(now)
+    morning_brief(now)
+    if now.time() >= OPEN_AT:
+        start_next(now)
+
+
+def main() -> int:
+    """Never exits with an error: launchd runs the next tick anyway, and the log keeps the reason."""
+    try:
+        from backend.db import ensure_db
+        from backend.settings_manager import load_api_keys_into_env
+
+        ensure_db()
+        load_api_keys_into_env()
+        store.ensure_tables()
+        tick(now_ist())
+    except Exception:  # noqa: BLE001 - one bad tick must not look like a dead job
+        traceback.print_exc()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
