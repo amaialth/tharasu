@@ -596,6 +596,19 @@ Shipped after the initial feature set (see git history / PR #4):
 - **Upstox data is private-use only** (their API usage policy): never show it to other users, send it to a shared chat or commit it, and stay within the rate limits. Details: `nautilus/README.md`.
 - **Calendar upkeep:** `NSE_HOLIDAYS` (`market_calendar.py`) needs the 2027 list from NSE's circular; RBI and Fed dates are in `calendar_data.py`. Monthly F&O expiry is the last Tuesday since September 2025.
 
+## Agent watcher (finds trades by itself, paper only)
+
+`backend/watcher.py`, run every 5 minutes by `com.tradingagent.watcher`. Design: `docs/superpowers/specs/2026-12-16-agent-watcher-design.md`.
+
+- **Flow:** strong recommender signals plus news the local model keeps (`watcher_screen.py`, Qwen on `127.0.0.1:8081`,
+  `com.tradingagent.screener`) go into `watcher_queue`; one analysis at a time through `POST /api/analysis/run`; a `BUY`
+  opens a paper trade (source `agent_watcher`) under `paper_rules`.
+- **Switches:** `watcher_enabled` and `watcher_trade` (both off by default), `watcher_daily_cap` (10). Panel on Agents >
+  Mission control. No new analysis after 15:00 IST; an errored or 20-minute run is failed (3 stop the day), one lost to a restart is
+  not counted. Signals are rescanned every 30 minutes, and yesterday's result is never traded.
+- **The screener never trades.** Code requires the article to name the company the model picks.
+- **Login:** the job calls the API without a cookie, so it only works while the app has no auth secret.
+
 ## Remaining Phases (Unimplemented)
 
 ### Pre-Kite Hardening
