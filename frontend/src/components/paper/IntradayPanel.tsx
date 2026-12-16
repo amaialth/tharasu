@@ -34,6 +34,17 @@ const EXIT_RULES: [string, string, string[]][] = [
   ["exit_time_stop_min", "Time stop for losers (min)", ["adaptive"]],
 ];
 
+// The swing stock book's exits (backend/stock_exits.py): same rules, R = the stop distance, no time stop.
+const STOCK_EXIT_RULES: [string, string, string[]][] = [
+  ["stock_exit_breakeven_r", "Stop to break-even at (R)", ["adaptive"]],
+  ["stock_exit_trail_start_r", "Start trailing at (R)", ["adaptive"]],
+  ["stock_exit_trail_r", "Trail distance (R)", ["trailing", "adaptive"]],
+  ["stock_exit_tight_trail_r", "Trail after target moves (R)", ["adaptive"]],
+  ["stock_exit_extend_by_r", "Move target by (R)", ["adaptive"]],
+  ["stock_exit_max_extensions", "Max target moves", ["adaptive"]],
+  ["stock_exit_scratch_after_r", "Scratch after a dip of (R)", ["adaptive"]],
+];
+
 // Breakout filters and three more equity strategies. Switch key first; every one starts off.
 const EXTRA: { title: string; about: string; switchKey: string; rules: [string, string][]; choice?: { key: string; label: string; options: string[] } }[] = [
   { title: "Breakout filters (futures and equity)", switchKey: "orb_filter_trend",
@@ -93,9 +104,14 @@ export function IntradayPanel() {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Stock stop and target alerts</CardTitle>
-          <CardDescription>Watches your open stock paper trades on live prices. Alert mode only messages you. Auto mode also closes the paper trade.</CardDescription>
+          <CardDescription>
+            Watches your open stock paper trades on live prices. Alert mode only messages you. Auto mode also closes the paper trade. Exits:
+            Fixed closes only at the stop and target. Trailing and Adaptive move the stop up behind a winner (1R = the stop distance, 5% by
+            default), and Adaptive also moves the target out on a strong push and closes a loser that recovers after a deep dip.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+        <CardContent className="space-y-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
           <Badge variant={mode === "auto" ? "destructive" : "default"}>{mode === "auto" ? "Auto: closes paper trades" : "Alert only"}</Badge>
           <Button size="sm" variant="outline" onClick={() => save("reactor_mode", mode === "auto" ? "alert" : "auto")}>
             Switch to {mode === "auto" ? "alert only" : "auto"}
@@ -107,6 +123,24 @@ export function IntradayPanel() {
               {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
             </label>
           ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">Exits</span>
+          {(["fixed", "trailing", "adaptive"] as const).map((m) => (
+            <Button key={m} size="sm" variant={data.rules.stock_exit_mode === m ? "default" : "outline"} onClick={() => save("stock_exit_mode", m)}>
+              {m === "fixed" ? "Fixed" : m === "trailing" ? "Trailing stop" : "Adaptive"}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {STOCK_EXIT_RULES.filter(([, , modes]) => modes.includes(data.rules.stock_exit_mode)).map(([k, label]) => (
+            <label key={k} className="flex items-center gap-1">
+              {label}
+              <Input className="w-20 h-8" value={draft[k] ?? data.rules[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+              {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
+            </label>
+          ))}
+        </div>
         </CardContent>
       </Card>
 
