@@ -3,13 +3,15 @@
 /**
  * Live trading, phase 1: shadow mode.
  *
- * Each intraday book is Paper (sandbox only) or Shadow (sandbox, plus a record of
+ * Each intraday book is Paper (simulated fills only), Shadow (plus a record of
  * the exact order Kite or Upstox would have received: entry, protective stop,
- * stop moves, exit). Nothing is sent to a broker. Live arrives in phase 2.
+ * stop moves, exit) or Sandbox (shadow, and an Upstox book also sends each order
+ * to Upstox's sandbox, which is not a trading account, and shows Upstox's answer).
+ * Nothing reaches a real broker account. Live arrives in phase 2.
  */
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { getExecutionStatus, getShadowOrders, setExecutionBroker, setExecutionLimits, setExecutionMode } from "@/lib/api";
+import { clearSandboxToken, getExecutionStatus, getShadowOrders, setExecutionBroker, setExecutionLimits, setExecutionMode, setSandboxToken } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,11 +28,14 @@ type Status = {
   open_positions: number;
   realised_today: number;
   live_available: boolean;
+  sandbox_token?: { configured: boolean; masked?: string | null; expires?: string | null; expired?: boolean };
 };
 type ShadowOrder = {
   id: number; ts: string; book: string; trade_ref: string; kind: string; broker: string; instrument: string;
   broker_symbol: string | null; side: string; quantity: number; order_type: string; trigger_price: number | null;
   status: "would_place" | "blocked" | "unmapped"; reason: string | null; note: string | null; payload: Record<string, unknown>;
+  sandbox_status?: "queued" | "accepted" | "rejected" | "error" | "not_sent" | null; sandbox_message?: string | null;
+  sandbox_order_id?: string | null;
 };
 
 const BOOKS: [string, string][] = [["futures", "Index futures"], ["equity", "Equity intraday"], ["options", "Nifty options"]];
@@ -42,6 +47,14 @@ const LIMITS: [string, string][] = [
   ["futures_max_lots", "Max futures lots"],
   ["options_max_premium", "Max option premium (Rs)"],
 ];
+const MODES: [string, string][] = [["paper", "Paper"], ["shadow", "Shadow"], ["sandbox", "Sandbox"]];
+const SANDBOX: Record<string, { label: string; tone: string }> = {
+  queued: { label: "sending", tone: "text-muted-foreground" },
+  accepted: { label: "accepted", tone: "text-green-500" },
+  rejected: { label: "rejected", tone: "text-red-500" },
+  error: { label: "error", tone: "text-amber-500" },
+  not_sent: { label: "not sent", tone: "text-muted-foreground" },
+};
 const STATUS: Record<string, { label: string; tone: string }> = {
   would_place: { label: "would place", tone: "text-green-500" },
   blocked: { label: "blocked by a limit", tone: "text-amber-500" },
@@ -53,6 +66,7 @@ export function ShadowExecution() {
   const [orders, setOrders] = useState<ShadowOrder[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<number | null>(null);
+  const [token, setToken] = useState("");
 
   const load = useCallback(() => {
     getExecutionStatus().then((s) => setStatus(s as Status)).catch(() => {});
@@ -79,11 +93,13 @@ export function ShadowExecution() {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-lg">Live trading readiness</CardTitle>
-          <Badge variant="secondary">phase 1: shadow only</Badge>
+          <Badge variant="secondary">phase 1: shadow and sandbox</Badge>
         </div>
         <CardDescription>
           Shadow mode records the exact order Kite or Upstox would receive for each step (entry, protective stop, stop moves, exit), checked
-          against the limits below. Nothing is sent to a broker. Live orders come in phase 2.
+          against the limits below. Sandbox does the same and, for a book set to Upstox, also sends each order to Upstox&apos;s sandbox, a test
+          system separate from your trading account, and shows whether Upstox accepted it. Nothing reaches a real account. Live orders come in
+          phase 2.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -92,9 +108,9 @@ export function ShadowExecution() {
             <div key={book} className="rounded-md border border-border p-3 space-y-2">
               <div className="font-medium">{label}</div>
               <div className="flex flex-wrap gap-1">
-                {["paper", "shadow"].map((m) => (
+                {MODES.map(([m, label]) => (
                   <Button key={m} size="sm" variant={status.modes[book] === m ? "default" : "outline"} onClick={() => act(() => setExecutionMode(book, m))}>
-                    {m === "paper" ? "Paper" : "Shadow"}
+                    {label}
                   </Button>
                 ))}
                 <Button size="sm" variant="outline" disabled title="Phase 2">Live</Button>
@@ -107,8 +123,35 @@ export function ShadowExecution() {
                   </Button>
                 ))}
               </div>
+              {status.modes[book] === "sandbox" && status.brokers[book] !== "upstox" ? (
+                <div className="text-xs text-amber-500">Kite has no sandbox: this book records shadow orders only.</div>
+              ) : null}
             </div>
           ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium">Upstox sandbox token</span>
+          {status.sandbox_token?.configured ? (
+            <>
+              <span className="text-muted-foreground">
+                saved {status.sandbox_token.masked ?? ""}
+                {status.sandbox_token.expires ? `, expires ${status.sandbox_token.expires}` : ""}
+              </span>
+              {status.sandbox_token.expired ? <span className="text-red-500">expired: save a new one</span> : null}
+              <Button size="sm" variant="ghost" className="h-7" onClick={() => act(clearSandboxToken)}>Remove</Button>
+            </>
+          ) : (
+            <span className="text-muted-foreground">not saved. Create a sandbox app at Upstox, generate its token (valid 30 days) and paste it here.</span>
+          )}
+          <Input className="h-8 w-64" type="password" placeholder="Paste sandbox token" value={token} onChange={(e) => setToken(e.target.value)} />
+          {token ? (
+            <Button size="sm" onClick={() => act(async () => {
+              const r = await setSandboxToken(token);
+              setToken("");
+              return r;
+            })}>Save</Button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap gap-3">
@@ -144,7 +187,7 @@ export function ShadowExecution() {
                 <tr>
                   <th className="pr-3">Time (IST)</th><th className="pr-3">Book</th><th className="pr-3">Step</th><th className="pr-3">Broker</th>
                   <th className="pr-3">Symbol</th><th className="pr-3">Side</th><th className="pr-3 text-right">Qty</th><th className="pr-3">Type</th>
-                  <th className="pr-3 text-right">Trigger</th><th className="pr-3">Result</th><th />
+                  <th className="pr-3 text-right">Trigger</th><th className="pr-3">Result</th><th className="pr-3">Upstox sandbox</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -163,6 +206,10 @@ export function ShadowExecution() {
                       <td className={`pr-3 ${STATUS[o.status]?.tone ?? ""}`} title={o.note ?? undefined}>
                         {STATUS[o.status]?.label ?? o.status}{o.status !== "would_place" && o.reason ? `: ${o.reason}` : ""}
                       </td>
+                      <td className={`pr-3 ${o.sandbox_status ? SANDBOX[o.sandbox_status]?.tone ?? "" : ""}`} title={o.sandbox_message ?? undefined}>
+                        {o.sandbox_status ? SANDBOX[o.sandbox_status]?.label ?? o.sandbox_status : "-"}
+                        {o.sandbox_status === "rejected" && o.sandbox_message ? `: ${o.sandbox_message}` : ""}
+                      </td>
                       <td>
                         <button className="text-muted-foreground underline" onClick={() => setOpen(open === o.id ? null : o.id)}>
                           {open === o.id ? "hide" : "request"}
@@ -171,9 +218,14 @@ export function ShadowExecution() {
                     </tr>
                     {open === o.id ? (
                       <tr>
-                        <td colSpan={11} className="pb-2">
+                        <td colSpan={12} className="pb-2">
                           <pre className="overflow-x-auto rounded bg-muted p-2 text-[11px]">{JSON.stringify(o.payload, null, 2)}</pre>
                           {o.note ? <div className="text-muted-foreground">{o.note}</div> : null}
+                          {o.sandbox_message ? (
+                            <div className="text-muted-foreground">
+                              Upstox sandbox: {o.sandbox_message}{o.sandbox_order_id ? ` (order ${o.sandbox_order_id})` : ""}
+                            </div>
+                          ) : null}
                         </td>
                       </tr>
                     ) : null}
