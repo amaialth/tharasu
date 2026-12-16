@@ -158,3 +158,87 @@ def describe(exc: BaseException, secret: str = "") -> dict:
     if secret:
         info["message"] = info["message"].replace(secret, "***")
     return info
+
+
+# --- REST quote backup ------------------------------------------------------------------------------------------------
+# When the stream is down, the node polls GET /quote (https://kite.trade/docs/connect/v3/market-quotes/): up to 500
+# instruments a call, named exchange:tradingsymbol, and Kite allows 1 quote call a second. Market data works from any
+# IP; only orders need the registered static IP.
+
+QUOTE_BATCH = 500
+QUOTE_MIN_INTERVAL = 3.0              # seconds between rounds in market hours
+QUOTE_OFF_HOURS = 60.0
+
+
+def symbols_from_dump(blob: bytes) -> dict[int, str]:
+    """Kite's instruments CSV -> {instrument_token: "EXCHANGE:TRADINGSYMBOL"}, the names /quote takes."""
+    try:
+        text = gzip.decompress(blob).decode("utf-8")
+    except (OSError, EOFError):
+        text = blob.decode("utf-8")
+    out = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        try:
+            out[int(r["instrument_token"])] = f"{r['exchange']}:{r['tradingsymbol']}"
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def cached_symbols(exchange: str) -> dict[int, str]:
+    """Symbols from the instruments file fetch_dump() cached, or {} when there is none yet."""
+    path = CACHE_DIR / f"kite_{exchange}.csv.gz"
+    return symbols_from_dump(path.read_bytes()) if path.exists() else {}
+
+
+def quote_interval(n: int, in_session: bool) -> float:
+    if not in_session:
+        return QUOTE_OFF_HOURS
+    calls = max(1, -(-n // QUOTE_BATCH))
+    return max(QUOTE_MIN_INTERVAL, calls * 1.5)          # stays under 1 call a second with room for the app's own calls
+
+
+def fetch_quotes(api_key: str, access_token: str, names: list[str], opener=None) -> dict:
+    """One GET /quote for up to 500 exchange:tradingsymbol names. The token goes only in the Authorization header."""
+    import json
+    import urllib.parse
+
+    url = f"{API}/quote?" + urllib.parse.urlencode([("i", n) for n in names])
+    req = urllib.request.Request(url, headers={"X-Kite-Version": "3", "Authorization": f"token {api_key}:{access_token}"})
+    with (opener or urllib.request.urlopen)(req, timeout=10) as r:
+        return json.load(r)
+
+
+def _ltt_ms(text) -> int:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    try:
+        return int(datetime.strptime(str(text), "%Y-%m-%d %H:%M:%S").replace(tzinfo=ZoneInfo("Asia/Kolkata")).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return 0
+
+
+def parse_quotes(payload: dict, key_of: dict[str, str]) -> dict[str, Row]:
+    """GET /quote answer -> {node key: (bid, ask, bid_qty, ask_qty, ltt_ms)}, like decode() gives for the stream.
+    `key_of` maps "NSE:ITC" to the node's key. An empty side of the book falls back to the last price."""
+    out: dict[str, Row] = {}
+    for name, q in ((payload or {}).get("data") or {}).items():
+        key = key_of.get(name)
+        if not key or not isinstance(q, dict):
+            continue
+        ltp = float(q.get("last_price") or 0)
+        depth = q.get("depth") or {}
+
+        def top(side):
+            lv = (depth.get(side) or [{}])[0] or {}
+            return float(lv.get("price") or 0), int(lv.get("quantity") or 0)
+
+        (bid, bq), (ask, aq) = top("buy"), top("sell")
+        if ltp <= 0 and not (bid and ask):
+            continue
+        if not (bid > 0 and ask > 0 and bid <= ask):
+            bid = ask = ltp
+            bq = aq = 1
+        out[key] = (bid, ask, max(bq, 1), max(aq, 1), _ltt_ms(q.get("last_trade_time")))
+    return out
