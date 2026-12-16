@@ -14,7 +14,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { armLive, clearSandboxToken, disarmLive, getExecutionStatus, getShadowOrders, killLive, setExecutionBroker, setExecutionLimits, setExecutionMode, setSandboxToken } from "@/lib/api";
+import { armLive, checkLivePositions, clearSandboxToken, disarmLive, getExecutionStatus, getShadowOrders, killLive, setExecutionBroker, setExecutionLimits, setExecutionMode, setSandboxToken } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,11 @@ type Status = {
   realised_today: number;
   live_available: boolean;
   sandbox_token?: { configured: boolean; masked?: string | null; expires?: string | null; expired?: boolean };
-  live?: { armed: Record<string, boolean>; kite_logged_in_today: boolean; killed_today: boolean; static_ip_note: string };
+  live?: {
+    armed: Record<string, boolean>; kite_logged_in_today: boolean; killed_today: boolean; static_ip_note: string;
+    halt?: { at: string; reason: string } | null;
+    last_check?: { at: string; ok: boolean | null; checked: number; mismatches: { symbol: string; app: number; kite: number }[]; error: string | null } | null;
+  };
   kill_report?: { cancelled: string[]; closed: string[]; errors: string[] };
 };
 type ShadowOrder = {
@@ -178,6 +182,20 @@ export function ShadowExecution() {
             </div>
             <div className="text-muted-foreground">{status.live.static_ip_note}</div>
             {status.live.killed_today ? <div className="text-red-500">The kill switch was used today: live orders stay off until tomorrow.</div> : null}
+            {status.live.halt ? <div className="font-medium text-red-500">Halted: {status.live.halt.reason}</div> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">
+                Position check (every minute while live):{" "}
+                {!status.live.last_check
+                  ? "not run yet"
+                  : status.live.last_check.ok === true
+                    ? `matches Kite, ${status.live.last_check.checked} checked at ${formatIstTime(status.live.last_check.at, { seconds: true })}`
+                    : status.live.last_check.ok === false
+                      ? `${status.live.last_check.mismatches.length} mismatch(es) at ${formatIstTime(status.live.last_check.at, { seconds: true })}`
+                      : status.live.last_check.error ?? "couldn't run"}
+              </span>
+              <Button size="sm" variant="outline" className="h-7" onClick={() => act(checkLivePositions)}>Check now</Button>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <span>Kill switch: disarms every book, cancels the app&apos;s open Kite orders and closes its Kite positions. Type STOP</span>
               <Input className="h-7 w-20" value={killText} onChange={(e) => setKillText(e.target.value)} />
