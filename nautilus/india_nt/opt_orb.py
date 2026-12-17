@@ -1,6 +1,9 @@
-"""Intraday LONG options on Nifty (buy a call on an upside opening-range break, a put on a downside break), PAPER ONLY.
+"""Intraday LONG index options (buy a call on an upside opening-range break, a put on a downside break).
 
-Signal: the same opening-range breakout on the nearest Nifty future as IndexFutORB (range 09:15-09:30 IST, entries to 14:30).
+One copy runs per index: Nifty, and Bank Nifty (config underlying="BANKNIFTY"; monthly expiries only since NSE dropped
+its weekly options in November 2024). Each has its own opening range and one trade a day; the daily loss cap, premium
+cap and on/off switch are shared.
+Signal: the same opening-range breakout on the index's nearest future as IndexFutORB (range 09:15-09:30 IST, entries to 14:30).
 Instrument: the at-the-money option of the nearest expiry that is at least 2 days away (never expiry-day contracts).
 Risk is defined: you can lose the premium paid, never more. Rules (app settings):
   opt_enabled (1), opt_lots (1), opt_stop_pct (30), opt_target_pct (60), opt_max_premium (15000 rupees per trade),
@@ -70,7 +73,9 @@ class IndexOptionsORB(Strategy):
 
     def on_start(self) -> None:
         from india_nt import status
-        status.STRATS['IndexOptionsORB'] = self
+        # One entry per index; the Live pipeline shows them together (status.py groups names by the part before ":").
+        key = "IndexOptionsORB" if self.config.underlying == "NIFTY" else f"IndexOptionsORB:{self.config.underlying}"
+        status.STRATS[key] = self
         store.ensure()
         px.ensure_tables()
         n = store.orphan_open_trades(TABLE)

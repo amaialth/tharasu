@@ -41,6 +41,9 @@ def build() -> TradingNode:
                                      config={"order_id_tag": "VWP"}),
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
                                      config={"order_id_tag": "OPT"}),
+            # Bank Nifty options: same rules, its own opening range and one trade a day; monthly expiries only
+            ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
+                                     config={"order_id_tag": "OPTB", "underlying": "BANKNIFTY"}),
         ],
     )
     node = TradingNode(config=config)
