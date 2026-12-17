@@ -5,6 +5,7 @@ from functools import lru_cache
 from fastapi import APIRouter, Query
 import yfinance as yf
 from datetime import datetime, timedelta
+from tradingagents.dataflows.yfinance_news import fetch_stock_news
 from tradingagents.utils.ticker import normalize_ticker
 from backend.market_cache import drop_unpriced
 
@@ -173,8 +174,7 @@ def get_fundamentals(ticker: str):
 def get_news(ticker: str, count: int = Query(10)):
     """Get latest news for a ticker."""
     symbol = normalize_ticker(ticker)
-    t = yf.Ticker(symbol)
-    news = t.get_news(count=count)
+    news = fetch_stock_news(symbol, count)
 
     articles = []
     for article in (news or []):
