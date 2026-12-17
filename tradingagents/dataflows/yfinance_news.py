@@ -1,7 +1,8 @@
 """yfinance-based news data fetching functions."""
 
 import yfinance as yf
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from dateutil.relativedelta import relativedelta
 
 from .stockstats_utils import yf_retry
@@ -48,6 +49,69 @@ def _extract_article_data(article: dict) -> dict:
         }
 
 
+def _search_news(symbol: str, count: int) -> list[dict]:
+    """Yahoo's search news for one stock, in the same shape as Ticker.get_news.
+
+    Searched by NSE symbol and by company name: either alone often finds nothing.
+    """
+    base = symbol.split(".")[0]
+    listings = {f"{base}.NS", f"{base}.BO"}
+    queries = [base]
+    try:
+        info = yf.Ticker(symbol).info
+        name = info.get("longName") or info.get("shortName") or ""
+    except Exception:
+        name = ""
+    name = re.sub(r"\s+(Limited|Ltd\.?)$", "", name.strip(), flags=re.IGNORECASE)
+    if name:
+        queries.append(name)
+
+    articles, seen, failures = [], set(), []
+    for query in queries:
+        try:
+            found = yf.Search(query, news_count=count).news or []
+        except Exception as e:
+            failures.append(e)
+            continue
+        for item in found:
+            title = item.get("title", "")
+            # Search matches words ("Reliance", "M&M"), so keep only stories Yahoo tags with this stock.
+            if not title or title in seen or not listings & set(item.get("relatedTickers") or []):
+                continue
+            seen.add(title)
+            stamp = item.get("providerPublishTime")
+            articles.append({"content": {
+                "title": title,
+                "summary": "",
+                "provider": {"displayName": item.get("publisher", "Unknown")},
+                "canonicalUrl": {"url": item.get("link", "")},
+                "pubDate": datetime.fromtimestamp(stamp, timezone.utc).isoformat() if stamp else "",
+            }})
+    if len(failures) == len(queries):
+        raise failures[0]
+    return articles[:count]
+
+
+def fetch_stock_news(symbol: str, count: int = 20) -> list[dict]:
+    """A stock's news from Yahoo, falling back to search news when its own feed fails or is empty.
+
+    Raises only when both fail, with the first feed's error.
+    """
+    primary_error = None
+    try:
+        news = yf_retry(lambda: yf.Ticker(symbol).get_news(count=count))
+        if news:
+            return news
+    except Exception as e:
+        primary_error = e
+    try:
+        return _search_news(symbol, count)
+    except Exception:
+        if primary_error:
+            raise primary_error
+        return []
+
+
 def get_news_yfinance(
     ticker: str,
     start_date: str,
@@ -65,8 +129,7 @@ def get_news_yfinance(
         Formatted string containing news articles
     """
     try:
-        stock = yf.Ticker(ticker)
-        news = yf_retry(lambda: stock.get_news(count=20))
+        news = fetch_stock_news(ticker, 20)
 
         if not news:
             return f"No news found for {ticker}"

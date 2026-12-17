@@ -315,13 +315,13 @@ def fetch_all_news(max_per_source: int = 10) -> list[dict]:
 
 def fetch_ticker_news(ticker: str, max_items: int = 15) -> list[dict]:
     """Fetch news for a specific ticker."""
+    from tradingagents.dataflows.yfinance_news import fetch_stock_news
     from tradingagents.utils.ticker import normalize_ticker
     symbol = normalize_ticker(ticker)
 
     articles = []
     try:
-        t = yf.Ticker(symbol)
-        news = t.get_news(count=max_items)
+        news = fetch_stock_news(symbol, max_items)
         for article in (news or []):
             content = article.get("content", {}) if "content" in article else article
             title = content.get("title", "") or article.get("title", "")
