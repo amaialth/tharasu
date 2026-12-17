@@ -27,7 +27,8 @@ export function NautilusBacktests() {
   return (
     <div className="p-6 space-y-6">
       <p className="text-sm text-muted-foreground">
-        Real Upstox 1-minute candles replayed through the same strategy code that runs live. A negative net after costs means the rule does not pay for its trading costs.
+        Intraday backtests replay real Upstox 1-minute candles through the same strategy code that runs live. Swing backtests
+        (python -m backend.swing_backtest) use Yahoo daily bars. A negative net after costs means the rule does not pay for its trading costs.
       </p>
       {items.map((b) => (
         <Card key={b.name}>
