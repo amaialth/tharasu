@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
 import { MissionScene } from "@/components/command-center/scene/MissionScene";
+import { Terminal } from "@/components/command-center/terminal/Terminal";
 import {
   ConvictionPane,
   DebatePane,
@@ -35,8 +36,8 @@ export function CommandCenter() {
   const { bootstrap, events, connection, error, nodeStats, resetSession } = useSwarmFeed();
   const [selected, setSelected] = useState<string | null>("portfolio_manager");
   const [notice, setNotice] = useState<string | null>(null);
-  // The full-screen scene is the default; Details brings back every panel.
-  const [view, setView] = useState<"scene" | "details">("scene");
+  // The full-screen scene is the default; Terminal is the dense trading screen; Details brings back every panel.
+  const [view, setView] = useState<"scene" | "terminal" | "details">("scene");
 
   const session = bootstrap?.session;
   // The agent graph has no token accounting, so "0" would be a claim we
@@ -44,6 +45,10 @@ export function CommandCenter() {
   const tokenLabel = session?.measured
     ? (session.tokens ?? 0).toLocaleString("en-IN")
     : "not measured";
+
+  if (view === "terminal") {
+    return <Terminal onScene={() => setView("scene")} onDetails={() => setView("details")} />;
+  }
 
   if (view === "scene") {
     return (
@@ -53,6 +58,7 @@ export function CommandCenter() {
         nodeStats={nodeStats}
         connection={connection}
         onDetails={() => setView("details")}
+        onTerminal={() => setView("terminal")}
       />
     );
   }
@@ -112,6 +118,12 @@ export function CommandCenter() {
             className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[9px] uppercase tracking-wider text-[#38BDF8]"
           >
             scene
+          </button>
+          <button
+            onClick={() => setView("terminal")}
+            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[9px] uppercase tracking-wider text-[#38BDF8]"
+          >
+            terminal
           </button>
           {/* There is no live order path, so only PAPER can be shown as active. */}
           <Tag tone="emerald">{bootstrap?.environments[0]?.label ?? "PAPER TRADING"}</Tag>

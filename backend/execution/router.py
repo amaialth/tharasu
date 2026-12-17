@@ -145,7 +145,7 @@ def send(intent: OrderIntent, now: datetime | None = None, *, price_hint: float 
         notes = [n for n in (sym.note, gap, kite_sandbox, upstox_live,
                              None if book_mode in MODES else f"mode '{book_mode}' isn't available yet: recorded as shadow") if n]
         row = {
-            "ts": now.astimezone(timezone.utc).isoformat(timespec="seconds"), "book": intent.book, "trade_ref": intent.trade_ref,
+            "ts": now.astimezone(timezone.utc).isoformat(timespec="milliseconds"), "book": intent.book, "trade_ref": intent.trade_ref,
             "kind": intent.kind, "broker": chosen, "instrument": intent.instrument,
             "broker_symbol": sym.kite_symbol if chosen == "kite" else sym.upstox_key, "side": intent.side,
             "quantity": intent.quantity, "order_type": intent.order_type, "price": intent.price, "trigger_price": intent.trigger_price,

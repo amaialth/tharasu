@@ -199,6 +199,7 @@ export const setFeed = (provider: "upstox" | "kite" | "groww", confirmOpenPositi
 // Intraday paper trading (futures, equity, options) and saved backtests
 export const getIntradaySummary = () => fetchAPI(`/api/intraday/summary`);
 export const getIntradayPositions = () => fetchAPI(`/api/intraday/positions`);
+export const getIntradayTerminal = () => fetchAPI(`/api/intraday/terminal`);
 export const getIntradayLive = () => fetchAPI(`/api/intraday/live`);
 export const getIntradayBacktests = () => fetchAPI(`/api/intraday/backtests`);
 export const updateIntradayRule = (key: string, value: string) =>

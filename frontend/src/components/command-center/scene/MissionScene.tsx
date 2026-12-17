@@ -71,12 +71,14 @@ export function MissionScene({
   nodeStats,
   connection,
   onDetails,
+  onTerminal,
 }: {
   bootstrap: Bootstrap | null;
   events: SwarmEvent[];
   nodeStats: Record<string, NodeStat>;
   connection: string;
   onDetails: () => void;
+  onTerminal?: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -157,6 +159,7 @@ export function MissionScene({
           >
             ⛶ full screen
           </button>
+          {onTerminal ? <button onClick={onTerminal} className="text-[#64748B] hover:text-[#CBD5E1]">▦ terminal</button> : null}
           <button onClick={onDetails} className="text-[#64748B] hover:text-[#CBD5E1]">☰ details</button>
         </span>
       </div>
