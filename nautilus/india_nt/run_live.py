@@ -44,6 +44,18 @@ def build() -> TradingNode:
             # Bank Nifty options: same rules, its own opening range and one trade a day; monthly expiries only
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
                                      config={"order_id_tag": "OPTB", "underlying": "BANKNIFTY"}),
+            # Paper test beside OPT: 30-minute range, held to 15:15, never sent to a broker
+            ImportableStrategyConfig(strategy_path="india_nt.opt_or30:OptionsOR30", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
+                                     config={"order_id_tag": "OPT30"}),
+            ImportableStrategyConfig(strategy_path="india_nt.opt_or30:OptionsOR30", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
+                                     config={"order_id_tag": "OPT30B", "underlying": "BANKNIFTY"}),
+            # Paper tests, never sent to a broker: momentum outside the usual range (options) and the stock volume breakout
+            ImportableStrategyConfig(strategy_path="india_nt.opt_noise:OptionsNoise", config_path="india_nt.opt_noise:OptionsNoiseConfig",
+                                     config={"order_id_tag": "NOISE", "preload_daily": True}),
+            ImportableStrategyConfig(strategy_path="india_nt.opt_noise:OptionsNoise", config_path="india_nt.opt_noise:OptionsNoiseConfig",
+                                     config={"order_id_tag": "NOISEB", "preload_daily": True, "underlying": "BANKNIFTY"}),
+            ImportableStrategyConfig(strategy_path="india_nt.eq_sip:StocksInPlay", config_path="india_nt.eq_sip:StocksInPlayConfig",
+                                     config={"order_id_tag": "SIP", "preload_daily": True}),
         ],
     )
     node = TradingNode(config=config)
