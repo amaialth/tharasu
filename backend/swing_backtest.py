@@ -18,6 +18,12 @@ Every trade (both rules):
   costs      delivery (CNC) charges from tradingagents/utils/india_costs (STT 0.1% each way, exchange, stamp duty, GST)
              plus 0.05% slippage on each side
 
+Usual exits (exit_style="usual", written down before running, after the fixed exits above lost on both rules):
+  pullback   sell at the close when it closes above its 5-day average (the rule buys a dip and sells the bounce);
+             no target; a protective stop 3 x ATR below entry, used for sizing; 10-day limit kept as a backstop
+  breakout   stop 2 x ATR below entry; sell at the close when it closes below the lowest close of the previous
+             10 days (a trailing exit that lets a trend run); no target; no time limit beyond 60 days
+
 Fills on daily bars, cautiously: a day that opens below the stop exits at the open (a gap); a day whose range touches
 both the stop and the target counts as the stop. A "trailing" variant also raises the stop each evening to
 1.5 x ATR below the close.
@@ -29,7 +35,7 @@ it is not simulated here. Its real record is the paper trades the daily runner a
 those instead, and says so.
 
 Run (from the repo root, in the app's environment):
-    python -m backend.swing_backtest                  # Nifty 100, last 3 years, Yahoo daily bars
+    python -m backend.swing_backtest                  # Nifty 100, last 10 years, Yahoo daily bars
     python -m backend.swing_backtest --years 5 --universe nifty50
 Results print and are saved to ~/.tradingagents/backtests/swing_*.json, where Paper > Backtests shows them.
 """
@@ -51,6 +57,7 @@ LIMITS = [
     "Prices from Yahoo, adjusted for splits and dividends; the universe is today's index list, so stocks that left it are missing "
     "(survivorship bias makes results look better than they were).",
     "Costs are the delivery model in tradingagents/utils/india_costs plus 0.05% slippage per side; no market impact.",
+    "The 'usual exits' rows sell at the close that triggers the exit (close above the 5-day average, or below the 10-day low).",
     "Rules were fixed before looking at results; the first-half / second-half split is the only out-of-sample check. "
     "Trust a rule only if both halves are positive after costs, over enough trades.",
 ]
@@ -70,6 +77,13 @@ class Config:
     slippage: float = 0.0005
     costs: bool = True
     capital: float = 500_000.0
+    exit_style: str = "fixed"          # "fixed" (stop, 2R target, 10 days) or "usual" (each rule's customary exit)
+
+    def usual(self) -> "Config":
+        """This rule with its customary exit (see the module docstring)."""
+        if self.rule == "pullback":
+            return replace(self, exit_style="usual", stop_atr=3.0, max_hold=10)
+        return replace(self, exit_style="usual", stop_atr=2.0, max_hold=60)
 
 
 @dataclass
@@ -171,6 +185,9 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
     sectors = sectors or {}
     by_sym = {s: {b[0]: i for i, b in enumerate(bars)} for s, bars in data.items()}
     atrs = {s: atr(bars) for s, bars in data.items()}
+    closes = {s: [b[4] for b in bars] for s, bars in data.items()}
+    sma5 = {s: sma(c, 5) for s, c in closes.items()}
+    usual = cfg.exit_style == "usual"
     sigs = {s: signals(bars, cfg.rule) for s, bars in data.items()}
     days = sorted({b[0] for bars in data.values() for b in bars})
     open_: list[Trade] = []
@@ -191,8 +208,12 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
                 px, reason = o, "stop (gap)"
             elif l <= t.stop:
                 px, reason = t.stop, "trailing stop" if t.stop > t.first_stop else "stop"
-            elif h >= t.target:
+            elif not usual and h >= t.target:
                 px, reason = t.target, "target"
+            elif usual and cfg.rule == "pullback" and sma5[t.symbol][i] and c > sma5[t.symbol][i]:
+                px, reason = c, "close above 5-day average"
+            elif usual and cfg.rule == "breakout" and i >= 10 and c < min(closes[t.symbol][i - 10:i]):
+                px, reason = c, "close below 10-day low"
             elif t.held >= cfg.max_hold:
                 px, reason = c, "time"
             if px is not None:
@@ -227,8 +248,8 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
             qty = int(min(cfg.risk_rupees / risk, cfg.max_notional / entry)) if risk > 0 else 0
             if qty <= 0:
                 continue
-            t = Trade(sym, cfg.rule, day, entry, qty, stop, round(entry + cfg.target_r * risk, 2), stop,
-                      extra={"strength": round(strength, 2)})
+            target = math.inf if usual else round(entry + cfg.target_r * risk, 2)
+            t = Trade(sym, cfg.rule, day, entry, qty, stop, target, stop, extra={"strength": round(strength, 2)})
             # the same day can already hit the stop or target after the open
             _d, _o, h, l, c, _v = data[sym][i]
             if l <= stop:
@@ -284,7 +305,7 @@ def summary(trades: list[Trade], cfg: Config) -> dict:
 
 
 def run_rule(data: dict[str, list[Bar]], rule: str, sectors: dict[str, str] | None = None) -> dict:
-    """Full period, the two halves, a trailing-stop variant and a no-cost run, for one rule."""
+    """Full period, the two halves, a trailing-stop variant and a no-cost run, for one rule; then the same with its usual exits."""
     days = sorted({b[0] for bars in data.values() for b in bars})
     if len(days) < 120:
         return {}
@@ -299,6 +320,13 @@ def run_rule(data: dict[str, list[Bar]], rule: str, sectors: dict[str, str] | No
         "exits: trailing stop": summary(simulate(data, replace(base, trailing=True), sectors, start=first), base),
         "before costs": summary(simulate(data, replace(base, costs=False, slippage=0.0), sectors, start=first), base),
     }
+    u = base.usual()
+    out.update({
+        "usual exits: full period": summary(simulate(data, u, sectors, start=first), u),
+        "usual exits: first half": summary(simulate(data, u, sectors, start=first, end=mid), u),
+        "usual exits: second half": summary(simulate(data, u, sectors, start=after_mid), u),
+        "usual exits: before costs": summary(simulate(data, replace(u, costs=False, slippage=0.0), sectors, start=first), u),
+    })
     return out
 
 
@@ -388,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     p = argparse.ArgumentParser(description="Swing trading backtest on daily bars (paper research only).")
-    p.add_argument("--years", type=int, default=3)
+    p.add_argument("--years", type=int, default=10)
     p.add_argument("--universe", default="nifty100", choices=["nifty50", "nifty100"])
     a = p.parse_args(argv)
     from backend.scanner import NIFTY_50, NIFTY_100

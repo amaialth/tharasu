@@ -116,12 +116,55 @@ class SimulationTests(unittest.TestCase):
         bars = series(base, [100_000] * len(base))
         bars = [(d, o, h, l, c, 300_000 if c in (145.0 + k for k in range(6)) else v) for d, o, h, l, c, v in bars]
         res = sb.run_rule({"AAA": bars}, "breakout")
-        self.assertEqual(set(res), {"full period", "first half", "second half", "exits: trailing stop", "before costs"})
+        self.assertTrue({"full period", "first half", "second half", "exits: trailing stop", "before costs"} <= set(res))
         full = res["full period"]
         self.assertGreater(full["trades"], 0)
         self.assertGreaterEqual(res["before costs"]["net"], full["net"])
         self.assertEqual(full["long_short"]["short"], 0)
         del rows
+
+class UsualExitTests(unittest.TestCase):
+    def pullback_data(self, after):
+        closes = uptrend_then([142.0, 140.0])                  # the dip that signals on the last bar
+        bars = series(closes, spread=0.5)
+        ds = days(len(bars) + len(after))
+        for j, (o, h, l, c) in enumerate(after):
+            bars.append((ds[len(closes) + j], o, h, l, c, 100_000))
+        return {"AAA": bars}
+
+    def test_pullback_sells_the_bounce_above_the_5_day_average(self):
+        data = self.pullback_data([(140, 140.5, 139.5, 140), (140, 141, 139.8, 140.5), (141, 146, 140.8, 145.5)])
+        cfg = sb.Config(rule="pullback", slippage=0.0, costs=False).usual()
+        (t,) = sb.simulate(data, cfg)
+        self.assertEqual(t.reason, "close above 5-day average")
+        self.assertEqual(t.exit, 145.5)
+        self.assertEqual(cfg.stop_atr, 3.0)
+
+    def test_breakout_rides_until_a_close_below_the_10_day_low(self):
+        closes = uptrend_then([], 80) + [139.0] * 10 + [145.0]
+        vols = [100_000] * 90 + [300_000]
+        bars = series(closes, vols, spread=0.5)
+        trend = [146 + k for k in range(25)]                    # a long climb: no fixed target to cap it
+        fall = [170 - 3 * k for k in range(8)]
+        ds = days(len(bars) + len(trend) + len(fall))
+        for j, c in enumerate(trend + fall):
+            bars.append((ds[len(closes) + j], c, c + 0.3, c - 0.3, c, 100_000))
+        cfg = sb.Config(rule="breakout", slippage=0.0, costs=False).usual()
+        (t,) = sb.simulate({"AAA": bars}, cfg)
+        self.assertEqual(t.reason, "close below 10-day low")
+        self.assertGreater(t.held, 10)                          # longer than the old 10-day limit
+        self.assertGreater(t.exit, t.entry)
+        self.assertEqual((cfg.stop_atr, cfg.max_hold), (2.0, 60))
+
+    def test_report_has_the_usual_exit_rows(self):
+        base = uptrend_then([], 80) + [139.0] * 10
+        for k in range(6):
+            base += [145.0 + k] + [146.0 + k] * 29
+        bars = series(base, [100_000] * len(base))
+        bars = [(d, o, h, l, c, 300_000 if c in (145.0 + k for k in range(6)) else v) for d, o, h, l, c, v in bars]
+        res = sb.run_rule({"AAA": bars}, "breakout")
+        for name in ("usual exits: full period", "usual exits: first half", "usual exits: second half", "usual exits: before costs"):
+            self.assertIn(name, res)
 
 
 class PicksRecordTests(unittest.TestCase):
