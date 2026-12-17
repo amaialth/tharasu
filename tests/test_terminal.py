@@ -82,6 +82,38 @@ class TerminalTests(unittest.TestCase):
         self.assertIsNone(data["montecarlo"])
         self.assertEqual(data["orders"], [])
 
+    def test_histogram_and_luck_p_value(self):
+        mc = terminal.build(_db())["montecarlo"]
+        self.assertEqual(sum(mc["hist"]["counts"]), mc["paths"])
+        self.assertTrue(0 < mc["p_value"] <= 1)
+        steady = terminal.montecarlo([100.0 + (i % 3) for i in range(40)])          # a clear edge: hard to get by luck
+        noisy = terminal.montecarlo([(-1) ** i * 500.0 for i in range(40)])        # no edge at all
+        self.assertLess(steady["p_value"], 0.05)
+        self.assertGreater(noisy["p_value"], 0.2)
+
+    def test_execution_stats_and_live_slippage(self):
+        con = _db()
+        con.execute("""CREATE TABLE live_orders (id INTEGER PRIMARY KEY, trade_ref TEXT, kind TEXT, side TEXT, order_type TEXT,
+                       status TEXT, filled_qty INTEGER, avg_price REAL)""")
+        con.execute("INSERT INTO live_orders VALUES (1,'equity:5','ENTRY','BUY','MARKET','COMPLETE',1,300.3)")   # paper entry 300
+        con.execute("INSERT INTO live_orders VALUES (2,'equity:9','ENTRY','BUY','MARKET','OPEN',0,0)")
+        ex = terminal.build(con)["execution_stats"]
+        self.assertEqual((ex["answers"], ex["p50_ms"], ex["max_ms"]), (1, 245, 245))
+        self.assertEqual(ex["waiting"], 1)
+        self.assertEqual((ex["live_fills"], ex["slippage_bps"]), (1, 10.0))      # paid 0.30 over 300 = 10 bps
+
+    def test_latest_signal_and_strategy_record(self):
+        sig = terminal.build(_db())["signal"]
+        self.assertEqual((sig["book"], sig["status"], sig["entry"]), ("options", "open", 100))
+        self.assertEqual(sig["record"]["trades"], 0)                               # no closed options trades yet
+
+    def test_order_book_summary(self):
+        b = terminal.books({"ITC.NSE": {"bids": [[299.9, 300], [299.85, 100]], "asks": [[300.0, 100], [300.05, 100]], "ts": 1}})["ITC.NSE"]
+        self.assertEqual(b["spread"], 0.1)
+        self.assertEqual(b["imbalance"], round((400 - 200) / 600, 3))
+        self.assertEqual(b["micro"], round((300.0 * 300 + 299.9 * 100) / 400, 2))   # leans toward the offer: more size bid
+        self.assertEqual(terminal.books({"X": {"bids": [], "asks": [[1, 1]]}}), {})
+
 
 if __name__ == "__main__":
     unittest.main()
