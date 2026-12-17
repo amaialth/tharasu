@@ -1,0 +1,140 @@
+"""Swing backtest (backend/swing_backtest.py) on made-up daily bars: signals, fills, exits, limits and costs."""
+
+import sqlite3
+import unittest
+from datetime import date, timedelta
+
+from backend import swing_backtest as sb
+
+
+def days(n, start=date(2024, 1, 1)):
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def series(closes, vols=None, spread=1.0, opens=None, highs=None, lows=None):
+    ds = days(len(closes))
+    vols = vols or [100_000] * len(closes)
+    return [(ds[i], (opens or closes)[i], (highs[i] if highs else closes[i] + spread), (lows[i] if lows else closes[i] - spread),
+             closes[i], vols[i]) for i in range(len(closes))]
+
+
+def uptrend_then(tail, n=90, start=100.0, step=0.5):
+    return [start + step * i for i in range(n)] + tail
+
+
+class SignalTests(unittest.TestCase):
+    def test_breakout_needs_a_new_high_and_volume(self):
+        closes = uptrend_then([], 80) + [139.0] * 10 + [145.0]
+        vols = [100_000] * 90 + [200_000]
+        bars = series(closes, vols)
+        self.assertIn(bars[-1][0], sb.signals(bars, "breakout"))
+        quiet = series(closes, [100_000] * 91)
+        self.assertNotIn(bars[-1][0], sb.signals(quiet, "breakout"))
+
+    def test_pullback_needs_an_uptrend_and_a_sharp_dip(self):
+        closes = uptrend_then([142.0, 140.0])                 # two down days after a steady rise, still above the 50-day average
+        bars = series(closes)
+        self.assertIn(bars[-1][0], sb.signals(bars, "pullback"))
+        falling = series([200 - 0.5 * i for i in range(90)] + [150.0, 146.0, 143.0])
+        self.assertEqual(sb.signals(falling, "pullback"), {})
+
+    def test_rsi_and_sma(self):
+        self.assertEqual(sb.sma([1, 2, 3, 4], 2), [None, 1.5, 2.5, 3.5])
+        r = sb.rsi([1, 2, 3, 4, 5, 6], 2)
+        self.assertEqual(r[-1], 100.0)
+
+
+class SimulationTests(unittest.TestCase):
+    def breakout_data(self, after):
+        """A breakout signal on bar 90; `after` is a list of (open, high, low, close) for the following days."""
+        closes = uptrend_then([], 80) + [139.0] * 10 + [145.0]
+        vols = [100_000] * 90 + [300_000]
+        bars = series(closes, vols, spread=0.5)
+        ds = days(len(bars) + len(after))
+        for j, (o, h, l, c) in enumerate(after):
+            bars.append((ds[len(closes) + j], o, h, l, c, 100_000))
+        return {"AAA": bars}
+
+    def test_entry_at_next_open_sized_by_risk_and_target_hit(self):
+        data = self.breakout_data([(146, 147, 145.5, 146.5), (147, 170, 146.8, 168)])
+        cfg = sb.Config(rule="breakout", slippage=0.0, costs=False)
+        (t,) = sb.simulate(data, cfg)
+        self.assertEqual((t.entry, t.reason), (146.0, "target"))
+        risk = t.entry - t.stop
+        self.assertEqual(t.qty, int(min(2000 / risk, 100_000 / 146.0)))
+        self.assertAlmostEqual(t.exit, round(t.entry + 2 * risk, 2), places=1)
+        self.assertGreater(t.net, 0)
+
+    def test_gap_below_stop_exits_at_the_open(self):
+        data = self.breakout_data([(146, 146.5, 145.5, 146), (120, 121, 119, 120)])
+        (t,) = sb.simulate(data, sb.Config(rule="breakout", slippage=0.0, costs=False))
+        self.assertEqual((t.reason, t.exit), ("stop (gap)", 120))
+
+    def test_day_touching_stop_and_target_counts_as_the_stop(self):
+        data = self.breakout_data([(146, 146.5, 145.8, 146), (146, 190, 100, 150)])
+        (t,) = sb.simulate(data, sb.Config(rule="breakout", slippage=0.0, costs=False))
+        self.assertEqual(t.reason, "stop")
+
+    def test_time_exit_after_ten_days(self):
+        flat = [(146.2, 146.6, 145.9, 146.3)] * 12
+        data = self.breakout_data([(146, 146.5, 145.8, 146.2)] + flat)
+        (t,) = sb.simulate(data, sb.Config(rule="breakout", slippage=0.0, costs=False))
+        self.assertEqual((t.reason, t.held), ("time", 10))
+
+    def test_costs_and_slippage_reduce_net(self):
+        data = self.breakout_data([(146, 147, 145.5, 146.5), (147, 170, 146.8, 168)])
+        (free,) = sb.simulate(data, sb.Config(rule="breakout", slippage=0.0, costs=False))
+        (paid,) = sb.simulate(data, sb.Config(rule="breakout"))
+        self.assertLess(paid.net, free.net)
+        self.assertLess(paid.net, paid.gross)
+
+    def test_position_and_sector_limits(self):
+        one = self.breakout_data([(146, 147, 145.5, 146.5)] * 3)["AAA"]
+        data = {f"S{i}": list(one) for i in range(8)}
+        cfg = sb.Config(rule="breakout", slippage=0.0, costs=False)
+        self.assertEqual(len(sb.simulate(data, cfg)), 5)                         # 5 open positions at most
+        same = {s: "Banks" for s in data}
+        self.assertEqual(len(sb.simulate(data, cfg, sectors=same)), 2)           # 2 per sector
+
+    def test_trailing_raises_the_stop(self):
+        up = [(146 + 3 * k, 147 + 3 * k, 145.8 + 3 * k, 146.5 + 3 * k) for k in range(5)] + [(160, 160.5, 150, 151)]
+        data = self.breakout_data(up)
+        (t,) = sb.simulate(data, sb.Config(rule="breakout", slippage=0.0, costs=False, trailing=True, target_r=50))
+        self.assertEqual(t.reason, "trailing stop")
+        self.assertGreater(t.stop, t.first_stop)
+
+    def test_summary_and_halves(self):
+        rows = []
+        base = uptrend_then([], 80) + [139.0] * 10
+        for k in range(6):                                        # a breakout roughly every 30 days
+            base += [145.0 + k] + [146.0 + k] * 29
+        bars = series(base, [100_000] * len(base))
+        bars = [(d, o, h, l, c, 300_000 if c in (145.0 + k for k in range(6)) else v) for d, o, h, l, c, v in bars]
+        res = sb.run_rule({"AAA": bars}, "breakout")
+        self.assertEqual(set(res), {"full period", "first half", "second half", "exits: trailing stop", "before costs"})
+        full = res["full period"]
+        self.assertGreater(full["trades"], 0)
+        self.assertGreaterEqual(res["before costs"]["net"], full["net"])
+        self.assertEqual(full["long_short"]["short"], 0)
+        del rows
+
+
+class PicksRecordTests(unittest.TestCase):
+    def test_record_from_logged_paper_trades(self):
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.execute("CREATE TABLE paper_trades (id INTEGER PRIMARY KEY, pnl_5d_pct REAL, pnl_pct REAL)")
+        con.executemany("INSERT INTO paper_trades VALUES (?,?,?)", [(1, 2.0, None), (2, -1.0, None), (3, None, 3.0), (4, None, None)])
+        rec = sb.picks_record(con)
+        self.assertEqual((rec["trades"], rec["win_rate"], rec["avg_pct"]), (3, 66.7, 1.33))
+        self.assertIn("Not a replay", rec["note"])
+        self.assertEqual(sb.picks_record(sqlite3.connect(":memory:"))["trades"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
