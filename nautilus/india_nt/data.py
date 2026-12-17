@@ -58,7 +58,11 @@ def feed_provider() -> str:
     return value if value in ("upstox", "kite", "groww") else "upstox"
 
 
-def index_spot(key: str = "NSE_INDEX|Nifty 50", fallback: float = 26000.0) -> float:
+# Index options the node loads: (underlying, Upstox index key, strike width either side of the index price).
+OPTION_INDICES = (("NIFTY", "NSE_INDEX|Nifty 50", 1000.0), ("BANKNIFTY", "NSE_INDEX|Nifty Bank", 2500.0))
+
+
+def index_spot(key: str = "NSE_INDEX|Nifty 50", fallback: float | None = None) -> float | None:
     """Latest index price (REST last-traded price) used only to choose which option strikes to load."""
     import urllib.parse
     try:
@@ -112,9 +116,10 @@ class UpstoxInstrumentProvider(InstrumentProvider):
         for sym, (fc, key, _lot) in load_index_futures().items():
             self.add(fc)
             self.keys[fc.id] = key
-        for sym, (oc, key, _lot) in load_index_options(index_spot()).items():
-            self.add(oc)
-            self.keys[oc.id] = key
+        for underlying, index_key, width in OPTION_INDICES:
+            for sym, (oc, key, _lot) in load_index_options(index_spot(index_key), underlying, width=width).items():
+                self.add(oc)
+                self.keys[oc.id] = key
         try:                                              # broker names for shadow/live orders (backend/execution)
             from backend.execution import symbols as xs
             for iid, key in self.keys.items():

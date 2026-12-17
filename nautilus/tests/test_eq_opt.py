@@ -248,3 +248,41 @@ def test_equity_and_option_trades_record_their_strategy_and_exit_context(env):
     run_opt(op, FUT_RANGE + [("09:40", 26060, 26061)], lambda o: option_series(o, "CE", [("09:40", 100, 101), ("10:00", 130, 131), ("10:30", 165, 166)]))
     strategy, setup, mode, risk, r_mult = sql(path, "SELECT strategy, setup, exit_mode, risk, r_multiple FROM opt_paper_trades")[0]
     assert "IndexOptionsORB" in strategy and "call" in setup and mode and risk > 0 and r_mult > 0
+
+
+# ---------------- Bank Nifty options ----------------
+def test_bank_nifty_options_trade_their_own_breakout(env):
+    """A second copy of the options strategy, on Bank Nifty: monthly options only, its own range, the Bank Nifty lot."""
+    px, fs, eq, op, path = env
+    futs = load_index_futures(("BANKNIFTY",), months=1, now_ms=NOW_MS)
+    (fsym, (fc, _k, flot)), = futs.items()
+    every = load_index_options(None, "BANKNIFTY", expiries=1, width=1e9, min_days=2, now_ms=NOW_MS)
+    strikes = sorted({float(o.strike_price) for o, _k, _l in every.values()})
+    spot = strikes[len(strikes) // 2]
+    opts = load_index_options(spot, "BANKNIFTY", expiries=1, width=600, min_days=2, now_ms=NOW_MS)
+    assert opts and all(o.underlying == "BANKNIFTY" for o, _k, _l in opts.values())
+    eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
+    eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
+                  starting_balances=[Money(1_000_000, INR)], default_leverage=Decimal(1))
+    eng.add_instrument(fc)
+    for oc, _k, _l in opts.values():
+        eng.add_instrument(oc)
+    s = spot
+    data = [q(fc.id, h, b, a) for h, b, a in [("09:15", s - 0.5, s + 0.5), ("09:20", s + 99.5, s + 100.5), ("09:25", s - 100.5, s - 99.5),
+                                              ("09:29", s, s + 1), ("09:40", s + 150, s + 151)]]
+    data += option_series(opts, "CE", [("09:40", 300, 301), ("10:00", 400, 401), ("10:30", 500, 501)])
+    data.sort(key=lambda t: t.ts_init)
+    eng.add_data(data)
+    strat = op.IndexOptionsORB(op.IndexOptionsORBConfig(underlying="BANKNIFTY", order_id_tag="OPTB"))
+    eng.add_strategy(strat)
+    eng.run()
+    eng.dispose()
+    inst, und, units, why, pnl = sql(path, "SELECT instrument, underlying, units, reason, pnl FROM opt_paper_trades")[0]
+    lot = next(iter(opts.values()))[2]
+    assert inst.startswith("BANKNIFTY") and inst.endswith("CE.NFO") and und == "BANKNIFTY"
+    assert units == lot and why == "target" and pnl > 0
+
+
+def test_options_strike_centre_without_an_index_price():
+    every = load_index_options(None, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
+    assert every and len({o.strike_price for o, _k, _l in every.values()}) > 1

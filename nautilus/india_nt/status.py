@@ -73,8 +73,14 @@ class Monitor(Actor):
 
     def _strategies(self) -> list[dict]:
         out = []
+        rows: dict[str, dict] = {}
         for name, st in STRATS.items():
-            row = {"name": name, "kind": type(st).__name__, "instruments": []}
+            group = name.split(":")[0]              # e.g. the Nifty and Bank Nifty options copies share one row
+            if group in rows:
+                row = rows[group]
+            else:
+                row = rows[group] = {"name": group, "kind": type(st).__name__, "instruments": []}
+                out.append(row)
             for iid, s in getattr(st, "_st", {}).items():
                 row["instruments"].append({"id": str(iid), "phase": s.get("phase"), "hi": _num(s.get("hi")), "lo": _num(s.get("lo")),
                                            "stop": _num(s.get("stop")), "target": _num(s.get("target")), "side": str(s.get("side") or "")})
@@ -82,7 +88,6 @@ class Monitor(Actor):
                 row["instruments"].append({"id": str(st.opt or st.sig), "phase": st.phase, "hi": _num(st.hi), "lo": _num(st.lo),
                                            "stop": _num(st.stop_px) if st.phase in ("in", "closing") else None,
                                            "target": _num(st.target_px) if st.phase in ("in", "closing") else None, "side": "CALL/PUT"})
-            out.append(row)
         return out
 
     def _accounts(self) -> list[dict]:

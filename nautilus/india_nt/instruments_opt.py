@@ -1,4 +1,6 @@
-"""Nifty index options (calls and puts) as Nautilus OptionContract, from Upstox's instrument file.
+"""Index options (Nifty and Bank Nifty calls and puts) as Nautilus OptionContract, from Upstox's instrument file.
+
+Bank Nifty has monthly expiries only: NSE stopped its weekly options in November 2024 (one weekly index per exchange).
 
 Quantity in UNITS (1 lot = lot_size units), multiplier 1, premium in rupees, so P&L = premium change x units.
 Margin is set to 100% of premium (a long option costs its premium) and fees to an approximation.
@@ -23,13 +25,20 @@ OPT_MARGIN = Decimal("1.0")
 OPT_FEE = Decimal("0.0005")      # approx per side on premium: STT 0.1% on the sell side averaged, exchange, brokerage
 
 
-def load_index_options(spot: float, underlying: str = "NIFTY", expiries: int = 2, width: float = 1000.0,
+def load_index_options(spot: float | None, underlying: str = "NIFTY", expiries: int = 2, width: float = 1000.0,
                        min_days: float = 2.0, now_ms: float | None = None) -> dict[str, tuple[OptionContract, str, int]]:
-    """symbol -> (contract, Upstox key, lot) for strikes within +-width of spot, nearest `expiries` expiries >= min_days away."""
+    """symbol -> (contract, Upstox key, lot) for strikes within +-width of spot, nearest `expiries` expiries >= min_days away.
+
+    With no spot (the index price couldn't be read), the middle listed strike of the nearest expiry stands in: the
+    exchange lists strikes around the money, so that is close enough to choose which strikes to load."""
     now_ms = time.time() * 1000 if now_ms is None else now_ms
     rows = [r for r in instrument_rows() if r.get("segment") == "NSE_FO" and r.get("instrument_type") in ("CE", "PE")
-            and r.get("underlying_symbol") == underlying and r["expiry"] > now_ms + min_days * 86400_000
-            and abs(float(r["strike_price"]) - spot) <= width]
+            and r.get("underlying_symbol") == underlying and r["expiry"] > now_ms + min_days * 86400_000]
+    if spot is None and rows:
+        first = min(r["expiry"] for r in rows)
+        strikes = sorted(float(r["strike_price"]) for r in rows if r["expiry"] == first)
+        spot = strikes[len(strikes) // 2]
+    rows = [r for r in rows if spot is not None and abs(float(r["strike_price"]) - spot) <= width]
     exps = sorted({r["expiry"] for r in rows})[:expiries]
     out = {}
     for r in rows:
