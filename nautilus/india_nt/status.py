@@ -71,6 +71,15 @@ class Monitor(Actor):
         self.clock.set_timer("status", timedelta(seconds=self.config.interval_seconds), callback=lambda _e: self._write())
         self._write()
 
+    def _last(self, iid) -> float | None:
+        """Mid of the latest quote the node holds for an instrument, for the Terminal view's price charts."""
+        try:
+            from nautilus_trader.model.identifiers import InstrumentId
+            q = self.cache.quote_tick(iid if not isinstance(iid, str) else InstrumentId.from_str(iid))
+            return _num((float(q.bid_price) + float(q.ask_price)) / 2) if q else None
+        except Exception:                                      # noqa: BLE001
+            return None
+
     def _strategies(self) -> list[dict]:
         out = []
         rows: dict[str, dict] = {}
@@ -83,11 +92,14 @@ class Monitor(Actor):
                 out.append(row)
             for iid, s in getattr(st, "_st", {}).items():
                 row["instruments"].append({"id": str(iid), "phase": s.get("phase"), "hi": _num(s.get("hi")), "lo": _num(s.get("lo")),
-                                           "stop": _num(s.get("stop")), "target": _num(s.get("target")), "side": str(s.get("side") or "")})
+                                           "stop": _num(s.get("stop")), "target": _num(s.get("target")), "side": str(s.get("side") or ""),
+                                           "last": self._last(iid)})
             if hasattr(st, "phase") and not hasattr(st, "_st"):          # options strategy keeps one state
                 row["instruments"].append({"id": str(st.opt or st.sig), "phase": st.phase, "hi": _num(st.hi), "lo": _num(st.lo),
                                            "stop": _num(st.stop_px) if st.phase in ("in", "closing") else None,
-                                           "target": _num(st.target_px) if st.phase in ("in", "closing") else None, "side": "CALL/PUT"})
+                                           "target": _num(st.target_px) if st.phase in ("in", "closing") else None, "side": "CALL/PUT",
+                                           "last": self._last(st.sig) if st.sig else None,
+                                           "signal": str(st.sig) if st.sig else None})
         return out
 
     def _accounts(self) -> list[dict]:

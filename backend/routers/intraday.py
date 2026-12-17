@@ -173,6 +173,15 @@ def live():
     return {"running": age < 15, "age": round(age, 1), "snapshot": snap}
 
 
+@router.get("/terminal")
+def terminal():
+    """Everything Mission control's Terminal view shows, in one read (backend/terminal.py). Read-only."""
+    from backend import terminal as term
+
+    with get_db() as conn:
+        return term.build(conn)
+
+
 @router.get("/positions")
 def positions():
     """Open paper positions from the three books, marked with the node's live prices.

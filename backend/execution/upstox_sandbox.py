@@ -159,7 +159,7 @@ def _mark(row_id: int, status: str, message: str, order_id: str | None = None) -
 
     with _db() as c:
         c.execute("UPDATE shadow_orders SET sandbox_status=?, sandbox_message=?, sandbox_order_id=?, sandbox_ts=? WHERE id=?",
-                  (status, message, order_id, datetime.now(timezone.utc).isoformat(timespec="seconds"), row_id))
+                  (status, message, order_id, datetime.now(timezone.utc).isoformat(timespec="milliseconds"), row_id))
 
 
 def _stop_sandbox_id(trade_ref: str) -> str | None:
