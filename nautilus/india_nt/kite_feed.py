@@ -36,6 +36,7 @@ CURRENCY_SEGMENTS = {3, 6}                           # CDS, BCD
 CACHE_DIR = Path(os.path.expanduser("~/.tradingagents/cache"))
 
 Row = tuple[float, float, int, int, int]             # bid, ask, bid_qty, ask_qty, last trade time (ms)
+LAST_DEPTH: dict[int, tuple[list, list]] = {}        # token -> (5 bids, 5 offers) as [price, qty], from full packets
 
 
 def ws_url(api_key: str, access_token: str) -> str:
@@ -107,6 +108,9 @@ def _row(pkt: bytes) -> tuple[int, Row] | None:
         bp, ap = _price(b_px, token), _price(a_px, token)
         if bp > 0 and ap > 0 and bp <= ap:
             bid, ask, bq, aq = bp, ap, max(int(b_qty), 1), max(int(a_qty), 1)
+        levels = [struct.unpack_from(">IIHH", pkt, 64 + i * 12) for i in range(10)]
+        LAST_DEPTH[token] = ([[_price(p, token), int(q)] for q, p, _o, _x in levels[:5] if p > 0],
+                             [[_price(p, token), int(q)] for q, p, _o, _x in levels[5:] if p > 0])
     return token, (bid, ask, bq, aq, ltt_ms)
 
 

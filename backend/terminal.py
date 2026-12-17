@@ -8,6 +8,9 @@ status snapshot and the alert log. Nothing here is modelled or invented. Read-on
   montecarlo the closed trades' P&L resampled with replacement (a bootstrap): percentile bands of where the same
              number of trades could have ended, against the realised path
   orders     the latest order steps (shadow, sandbox, live) with how long the broker took to answer
+  execution  median and slowest broker answer, orders still waiting, and live fills against the paper fill
+  signal     the newest trade the strategies took: setup, levels, result, and that strategy's record
+  books      the feed's top 5 bids and offers per instrument, with spread, size imbalance and micro-price
   fills      the latest trades opened and closed, all books
   log        one timeline of entries, exits, order outcomes and alerts
   system     the node's feed and strategy state, execution modes and the live checks
@@ -93,7 +96,11 @@ def stats(closed: list[dict]) -> dict:
 
 
 def montecarlo(pnls: list[float], paths: int = 400, points: int = 60, seed: int = 7) -> dict | None:
-    """Bootstrap the closed trades: `paths` sequences of the same length drawn with replacement from their P&L."""
+    """Bootstrap the closed trades: `paths` sequences of the same length drawn with replacement from their P&L.
+
+    Also: a histogram of where the paths ended, and a p-value for "the realised total is just luck": the same bootstrap
+    run on the P&L with its mean taken out (so the true edge is zero), counting how often that reaches the realised total.
+    """
     n = len(pnls)
     if n < 5:
         return None
@@ -117,9 +124,75 @@ def montecarlo(pnls: list[float], paths: int = 400, points: int = 60, seed: int 
         run += p
         if i in at_step:
             realised.append(round(run, 2))
+    total = sum(pnls)
+    mean = total / n
+    centred = [p - mean for p in pnls]
+    beat = 0
+    for _ in range(paths):
+        if sum(centred[rng.randrange(n)] for _ in range(n)) >= total:
+            beat += 1
+    lo, hi = min(finals), max(finals)
+    bins = 20
+    width = (hi - lo) / bins or 1.0
+    counts = [0] * bins
+    for f in finals:
+        counts[min(bins - 1, int((f - lo) / width))] += 1
     return {"paths": paths, "trades": n, "steps": steps,
             **{f"p{p}": [pct(at_step[s], p) for s in steps] for p in (5, 25, 50, 75, 95)},
-            "realised": realised, "p_positive": round(sum(1 for f in finals if f > 0) / paths, 3)}
+            "realised": realised, "p_positive": round(sum(1 for f in finals if f > 0) / paths, 3),
+            "hist": {"lo": round(lo, 2), "width": round(width, 2), "counts": counts},
+            "p_value": round((beat + 1) / (paths + 1), 3)}
+
+
+def execution_stats(conn, orders: list[dict], trades: list[dict]) -> dict:
+    """How fast and how well orders went: broker answer times, what is still waiting, live fill vs paper fill."""
+    ms = sorted(o["answer_ms"] for o in orders if o.get("answer_ms") is not None)
+    waiting = sum(1 for o in orders if o.get("live") == "queued" or o.get("sandbox") == "queued")
+    waiting += len(_q(conn, "SELECT 1 FROM live_orders WHERE status IN ('OPEN','PUT ORDER REQ RECEIVED','VALIDATION PENDING',"
+                            "'OPEN PENDING','MODIFY PENDING') AND order_type='MARKET'"))
+    paper = {f"{t['book']}:{t['id']}": t for t in trades}
+    slips = []
+    for r in _q(conn, "SELECT trade_ref, side, avg_price FROM live_orders WHERE kind='ENTRY' AND filled_qty>0 AND avg_price>0 "
+                      "ORDER BY id DESC LIMIT 50"):
+        t = paper.get(r["trade_ref"])
+        if not t or not t.get("entry_price"):
+            continue
+        diff = (float(r["avg_price"]) - float(t["entry_price"])) * (1 if r["side"] == "BUY" else -1)   # + means live paid more
+        slips.append(diff / float(t["entry_price"]) * 10_000)
+    return {"answers": len(ms), "p50_ms": ms[len(ms) // 2] if ms else None,
+            "p90_ms": ms[min(len(ms) - 1, int(len(ms) * 0.9))] if ms else None, "max_ms": ms[-1] if ms else None,
+            "waiting": waiting, "live_fills": len(slips),
+            "slippage_bps": round(sum(slips) / len(slips), 1) if slips else None}
+
+
+def latest_signal(trades: list[dict]) -> dict | None:
+    """The newest trade any strategy took, with its levels, how it ended (or stands), and that strategy's record."""
+    entered = [t for t in trades if t.get("entry_ts")]
+    if not entered:
+        return None
+    t = max(entered, key=lambda x: _parse(x.get("entry_ts")) or 0)
+    same = [x for x in trades if x.get("strategy") == t.get("strategy") and x.get("status") == "closed"]
+    return {"book": t["book"], "instrument": t.get("instrument"), "strategy": t.get("strategy"), "setup": t.get("setup"),
+            "side": t.get("side"), "entry_ts": t.get("entry_ts"), "entry": t.get("entry_price"), "stop": t.get("stop"),
+            "target": t.get("target"), "or_high": t.get("or_high"), "or_low": t.get("or_low"), "status": t.get("status"),
+            "exit": t.get("exit_price"), "reason": t.get("reason"), "pnl": t.get("pnl"),
+            "record": {"trades": len(same), "wins": sum(1 for x in same if (x.get("pnl") or 0) > 0),
+                       "net": round(sum(float(x.get("pnl") or 0) for x in same), 2)}}
+
+
+def books(depth: dict | None) -> dict:
+    """The feed's top levels per instrument, with spread, size imbalance and micro-price (the size-weighted mid)."""
+    out = {}
+    for iid, d in (depth or {}).items():
+        bids, asks = d.get("bids") or [], d.get("asks") or []
+        if not bids or not asks:
+            continue
+        bq, aq = sum(q for _, q in bids), sum(q for _, q in asks)
+        (b0, q0), (a0, q1) = bids[0], asks[0]
+        out[iid] = {"bids": bids, "asks": asks, "ts": d.get("ts"), "spread": round(a0 - b0, 2),
+                    "imbalance": round((bq - aq) / (bq + aq), 3) if bq + aq else None,
+                    "micro": round((a0 * q0 + b0 * q1) / (q0 + q1), 2) if q0 + q1 else None}
+    return out
 
 
 def _orders(conn, limit: int = 40) -> list[dict]:
@@ -197,6 +270,9 @@ def build(conn) -> dict:
         execution = None
     return {
         "generated": time.time(),
+        "execution_stats": execution_stats(conn, orders, trades),
+        "signal": latest_signal(trades),
+        "books": books((snap or {}).get("depth")),
         "stats": stats(closed),
         "by_book": {b: stats([t for t in closed if t["book"] == b]) | {"equity": None} for b in TABLES},
         "montecarlo": montecarlo([float(t.get("pnl") or 0) for t in closed]),

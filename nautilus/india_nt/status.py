@@ -21,6 +21,7 @@ PATH = Path("~/.tradingagents/live_status.json").expanduser()
 FEED: dict = {"connected": False, "ticks": 0, "last_tick": None, "instruments": 0, "since": None, "reconnects": 0,
         "last_error": None, "last_error_status": None, "last_error_at": None, "source": "websocket", "poll_interval": None, "provider": "upstox"}
 STRATS: dict = {}          # name -> strategy object
+DEPTH: dict = {}           # instrument id -> {"bids": [[price, qty], ...], "asks": [...], "ts"}: the feed's top 5 levels
 # Instrument -> (trade table, strategy name) while a strategy holds a position or an order in it. The sandbox venue nets positions per
 # instrument across strategies, so two strategies in one stock would close each other's trades: only one may hold it at a time.
 CLAIMS: dict = {}
@@ -131,6 +132,7 @@ class Monitor(Actor):
                     "age": None if not FEED["last_tick"] else round(now - FEED["last_tick"], 1)},
                     "instruments_loaded": len(self.cache.instruments()), "strategies": self._strategies(), "accounts": self._accounts(),
                     "positions": positions, "orders": orders,
+                    "depth": dict(list(DEPTH.items())[-60:]),
                     "counts": {"orders_total": self.cache.orders_total_count(), "positions_total": self.cache.positions_total_count()}}
             PATH.parent.mkdir(parents=True, exist_ok=True)
             tmp = PATH.with_suffix(".tmp")

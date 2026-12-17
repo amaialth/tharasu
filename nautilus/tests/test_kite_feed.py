@@ -137,3 +137,12 @@ def test_error_body_shows_kites_json_not_a_bytearray_repr():
 
     msg = kite_feed.describe(Err(), "tok")["message"]
     assert "Authentication failed." in msg and "bytearray" not in msg
+
+
+def test_full_packet_keeps_five_levels_for_the_order_book_panel():
+    kite_feed.LAST_DEPTH.clear()
+    pkt = _full(TOKEN_EQ, 52_05, bids=[(6917, 52_00, 20), (300, 51_95, 2)], asks=[(4100, 52_10, 9), (50, 52_15, 1), (75, 52_20, 1)])
+    kite_feed.decode(_message(pkt))
+    bids, asks = kite_feed.LAST_DEPTH[TOKEN_EQ]
+    assert bids == [[52.0, 6917], [51.95, 300]]
+    assert asks == [[52.1, 4100], [52.15, 50], [52.2, 75]]

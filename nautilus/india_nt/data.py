@@ -75,6 +75,10 @@ def index_spot(key: str = "NSE_INDEX|Nifty 50", fallback: float | None = None) -
         return fallback
 
 
+# The feed's top 5 bid and offer levels per instrument key, noted while decoding, for the Terminal's order book panel.
+LAST_DEPTH: dict[str, tuple[list, list]] = {}
+
+
 def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
     """Protobuf FeedResponse -> {instrument_key: (bid, ask, bid_qty, ask_qty, ltt_ms)}. Skips feeds with no price."""
     from upstox_client.feeder.proto import MarketDataFeedV3_pb2 as pb
@@ -93,6 +97,8 @@ def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
             q = levels[0]
             if q.bidP > 0 and q.askP > 0 and q.bidP <= q.askP:
                 bid, ask, bq, aq = float(q.bidP), float(q.askP), max(int(q.bidQ), 1), max(int(q.askQ), 1)
+            LAST_DEPTH[key] = ([[float(l.bidP), int(l.bidQ)] for l in list(levels)[:5] if l.bidP > 0],
+                               [[float(l.askP), int(l.askQ)] for l in list(levels)[:5] if l.askP > 0])
         out[key] = (bid, ask, bq, aq, int(ltpc.ltt or 0))
         if feed.HasField("fullFeed"):
             volume.note(key, feed.fullFeed.marketFF.vtt)
@@ -292,6 +298,9 @@ class UpstoxDataClient(LiveMarketDataClient):
         for key, row in rows.items():
             iid = self._by_key.get(key)
             self._emit_volume(key, iid, now)
+            depth = LAST_DEPTH.pop(key, None)
+            if depth is not None and iid is not None:
+                status.DEPTH[str(iid)] = {"bids": depth[0], "asks": depth[1], "ts": time.time()}
             if iid is None or self._last.get(key) == row:
                 continue
             self._last[key] = row
@@ -423,6 +432,10 @@ class KiteDataClient(UpstoxDataClient):
                         raw = await asyncio.wait_for(ws.recv(), timeout=30)
                         if isinstance(raw, bytes):
                             rows = kite_feed.decode(raw)
+                            for t in list(kite_feed.LAST_DEPTH):
+                                book = kite_feed.LAST_DEPTH.pop(t)
+                                if t in self._key_of:
+                                    LAST_DEPTH[self._key_of[t]] = book
                             self._on_rows({self._key_of[t]: row for t, row in rows.items() if t in self._key_of}, "feed")
                         else:
                             self._on_text(raw)
