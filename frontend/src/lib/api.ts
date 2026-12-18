@@ -205,6 +205,9 @@ export const getIntradayBacktests = () => fetchAPI(`/api/intraday/backtests`);
 export const updateIntradayRule = (key: string, value: string) =>
   fetchAPI(`/api/intraday/rules`, { method: "PUT", body: JSON.stringify({ key, value }) });
 export const getIntradayWatchlist = () => fetchAPI(`/api/intraday/watchlist`);
+export const getSwingPaperSummary = () => fetchAPI(`/api/swing-paper/summary`);
+export const setSwingPaperEnabled = (enabled: boolean) =>
+  fetchAPI(`/api/swing-paper/enabled`, { method: "PUT", body: JSON.stringify({ enabled }) });
 export const refreshIntradayWatchlist = () => fetchAPI(`/api/intraday/watchlist/refresh`, { method: "POST" });
 // Execution modes and shadow orders (phase 1: nothing is sent to a broker).
 export const getExecutionStatus = () => fetchAPI(`/api/execution/status`);

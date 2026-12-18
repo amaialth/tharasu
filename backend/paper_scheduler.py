@@ -194,10 +194,11 @@ def _once(key: str, token: str) -> bool:
 
 
 VERDICT_SNAPSHOT_AT = dtime(15, 45)
+SWING_PAPER_AT = dtime(16, 0)          # after the close, when Yahoo has today's daily bar
 
 
 def periodic(now: datetime) -> list[str]:
-    """Daily verdict snapshot (15:45 IST), Friday weekly review (17:15 IST) and
+    """Daily verdict snapshot (15:45 IST), swing paper book (16:00 IST), Friday weekly review (17:15 IST) and
     first-trading-day-of-month safety check (17:00 IST)."""
     from backend import paper_review
     from tradingagents.utils.market_calendar import is_trading_day
@@ -222,6 +223,8 @@ def periodic(now: datetime) -> list[str]:
     if first and now.time() >= dtime(17, 0) and _once("paper_safety_last", day.strftime("%Y-%m")):
         notify(paper_review.safety_check())
         sent.append("safety_check")
+    if now.time() >= SWING_PAPER_AT and swing_paper_step(day):
+        sent.append("swing_paper")
     # Score AI analyses nobody logged a P&L for (5 trading days on), once a day.
     if now.time() >= dtime(16, 0) and _once("analysis_outcomes_last", day.isoformat()):
         from backend.analysis_outcomes import auto_log_outcomes
@@ -229,6 +232,27 @@ def periodic(now: datetime) -> list[str]:
         auto_log_outcomes()
         sent.append("analysis_outcomes")
     return sent
+
+
+def swing_paper_step(day: date) -> bool:
+    """Swing paper book (backend/swing_paper.py): replay today's daily bar after the close, once a day. Marked done only
+    on success, so a failed fetch is tried again on the next 15-minute tick. Never raises: it must not stop the other jobs."""
+    try:
+        from backend import swing_paper
+        from backend.db import get_setting, set_setting
+
+        if get_setting("swing_paper_ran") == day.isoformat():
+            return False
+        res = swing_paper.run_today()
+        if res.get("error"):
+            return True
+        set_setting("swing_paper_ran", day.isoformat())
+        if res.get("opened") or res.get("closed"):
+            notify("Swing paper book " + day.isoformat() + "\n" + "\n".join(
+                [f"opened {x}" for x in res.get("opened", [])] + [f"closed {x}" for x in res.get("closed", [])]))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def missed_days(today: date, lookback: int = 7) -> list[str]:

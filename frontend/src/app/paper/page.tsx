@@ -5,6 +5,7 @@ import SimulationPage from "../simulation/page";
 import BacktestPage from "../backtest/page";
 import { IntradayPanel } from "@/components/paper/IntradayPanel";
 import { NautilusBacktests } from "@/components/paper/NautilusBacktests";
+import { SwingPaperBook } from "@/components/paper/SwingPaperBook";
 
 export default function PaperHub() {
   return (
@@ -14,6 +15,7 @@ export default function PaperHub() {
       tabs={[
         { id: "book", label: "Stock book", content: <SimulationPage /> },
         { id: "intraday", label: "Intraday: futures, equity, options", content: <IntradayPanel /> },
+        { id: "swing", label: "Swing paper test", content: <SwingPaperBook /> },
         { id: "backtests", label: "Strategy backtests", content: <NautilusBacktests /> },
         { id: "ai", label: "AI backtest (paid)", content: <BacktestPage /> },
       ]}
