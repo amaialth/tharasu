@@ -17,7 +17,7 @@ type Snap = {
 type Live = { running: boolean; age?: number; snapshot: Snap | null };
 
 const rs = (n: number | null | undefined) => (n == null ? "-" : `Rs ${Math.round(n).toLocaleString("en-IN")}`);
-const NAMES: Record<string, string> = { IndexFutORB: "Index futures ORB", EquityIntradayORB: "Equity intraday ORB", IndexOptionsORB: "Index options ORB (Nifty, Bank Nifty)" };
+const NAMES: Record<string, string> = { IndexFutORB: "Index futures ORB", EquityIntradayORB: "Equity intraday ORB", IndexOptionsORB: "Index options ORB (Nifty, Bank Nifty)", OptionsOR30: "Options 09:45 breakout (paper test)", OptionsNoise: "Options momentum (paper test)", StocksInPlay: "Stock volume breakout (paper test)" };
 const nice = (n: string) => NAMES[n] ?? n;
 // A node started before the status fix sends Nautilus's integer PositionSide ("2", "3").
 const SIDE: Record<string, string> = { "1": "FLAT", "2": "LONG", "3": "SHORT" };
