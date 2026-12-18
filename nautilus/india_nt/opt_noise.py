@@ -6,8 +6,9 @@
   exit    at a half-hour check once price is back inside the band or across the day's average price; else 15:15
   no premium stop or target (as tested): the most a trade can lose is the premium, capped by noise_max_premium (15000)
 
-Why paper: positive only on ESTIMATED premiums, negative under harsher time-decay assumptions. Never sent to a broker.
-Settings: noise_enabled (1), noise_max_premium, noise_max_premium_banknifty (30000).
+Research-only: the options_model replay uses estimated premiums, not historical option quotes. This experimental
+strategy is not loaded by the live node. Settings: noise_enabled (0), noise_max_premium,
+noise_max_premium_banknifty (30000).
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from backend import paper_exits as px
 from india_nt import fno_store as store
 from india_nt.opt_orb import TABLE, IndexOptionsORB, IndexOptionsORBConfig
 
-px.DEFAULTS.update({"noise_enabled": "1", "noise_max_premium": "15000", "noise_max_premium_banknifty": "30000"})
+px.DEFAULTS.update({"noise_enabled": "0", "noise_max_premium": "15000", "noise_max_premium_banknifty": "30000"})
 CHECKS = tuple(dtime(h, m) for h in range(10, 15) for m in (0, 30) if (h, m) <= (14, 30))
 
 

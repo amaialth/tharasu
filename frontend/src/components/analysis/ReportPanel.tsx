@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import ReactMarkdown from "react-markdown";
+import { MarkdownContent } from "./MarkdownContent";
 
 interface Props {
   reports: Record<string, string>;
@@ -60,9 +60,7 @@ export function ReportPanel({ reports }: Props) {
           <Card>
             <CardContent className="p-4">
               <ScrollArea className="h-[350px]">
-                <div className="prose prose-sm dark:prose-invert max-w-none">
-                  <ReactMarkdown>{reports[tab.key] || ""}</ReactMarkdown>
-                </div>
+                <MarkdownContent>{reports[tab.key] || ""}</MarkdownContent>
               </ScrollArea>
             </CardContent>
           </Card>

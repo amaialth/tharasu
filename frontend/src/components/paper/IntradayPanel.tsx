@@ -63,6 +63,9 @@ const EXTRA: { title: string; about: string; switchKey: string; rules: [string, 
   { title: "VWAP pullback (equity, Upstox feed only)", switchKey: "vwap_enabled",
     about: "On a day that has stayed on one side of a sloping VWAP, enter on a touch of VWAP. Needs traded volume, which only the Upstox feed carries.",
     rules: [["vwap_touch_pct", "Touch band (%)"], ["vwap_min_above", "Share of bars on the side"], ["vwap_atr_mult", "Stop, x ATR"], ["vwap_rr", "Reward:risk"]] },
+  { title: "Stocks in Play volume breakout (equity, Upstox feed only)", switchKey: "sip_enabled",
+    about: "Picks up to three stocks with at least 3x their usual opening volume, enters the first 5-minute candle break, and uses a half-ATR stop.",
+    rules: [["sip_risk_rupees", "Risk per trade (Rs)"], ["sip_max_notional", "Max per position (Rs)"]] },
 ];
 
 // Hedges (nautilus/india_nt/hedge.py): both off until switched on, paper only, never sent to a broker.
@@ -206,8 +209,8 @@ export function IntradayPanel() {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">More strategies and breakout filters</CardTitle>
           <CardDescription>
-            All off until you turn them on. The three equity strategies trade the same 10 stocks and write to the equity book below, one strategy per
-            stock at a time. Rules were fixed before any backtest; judge each on net P&amp;L after costs over many trades, not a few.
+            Off until you turn them on. The equity extras share the equity book below with the main ORB, so only one strategy can hold a stock at
+            a time. Rules were fixed before any backtest; judge each on net P&amp;L after costs over many trades, not a few.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

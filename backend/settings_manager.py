@@ -7,8 +7,10 @@ API keys can be set via:
 Keys stored in DB are loaded into os.environ at startup so langchain clients pick them up.
 """
 
+import json
 import logging
 import os
+import urllib.request
 from backend.db import get_setting, set_setting, get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -22,6 +24,7 @@ PROVIDER_ENV_KEYS = {
     "xai": "XAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
     "qwen": "DASHSCOPE_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
 }
 
 # Provider display info
@@ -62,6 +65,16 @@ PROVIDERS_INFO = {
                 "e.g. `ollama pull qwen3`.",
         "models_deep": ["glm-4.7-flash:latest", "gpt-oss:latest", "qwen3:latest"],
         "models_quick": ["qwen3:latest", "gpt-oss:latest", "glm-4.7-flash:latest"],
+    },
+    "openrouter": {
+        "name": "OpenRouter",
+        "key_format": "sk-or-v1-...",
+        "signup_url": "https://openrouter.ai/keys",
+        "note": "Routes requests to models from multiple providers. Choose a model that supports tools. "
+                "Pricing varies by model; "
+                "the live catalog is loaded from OpenRouter. App cost estimates may not match OpenRouter billing.",
+        "models_deep": [],
+        "models_quick": [],
     },
 }
 
@@ -126,11 +139,26 @@ def _mask_key(key: str) -> str:
     return f"{prefix}...{key[-4:]}"
 
 
+def fetch_openrouter_models(key: str | None = None) -> list[str]:
+    """Fetch OpenRouter's public model catalog, optionally authenticated for key testing."""
+    headers = {"Accept": "application/json", "User-Agent": "IndianTradingAgent"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request("https://openrouter.ai/api/v1/models", headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    return [
+        model["id"]
+        for model in payload.get("data", [])
+        if model.get("id") and "tools" in model.get("supported_parameters", [])
+    ]
+
+
 def test_api_key(provider: str, key: str | None = None) -> dict:
     """Test if an API key works. Makes a minimal call to verify.
 
     Args:
-        provider: anthropic | openai | google
+        provider: anthropic | openai | google | openrouter
         key: optional — if provided, tests this key instead of saved one
     """
     # Use provided key or fall back to saved/env
@@ -173,6 +201,15 @@ def test_api_key(provider: str, key: str | None = None) -> dict:
                 contents="Say hi",
             )
             return {"ok": True, "model": "gemini-2.5-flash", "message": "API key works!"}
+
+        elif provider == "openrouter":
+            req = urllib.request.Request(
+                "https://openrouter.ai/api/v1/auth/key",
+                headers={"Accept": "application/json", "Authorization": f"Bearer {key}"},
+            )
+            with urllib.request.urlopen(req, timeout=10):
+                pass
+            return {"ok": True, "model": "OpenRouter key status", "message": "API key works!"}
 
         else:
             return {"ok": False, "error": f"Testing not implemented for {provider}"}

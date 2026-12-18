@@ -10,6 +10,7 @@ import {
   deleteApiKey,
   testApiKey,
   getOllamaModels,
+  getOpenRouterModels,
 } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,10 +54,12 @@ type ApiKeyStatus = {
 };
 // GET /api/settings/ollama/models → routers/settings.list_ollama_models()
 type OllamaModelsResponse = { reachable: boolean; models: string[]; count?: number; error?: string };
+type OpenRouterModelsResponse = { reachable: boolean; models: string[]; count?: number; error?: string };
 // POST /api/settings/api-keys/test → settings_manager.test_api_key()
 type ApiKeyTestResult = { ok: true; model: string; message: string } | { ok: false; error: string };
 type ModelSel = { deep: string; quick: string };
 type OllamaState = { reachable: boolean; models: string[]; error?: string; loading: boolean };
+type OpenRouterState = { reachable: boolean; models: string[]; error?: string; loading: boolean };
 
 export function LLMSettings() {
   const [loading, setLoading] = useState(true);
@@ -66,6 +69,7 @@ export function LLMSettings() {
   const [selected, setSelected] = useState<string>("");
   const [models, setModels] = useState<Record<string, ModelSel>>({});
   const [ollama, setOllama] = useState<OllamaState>({ reachable: false, models: [], loading: false });
+  const [openRouter, setOpenRouter] = useState<OpenRouterState>({ reachable: false, models: [], loading: false });
 
   const [keyInput, setKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
@@ -126,9 +130,35 @@ export function LLMSettings() {
     }
   }, []);
 
+  const refreshOpenRouter = useCallback(async () => {
+    setOpenRouter((s) => ({ ...s, loading: true }));
+    try {
+      const r = (await getOpenRouterModels()) as OpenRouterModelsResponse;
+      setOpenRouter({ reachable: !!r.reachable, models: r.models || [], error: r.error, loading: false });
+      if (r.reachable && r.models?.length) {
+        setModels((m) => {
+          const current = m.openrouter || { deep: "", quick: "" };
+          return {
+            ...m,
+            openrouter: {
+              deep: current.deep && r.models.includes(current.deep) ? current.deep : r.models[0],
+              quick: current.quick && r.models.includes(current.quick) ? current.quick : r.models[0],
+            },
+          };
+        });
+      }
+    } catch {
+      setOpenRouter({ reachable: false, models: [], error: "fetch failed", loading: false });
+    }
+  }, []);
+
   useEffect(() => {
     if (providers["ollama"]) refreshOllama();
   }, [providers, refreshOllama]);
+
+  useEffect(() => {
+    if (providers["openrouter"]) refreshOpenRouter();
+  }, [providers, refreshOpenRouter]);
 
   const def = saved.llm_provider;
   const cur = providers[selected];
@@ -140,8 +170,13 @@ export function LLMSettings() {
   const optionsFor = (kind: "deep" | "quick"): string[] => {
     let base: string[];
     if (selected === "ollama" && ollama.reachable && ollama.models.length) base = ollama.models;
+    else if (selected === "openrouter" && openRouter.reachable && openRouter.models.length) base = openRouter.models;
     else base = (kind === "deep" ? cur?.models_deep : cur?.models_quick) || [];
     const current = kind === "deep" ? sel.deep : sel.quick;
+    if (selected === "openrouter") {
+      if (!openRouter.reachable) return [];
+      return base.includes(current) ? [current, ...base] : base;
+    }
     return Array.from(new Set([current, ...base].filter(Boolean)));
   };
 
@@ -323,7 +358,8 @@ export function LLMSettings() {
                   <Button
                     size="sm"
                     onClick={() => persist(`${cur.name} is now your default`)}
-                    disabled={!hasKey(selected) || busy}
+                    disabled={!hasKey(selected) || busy || !sel.deep || !sel.quick ||
+                      (selected === "openrouter" && (!openRouter.reachable || !openRouter.models.length))}
                     title={hasKey(selected) ? "" : "Add a key first"}
                   >
                     {busy ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
@@ -413,6 +449,24 @@ export function LLMSettings() {
                 </>
               )}
 
+              {selected === "openrouter" && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+                  <div className="text-xs">
+                    <p>{cur.note}</p>
+                    {openRouter.loading ? (
+                      <p className="mt-1 text-muted-foreground">Loading model catalog…</p>
+                    ) : openRouter.reachable ? (
+                      <p className="mt-1 text-green-700">Showing {openRouter.models.length} model choices</p>
+                    ) : (
+                      <p className="mt-1 text-amber-700">{openRouter.error || "Model catalog unavailable; showing suggestions."}</p>
+                    )}
+                  </div>
+                  <Button size="sm" variant="outline" onClick={refreshOpenRouter} disabled={openRouter.loading}>
+                    <RefreshCw className={`h-3 w-3 ${openRouter.loading ? "animate-spin" : ""}`} />
+                  </Button>
+                </div>
+              )}
+
               {/* Model selectors */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
@@ -424,9 +478,9 @@ export function LLMSettings() {
                     onChange={(e) => setModel("deep", e.target.value)}
                     className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm"
                   >
-                    {optionsFor("deep").map((m) => (
+                    {optionsFor("deep").length ? optionsFor("deep").map((m) => (
                       <option key={m} value={m}>{m}</option>
-                    ))}
+                    )) : <option value="">No models available</option>}
                   </select>
                 </div>
                 <div>
@@ -438,9 +492,9 @@ export function LLMSettings() {
                     onChange={(e) => setModel("quick", e.target.value)}
                     className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm"
                   >
-                    {optionsFor("quick").map((m) => (
+                    {optionsFor("quick").length ? optionsFor("quick").map((m) => (
                       <option key={m} value={m}>{m}</option>
-                    ))}
+                    )) : <option value="">No models available</option>}
                   </select>
                 </div>
               </div>

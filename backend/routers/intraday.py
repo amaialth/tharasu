@@ -62,8 +62,8 @@ RULES = {
 DEFAULTS = {**px.DEFAULTS, "eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000", "eq_max_positions": "3",
             "eq_daily_loss_cap": "5000", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
             "opt_max_premium": "15000", "opt_daily_loss_cap": "8000",
-            "opt30_enabled": "1", "opt30_stop_pct": "30", "opt30_max_premium": "15000",
-            "noise_enabled": "1", "noise_max_premium": "15000", "opt30_max_premium_banknifty": "30000", "noise_max_premium_banknifty": "30000", "sip_enabled": "1", "sip_risk_rupees": "1000", "sip_max_notional": "200000",
+            "opt30_enabled": "0", "opt30_stop_pct": "30", "opt30_max_premium": "15000",
+            "noise_enabled": "0", "noise_max_premium": "15000", "opt30_max_premium_banknifty": "30000", "noise_max_premium_banknifty": "30000", "sip_enabled": "0", "sip_risk_rupees": "1000", "sip_max_notional": "200000",
             "exit_mode": "adaptive", "exit_breakeven_r": "1", "exit_trail_start_r": "1.5", "exit_trail_r": "1",
             "exit_tight_trail_r": "0.5", "exit_extend_by_r": "1", "exit_max_extensions": "2", "exit_time_stop_min": "60",
             "exit_scratch_after_r": "0.6"}

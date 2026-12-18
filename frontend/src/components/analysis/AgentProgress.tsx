@@ -23,11 +23,12 @@ const defaultAgents: Agent[] = [
 
 interface Props {
   reports: Record<string, string>;
+  debates: { bull: string; bear: string };
   signal: string | null;
   status: string;
 }
 
-export function AgentProgress({ reports, status }: Props) {
+export function AgentProgress({ reports, debates, status }: Props) {
   const reportMap: Record<string, string> = {
     "Market Analyst": "market_report",
     "Social Analyst": "sentiment_report",
@@ -36,8 +37,6 @@ export function AgentProgress({ reports, status }: Props) {
     "Research Manager": "investment_plan",
     "Trader": "trader_investment_plan",
     "Portfolio Manager": "final_trade_decision",
-    "Bull Researcher": "bull_history",
-    "Bear Researcher": "bear_history",
     "Risk Debate": "risk_aggressive_history",
   };
 
@@ -48,6 +47,8 @@ export function AgentProgress({ reports, status }: Props) {
 
     const reportKey = reportMap[agent.name];
     if (reportKey && reports[reportKey]) return "completed" as const;
+    if (agent.name === "Bull Researcher" && debates.bull.trim()) return "completed" as const;
+    if (agent.name === "Bear Researcher" && debates.bear.trim()) return "completed" as const;
     if (agent.name === "Risk Debate" && reports["risk_conservative_history"]) return "completed" as const;
     return "pending" as const;
   });

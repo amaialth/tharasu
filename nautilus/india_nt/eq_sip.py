@@ -7,7 +7,7 @@
   size      Rs 1,000 risk, at most Rs 2,00,000 a position
 
 Why paper: positive after costs in 2022-23, 2024-25 and 2026 at 0.03% slippage, negative in 2024-25 at 0.06%, and the check
-on other stocks is unfinished. These trades measure the real fills. Never sent to a broker. Settings: sip_enabled (1),
+on other stocks is unfinished. These trades measure the real fills. Never sent to a broker. Off by default. Settings: sip_enabled (0),
 sip_risk_rupees, sip_max_notional. Needs volume, which only the Upstox feed provides.
 """
 
@@ -28,7 +28,7 @@ from india_nt import signals as sg, status, volume
 from india_nt.eq_orb import EquityIntradayORB, EquityIntradayORBConfig
 from india_nt.orb_base import px, store
 
-px.DEFAULTS.update({"sip_enabled": "1", "sip_risk_rupees": "1000", "sip_max_notional": "200000"})
+px.DEFAULTS.update({"sip_enabled": "0", "sip_risk_rupees": "1000", "sip_max_notional": "200000"})
 NAME = "StocksInPlay"
 RVOL, TOP, ATR_STOP = 3.0, 3, 0.5
 OPEN, FIRST_END, PICK_AT, LAST_ENTRY = dtime(9, 15), dtime(9, 20), dtime(9, 20, 10), dtime(15, 15)

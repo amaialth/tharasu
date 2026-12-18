@@ -126,7 +126,7 @@ def run_fno(und: str, index_key: str, start: date, end: date, spread: float, rr:
 
 
 def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: float = 1.5, order: str = "convention",
-               exit_mode: str = "adaptive") -> dict:
+               exit_mode: str = "adaptive", settings: dict | None = None, allow_short: bool = True) -> dict:
     import importlib
     import backend.paper_exits as px
     import india_nt.eq_orb as eq
@@ -135,7 +135,8 @@ def run_equity(symbols, start: date, end: date, spread_pct: float = 0.0003, rr: 
     for m in (px, fs, ob, eq):
         importlib.reload(m)
     from india_nt.instruments import NSE, load_equities
-    fresh_db({"eq_rr": rr, "eq_daily_loss_cap": 10**9, "eq_max_positions": 3, "exit_mode": exit_mode})
+    fresh_db({"eq_rr": rr, "eq_daily_loss_cap": 10**9, "eq_max_positions": 3, "exit_mode": exit_mode, **(settings or {})})
+    eq.EquityIntradayORB.ALLOW_SHORT = allow_short
     eqs = load_equities(list(symbols))
     eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
     eng.add_venue(venue=NSE, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,

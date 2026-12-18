@@ -231,6 +231,13 @@ export default function SettingsPage() {
                   <td className="text-right font-medium text-green-600">Rs.0</td>
                   <td className="text-right">Varies (local GPU/CPU)</td>
                 </tr>
+                <tr>
+                  <td className="py-2">OpenRouter</td>
+                  <td className="text-right">Varies by model</td>
+                  <td className="text-right">Varies by model</td>
+                  <td className="text-right">Check OpenRouter billing</td>
+                  <td className="text-right">Varies by model</td>
+                </tr>
               </tbody>
             </table>
           </div>

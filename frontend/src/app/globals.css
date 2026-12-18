@@ -132,3 +132,104 @@
     font-family: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
   }
 }
+
+.analysis-markdown {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.analysis-markdown > :first-child {
+  margin-top: 0;
+}
+
+.analysis-markdown h1,
+.analysis-markdown h2,
+.analysis-markdown h3,
+.analysis-markdown h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.25em 0 0.5em;
+}
+
+.analysis-markdown h1 {
+  font-size: 1.35rem;
+}
+
+.analysis-markdown h2 {
+  font-size: 1.15rem;
+}
+
+.analysis-markdown h3,
+.analysis-markdown h4 {
+  font-size: 1rem;
+}
+
+.analysis-markdown p,
+.analysis-markdown ul,
+.analysis-markdown ol,
+.analysis-markdown blockquote {
+  margin: 0.65em 0;
+}
+
+.analysis-markdown ul,
+.analysis-markdown ol {
+  padding-left: 1.5rem;
+}
+
+.analysis-markdown ul {
+  list-style: disc;
+}
+
+.analysis-markdown ol {
+  list-style: decimal;
+}
+
+.analysis-markdown li + li {
+  margin-top: 0.25em;
+}
+
+.analysis-markdown strong {
+  font-weight: 700;
+}
+
+.analysis-markdown blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+  padding-left: 0.75rem;
+}
+
+.analysis-markdown table {
+  border-collapse: collapse;
+  display: block;
+  font-size: 0.8125rem;
+  max-width: 100%;
+  overflow-x: auto;
+  width: max-content;
+}
+
+.analysis-markdown th,
+.analysis-markdown td {
+  border: 1px solid var(--border);
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.analysis-markdown thead {
+  background: var(--muted);
+}
+
+.analysis-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1rem 0;
+}
+
+.analysis-markdown code {
+  background: var(--muted);
+  border-radius: 0.25rem;
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+}

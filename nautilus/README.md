@@ -30,10 +30,9 @@ Entries 09:30-14:30 IST, square-off 15:15, one trade per index per day. Report: 
 - `opt_orb.py`: buys an at-the-money Nifty CALL on an upside break or PUT on a downside break (long options only, defined risk).
   Nearest expiry at least 2 days away, premium stop -30% / target +60%, spread filter 8%, max premium Rs 15,000. Settings `opt_*`.
   No historical backtest exists for options: Upstox history does not cover expired option contracts.
-- `opt_or30.py`: a second Nifty option rule under test: 09:15-09:45 range, premium stop -30%, no target, out at 15:15, one lot.
-  Settings `opt30_*`. Never sent to a broker. Judge it on its own trades (strategy name `OptionsOR30`) before trusting it.
-- `opt_noise.py` (`noise_*`): Nifty options when price leaves its usual range for the time of day. `eq_sip.py` (`sip_*`): the 3 stocks
-  with 3x their usual opening volume, stop half the daily ATR, out at 15:15. Both are paper tests, never sent to a broker.
+- `opt_or30.py` and `opt_noise.py`: experimental options rules kept for research, disabled by default and not loaded by the live node.
+  Their historical replay uses estimated option premiums, not historical option quotes. `eq_sip.py` (`sip_*`): a volume-breakout
+  paper strategy, off by default (`sip_enabled=0`), never sent to a broker.
 - All orders go to Nautilus's sandbox venues (NFO and NSE, Rs 10 lakh each). Nothing can reach a broker.
 
 ## Exits (`backend/exit_manager.py`)

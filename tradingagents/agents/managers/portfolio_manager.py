@@ -52,6 +52,8 @@ def create_portfolio_manager(llm, memory):
 9. **Executive Summary**: Concise action plan with key risk levels
 10. **Investment Thesis**: Detailed reasoning from the debate and reflections
 
+**Formatting:** Use valid GitHub Flavored Markdown. Put each table header, separator row, and data row on its own line. Keep headings and bullet points on separate lines; if a table cannot be formatted cleanly, use labeled bullets instead.
+
 **Indian Market Risk Factors to Consider:**
 - NIFTY/BANKNIFTY trend and level (broader market context)
 - FII/DII flow direction (institutional sentiment)

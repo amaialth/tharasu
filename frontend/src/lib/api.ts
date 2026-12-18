@@ -289,6 +289,7 @@ export const saveLLMSettings = (data: { llm_provider?: string; deep_think_llm?: 
   });
 export const getProviders = () => fetchAPI(`/api/settings/providers`);
 export const getOllamaModels = () => fetchAPI(`/api/settings/ollama/models`);
+export const getOpenRouterModels = () => fetchAPI(`/api/settings/openrouter/models`);
 
 // Learning Insights
 export const getLearningInsights = () => fetchAPI(`/api/insights/`);

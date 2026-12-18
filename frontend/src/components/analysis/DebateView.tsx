@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TrendingUp, TrendingDown, Shield, Swords, Scale, type LucideIcon } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { MarkdownContent } from "./MarkdownContent";
 
 interface Props {
   bull: string;
@@ -27,9 +27,7 @@ function DebateMessage({ content, side, icon: Icon, color }: { content: string; 
             <Icon className="h-4 w-4" />
             <span className="text-xs font-semibold uppercase">{side}</span>
           </div>
-          <div className="prose prose-xs dark:prose-invert max-w-none text-sm">
-            <ReactMarkdown>{msg}</ReactMarkdown>
-          </div>
+          <MarkdownContent>{msg}</MarkdownContent>
         </div>
       ))}
     </div>

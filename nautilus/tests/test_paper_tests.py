@@ -10,6 +10,28 @@ from test_eq_opt import (BacktestEngine, BacktestEngineConfig, Decimal, DAY, Equ
 from india_nt import volume
 
 
+def test_live_node_loads_only_the_main_index_options_strategy(monkeypatch):
+    import india_nt.run_live as live
+
+    class Node:
+        def __init__(self, config):
+            self.config = config
+
+        def add_data_client_factory(self, *_args):
+            pass
+
+        def add_exec_client_factory(self, *_args):
+            pass
+
+        def build(self):
+            pass
+
+    monkeypatch.setattr(live, "TradingNode", Node)
+    node = live.build()
+    options = [s.strategy_path for s in node.config.strategies if "opt_" in s.strategy_path]
+    assert options == ["india_nt.opt_orb:IndexOptionsORB", "india_nt.opt_orb:IndexOptionsORB"]
+
+
 def engine(venue):
     eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
     eng.add_venue(venue=venue, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
@@ -25,6 +47,7 @@ def stock(sym):
 def sip_run(path, first_volumes, after):
     import india_nt.eq_sip as sip
     importlib.reload(sip)
+    sip.px.DEFAULTS["sip_enabled"] = "1"  # Research test explicitly opts into the disabled-by-default rule.
     eng = engine(NSE)
     insts, ticks, vols = {}, [], []
     for sym, vol in first_volumes.items():
@@ -49,6 +72,12 @@ def sip_run(path, first_volumes, after):
     return sql(path, "SELECT underlying, side, units, stop, reason, pnl, strategy, status FROM eq_intraday_trades ORDER BY underlying")
 
 
+def test_stocks_in_play_is_disabled_by_default():
+    import india_nt.eq_sip as sip
+    importlib.reload(sip)
+    assert sip.px.DEFAULTS["sip_enabled"] == "0"
+
+
 def test_only_the_top_three_by_opening_volume_trade_and_hold_to_close(env):
     *_, path = env
     got = sip_run(path, {"AAA": 9000, "BBB": 8000, "CCC": 7000, "DDD": 6000, "EEE": 2000},
@@ -68,6 +97,7 @@ def test_stop_is_half_the_daily_range_and_quiet_stocks_are_ignored(env):
 def noise_run(fut_quotes, option_points, sigma=0.002):
     import india_nt.opt_noise as on
     importlib.reload(on)
+    on.px.DEFAULTS["noise_enabled"] = "1"  # Research test explicitly opts into the disabled-by-default rule.
     fc, _k, _l = load_index_futures(("NIFTY",), months=1, now_ms=NOW_MS)["NIFTY29DEC26"]
     opts = load_index_options(26000.0, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
     eng = engine(NFO)

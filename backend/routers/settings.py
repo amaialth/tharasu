@@ -13,6 +13,7 @@ from backend.settings_manager import (
     get_llm_config,
     save_llm_config,
     apply_llm_config_to_default,
+    fetch_openrouter_models,
     PROVIDERS_INFO,
 )
 
@@ -122,3 +123,14 @@ def list_ollama_models():
     except Exception:
         logger.exception("Ollama model discovery failed")
         return {"reachable": False, "models": [], "error": "Ollama is unavailable."}
+
+
+@router.get("/openrouter/models")
+def list_openrouter_models():
+    """List a sample of current OpenRouter model IDs for the Settings selectors."""
+    try:
+        models = fetch_openrouter_models()
+        return {"reachable": True, "models": models, "count": len(models)}
+    except Exception:
+        logger.exception("OpenRouter model discovery failed")
+        return {"reachable": False, "models": [], "error": "OpenRouter is unavailable."}

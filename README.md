@@ -621,6 +621,7 @@ The trade table shows every shadow with its regime tag and per-horizon P&L. Rows
 - xAI Grok
 - DeepSeek
 - Qwen
+- OpenRouter (live model catalog; pricing varies by model)
 
 ---
 
