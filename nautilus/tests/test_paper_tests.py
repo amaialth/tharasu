@@ -27,6 +27,7 @@ def test_live_node_loads_only_the_main_index_options_strategy(monkeypatch):
             pass
 
     monkeypatch.setattr(live, "TradingNode", Node)
+    monkeypatch.setattr(live, "feed_provider", lambda: "upstox")   # no app database on a CI runner
     node = live.build()
     options = [s.strategy_path for s in node.config.strategies if "opt_" in s.strategy_path]
     assert options == ["india_nt.opt_orb:IndexOptionsORB", "india_nt.opt_orb:IndexOptionsORB"]

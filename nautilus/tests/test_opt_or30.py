@@ -32,7 +32,9 @@ def run(op, or30, quotes, both=False):
 
 def load(op):
     import india_nt.opt_or30 as or30
-    return importlib.reload(or30)
+    or30 = importlib.reload(or30)
+    or30.px.DEFAULTS["opt30_enabled"] = "1"     # off by default since 13931b5; these tests opt in (a stored '0' still wins)
+    return or30
 
 
 def rows(path):
