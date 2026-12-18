@@ -49,7 +49,10 @@ DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_p
             # stock book exits (backend/stock_exits.py): fixed until you choose trailing or adaptive
             "stock_exit_mode": "fixed", "stock_exit_breakeven_r": "1", "stock_exit_trail_start_r": "1.5", "stock_exit_trail_r": "1",
             "stock_exit_tight_trail_r": "0.5", "stock_exit_extend_by_r": "1", "stock_exit_max_extensions": "2",
-            "stock_exit_scratch_after_r": "0.6"}
+            "stock_exit_scratch_after_r": "0.6",
+            # intraday hedges (nautilus/india_nt/hedge.py): both off until you switch them on; paper only, never sent to a broker
+            "hedge_mkt_enabled": "0", "hedge_mkt_ratio": "1.0", "hedge_mkt_min_exposure": "300000", "hedge_mkt_max_lots": "2",
+            "hedge_opt_enabled": "0", "hedge_opt_max_cost": "5000"}
 
 
 EXITS_SCHEMA = """CREATE TABLE IF NOT EXISTS paper_exits (

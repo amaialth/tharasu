@@ -44,6 +44,11 @@ def build() -> TradingNode:
             # Bank Nifty options: same rules, its own opening range and one trade a day; monthly expiries only
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
                                      config={"order_id_tag": "OPTB", "underlying": "BANKNIFTY"}),
+            # Hedges (india_nt/hedge.py): off until switched on in Paper > Intraday (hedge_mkt_enabled, hedge_opt_enabled). Paper only.
+            ImportableStrategyConfig(strategy_path="india_nt.hedge:MarketHedge", config_path="india_nt.hedge:MarketHedgeConfig",
+                                     config={"order_id_tag": "HDG"}),
+            ImportableStrategyConfig(strategy_path="india_nt.hedge:OptionProtect", config_path="india_nt.hedge:OptionProtectConfig",
+                                     config={"order_id_tag": "PROT"}),
         ],
     )
     node = TradingNode(config=config)

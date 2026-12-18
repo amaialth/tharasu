@@ -32,6 +32,34 @@ class IntradayPositionsFeedTests(IsolatedStateTestCase, unittest.TestCase):
         (closed,) = out["closed_today"]
         self.assertEqual((closed["id"], closed["reason"], closed["extensions"]), ("futures:2", "trailing stop", 1))
 
+    def test_a_hedge_in_the_same_contract_reads_its_own_live_position(self):
+        import json
+        from backend.routers import intraday
+
+        with self.db.get_db() as conn:
+            conn.execute("""CREATE TABLE hedge_paper_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, instrument TEXT, underlying TEXT,
+                side TEXT, units INTEGER, lots INTEGER, entry_ts TEXT, entry_price REAL, stop REAL, target REAL, exit_ts TEXT,
+                exit_price REAL, reason TEXT, pnl REAL, fees REAL, status TEXT, note TEXT, strategy TEXT)""")
+            conn.execute("""INSERT INTO hedge_paper_trades (instrument, side, units, entry_ts, entry_price, status, strategy)
+                VALUES ('NIFTY29DEC26.NFO','SHORT',65, datetime('now'), 26020, 'open', 'Market hedge (Nifty futures)')""")
+        snap = {"ts": __import__("time").time(), "positions": [
+            {"id": "NIFTY29DEC26.NFO", "unrealized": 325.0, "strategy": "IndexFutORB-ORB"},
+            {"id": "NIFTY29DEC26.NFO", "unrealized": -130.0, "strategy": "MarketHedge-HDG"}]}
+        with patch.object(intraday.Path, "read_text", return_value=json.dumps(snap)):
+            out = intraday.positions()
+        by_book = {r["book"]: r for r in out["positions"]}
+        self.assertEqual(by_book["futures"]["unrealized"], 325.0)
+        self.assertEqual(by_book["hedges"]["unrealized"], -130.0)
+        self.assertIsNone(by_book["hedges"]["stop"])
+
+    def test_hedge_settings_are_off_by_default_and_validated(self):
+        from backend.routers import intraday
+
+        rules = intraday._rules()
+        self.assertEqual((rules["hedge_mkt_enabled"], rules["hedge_opt_enabled"]), ("0", "0"))
+        with self.assertRaises(intraday.HTTPException):
+            intraday.update_rule(intraday.RuleUpdate(key="hedge_mkt_ratio", value="5"))
+
 
 if __name__ == "__main__":
     unittest.main()

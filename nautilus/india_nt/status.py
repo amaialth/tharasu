@@ -125,7 +125,8 @@ class Monitor(Actor):
             self._prev = (now, FEED["ticks"])
         try:
             positions = [{"id": str(p.instrument_id), "side": _label(p.side, _POSITION_SIDE), "qty": _num(p.quantity), "entry": _num(p.avg_px_open),
-                          "unrealized": _num(self.portfolio.unrealized_pnl(p.instrument_id).as_decimal())} for p in self.cache.positions_open()]
+                          "unrealized": _num(self.portfolio.unrealized_pnl(p.instrument_id).as_decimal()),
+                          "strategy": str(p.strategy_id)} for p in self.cache.positions_open()]
             orders = [{"id": str(o.instrument_id), "side": _label(o.side, _ORDER_SIDE), "type": _label(o.order_type, _ORDER_TYPE), "qty": _num(o.quantity),
                        "status": _label(o.status, _ORDER_STATUS)} for o in self.cache.orders_open()]
             snap = {"ts": now, "pid": os.getpid(), "uptime": round(now - STARTED), "feed": {**FEED, "rate": self._rate,
