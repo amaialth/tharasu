@@ -19,6 +19,7 @@ def db(monkeypatch):
     ensure_db()
     sent = []
     monkeypatch.setattr(ps, "notify", lambda text: sent.append(text) or True)
+    monkeypatch.setattr("backend.swing_paper.run_today", lambda: {})     # no price download in these tests
     return sent
 
 
