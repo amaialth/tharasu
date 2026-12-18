@@ -41,10 +41,10 @@ def build() -> TradingNode:
             ImportableStrategyConfig(strategy_path="india_nt.extra_strategies:VwapPullbackStrategy", config_path="india_nt.extra_strategies:VwapPullbackStrategyConfig",
                                      config={"order_id_tag": "VWP"}),
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
-                                     config={"order_id_tag": "OPT"}),
+                                     config={"order_id_tag": "OPT", "preload_daily": True}),
             # Bank Nifty options: same rules, its own opening range and one trade a day; monthly expiries only
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
-                                     config={"order_id_tag": "OPTB", "underlying": "BANKNIFTY"}),
+                                     config={"order_id_tag": "OPTB", "underlying": "BANKNIFTY", "preload_daily": True}),
             # Experimental options rules (OptionsOR30 and OptionsNoise) are intentionally not loaded live.
             ImportableStrategyConfig(strategy_path="india_nt.eq_sip:StocksInPlay", config_path="india_nt.eq_sip:StocksInPlayConfig",
                                      config={"order_id_tag": "SIP", "preload_daily": True}),

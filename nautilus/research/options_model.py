@@ -1,21 +1,13 @@
-"""The app's Nifty option buying (opt_orb.py) on 2022-2026, with MODELLED option prices.
+"""Backtest the live NIFTY and BANKNIFTY option ORB with MODELLED option prices.
 
-Upstox sells expired option history only on its Plus plan and Kite has none, so premiums here are Black-Scholes on the
-real Nifty 1-minute path with yesterday's India VIX close as the volatility. That is an estimate, not traded prices:
-it ignores how volatility moves within the day and how near-expiry options really quote.
+Expired option quotes are unavailable in the configured data, so premiums are Black-Scholes estimates from each index's
+spot path and trailing 20-session realized volatility. They are not historical traded prices or implied volatility.
+The daily-trend and narrow-range gates match the live settings. Results compare both gates on and off across 2022-23,
+2024-25, and 2026. Current lot sizes are used for every year.
 
-Written down before running:
-  app        buy the at-the-money call (put) when Nifty breaks the 09:15-09:30 range up (down), 09:30-14:30, nearest
-             expiry at least 2 days away; premium stop -30%, target +60%, the app's adaptive exits; out at 15:15
-  app fixed  the same with the plain fixed stop and target
-  or30 hold  09:15-09:45 range, stop -30%, no target, held to 15:15
-  noise      the noise-band signals of research/index_holdout.py, bought as options, closed when the signal closes
-
-A row passes only if it makes money after costs in 2022-23, in 2024-25 AND in 2026.
-One lot of 65. Costs: STT 0.15% of the premium sold, exchange 0.035% of premium a side, stamp 0.003% on the buy,
-Rs 20 brokerage a side, 18% GST on brokerage and exchange, and 0.25% of premium a side for the spread.
-Nifty expiry: Thursdays to August 2025, Tuesdays after; a holiday moves it to the trading day before.
-A minute that touches both stop and target counts as the stop.
+Costs include estimated STT, exchange fees, stamp duty, brokerage, GST, and 0.25% spread per side. Expiry is modelled
+as Thursday through August 2025 and Tuesday thereafter, moved back to the prior trading day on holidays. A minute that
+touches both stop and target is resolved against the trade.
 
 Run from nautilus/:  .venv-naut/bin/python -m research.options_model
 """
@@ -23,7 +15,7 @@ from __future__ import annotations
 
 import math
 import sys
-import time
+import statistics
 from bisect import bisect_left
 from datetime import date, datetime, time as T, timedelta
 from pathlib import Path
@@ -33,9 +25,14 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import exit_manager as em
 from india_nt import history
+from india_nt import signals as sg
 from research import index_holdout as ih, orb_enhance as oe
 
-LOT, SPREAD, STOP, TARGET, MAX_PREMIUM = 65, 0.0025, 0.30, 0.60, 15000
+LOTS = {"NIFTY": 65, "BANKNIFTY": 30}
+STRIKE_STEPS = {"NIFTY": 50, "BANKNIFTY": 100}
+INDEX_KEYS = {"NIFTY": "NSE_INDEX|Nifty 50", "BANKNIFTY": "NSE_INDEX|Nifty Bank"}
+SPREAD, STOP, TARGET, MAX_PREMIUM = 0.0025, 0.30, 0.60, 15000
+FILTERS = {"trend": True, "narrow": True, "trend_days": 10, "narrow_mult": 0.4}
 history.CACHE = ih.history.CACHE
 
 
@@ -43,22 +40,6 @@ def candles(name):
     d = pd.read_csv(history.CACHE / f"{history._slug(name)}_1m.csv", header=None, names=["ts", "o", "h", "l", "c", "v"], usecols=range(6))
     d["ts"] = pd.to_datetime(d.ts, utc=True).dt.tz_convert("Asia/Kolkata")
     return d.set_index("ts").sort_index()
-
-
-def vix_closes() -> dict[date, float]:
-    """India VIX daily close."""
-    import json
-    import urllib.parse
-    import urllib.request
-    token, out = history.read_token(), {}
-    key = urllib.parse.quote("NSE_INDEX|India VIX", safe="")
-    req = urllib.request.Request(f"{history.BASE}/{key}/days/1/2026-12-16/2021-12-01",
-                                 headers={"Accept": "application/json", "User-Agent": history.UA, "Authorization": f"Bearer {token}"})
-    time.sleep(1.5)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        for c in json.load(r)["data"]["candles"]:
-            out[date.fromisoformat(c[0][:10])] = float(c[4]) / 100
-    return out
 
 
 def expiries(trading_days: list[date]) -> list[date]:
@@ -81,27 +62,47 @@ def price(spot, strike, years, vol, call, rate=0.065):
     return c if call else c - spot + strike * math.exp(-rate * years)
 
 
-def net(entry, exit_, gross_only=False):
-    gross = (exit_ - entry) * LOT
+def net(entry, exit_, lot=65, gross_only=False):
+    gross = (exit_ - entry) * lot
     if gross_only:
         return gross
-    exch = (entry + exit_) * LOT * 0.00035
-    cost = exit_ * LOT * 0.0015 + exch + entry * LOT * 0.00003 + 40 + 0.18 * (40 + exch) + SPREAD * (entry + exit_) * LOT
+    exch = (entry + exit_) * lot * 0.00035
+    cost = exit_ * lot * 0.0015 + exch + entry * lot * 0.00003 + 40 + 0.18 * (40 + exch) + SPREAD * (entry + exit_) * lot
     return gross - cost
 
 
 class Option:
-    def __init__(self, ts, spot, side, vol, exps):
+    def __init__(self, ts, spot, side, vol, exps, strike_step=50):
         d = ts.date()
         self.expiry = exps[bisect_left(exps, d + timedelta(days=2))]
         self.end = datetime.combine(self.expiry, T(15, 30), tzinfo=ts.tzinfo)
-        self.strike, self.call, self.vol = round(spot / 50) * 50, side == 1, vol
+        self.strike, self.call, self.vol = round(spot / strike_step) * strike_step, side == 1, vol
 
     def at(self, ts, spot):
         return price(spot, self.strike, (self.end - ts).total_seconds() / 86400 / 365, self.vol, self.call)
 
 
-def breakout(day, or_end, vol, exps, mode):
+def daily_context(days):
+    completed, out = [], {}
+    for d, day, *_ in days:
+        stats = sg.DailyStats()
+        stats.load(completed)
+        out[d] = stats
+        completed.append((d.isoformat(), float(day.o.iloc[0]), float(day.h.max()), float(day.l.min()), float(day.c.iloc[-1])))
+    return out
+
+
+def realized_vols(days, window=20):
+    """Annualized close-to-close volatility using only the preceding sessions."""
+    closes, out = [], {}
+    for d, day, *_ in days:
+        returns = [math.log(closes[i] / closes[i - 1]) for i in range(max(1, len(closes) - window), len(closes))]
+        out[d] = statistics.stdev(returns) * math.sqrt(252) if len(returns) >= window else None
+        closes.append(float(day.c.iloc[-1]))
+    return out
+
+
+def breakout(day, or_end, vol, exps, mode, daily_stats=None, use_filters=False, lot=65, strike_step=50):
     """(entry premium, exit premium) or None."""
     opening = day[day.index.time < or_end]
     if opening.empty:
@@ -115,10 +116,14 @@ def breakout(day, or_end, vol, exps, mode):
         return None
     ts, bar = broke.index[0], broke.iloc[0]
     side = 1 if bar.h > hi else -1
+    if use_filters:
+        allowed, _why = sg.orb_gate("BUY" if side > 0 else "SELL", daily_stats or sg.DailyStats(), hi - lo, FILTERS)
+        if not allowed:
+            return None
     level = max(hi, bar.o) if side == 1 else min(lo, bar.o)
-    opt = Option(ts, level, side, vol, exps)
+    opt = Option(ts, level, side, vol, exps, strike_step)
     entry = opt.at(ts, level)
-    if entry * LOT > MAX_PREMIUM or entry < 5:
+    if entry * lot > MAX_PREMIUM or entry < 5:
         return None
     stop, target = entry * (1 - STOP), entry * (1 + TARGET)
     rules = em.ExitRules.from_settings(lambda _k: None)
@@ -141,77 +146,35 @@ def breakout(day, or_end, vol, exps, mode):
     return entry, last
 
 
-def noise_trades(days, vols, exps):
-    """The signals of index_holdout.noise, replayed to get each trade's entry and exit times."""
-    checks = [T(h, m) for h in range(10, 15) for m in (0, 30) if (h, m) <= (14, 30)]
-    past, prev, out = [], None, []
-    for d, day, *_ in days:
-        op = day.o.iloc[0]
-        move = {t: abs(c / op - 1) for t, c in zip(day.index.time, day.c)}
-        vol = vols.get(d)
-        if len(past) >= 14 and prev is not None and vol:
-            mean, held = day.c.expanding().mean(), None
-            for ts, c in day.c.items():
-                t = ts.time()
-                if t >= T(15, 15):
-                    break
-                if t not in checks:
-                    continue
-                m = [x[t] for x in past[-14:] if t in x]
-                after = day[day.index > ts]
-                if not m or after.empty:
-                    continue
-                s = sum(m) / len(m)
-                up, dn = max(op, prev) * (1 + s), min(op, prev) * (1 - s)
-                fill_ts, fill = after.index[0], after.o.iloc[0]
-                if held and (c - (max(up, mean[ts]) if held[0] > 0 else min(dn, mean[ts]))) * held[0] < 0:
-                    out.append((d, held[2], held[1].at(fill_ts, fill)))
-                    held = None
-                want = 1 if c > up else -1 if c < dn else 0
-                if not held and want:
-                    opt = Option(fill_ts, fill, want, vol, exps)
-                    held = (want, opt, opt.at(fill_ts, fill))
-            if held:
-                late = day[day.index.time >= T(15, 15)]
-                end_ts, end = (late.index[0], late.o.iloc[0]) if len(late) else (day.index[-1], day.c.iloc[-1])
-                out.append((d, held[2], held[1].at(end_ts, end)))
-        past.append(move)
-        prev = day.c.iloc[-1]
-    return out
-
-
 def main():
-    days = oe.days_of(candles("NSE_INDEX|Nifty 50"))
-    vix = vix_closes()
-    dates = [d for d, *_ in days]
-    vols, last = {}, None
-    for d in dates:                                               # yesterday's close: known before the trade
-        vols[d] = last
-        last = vix.get(d, last)
-    exps = expiries(dates)
-    rows = {}
-    for label, or_end, mode in (("app", T(9, 30), "adaptive"), ("app fixed", T(9, 30), "fixed"), ("or30 hold", T(9, 45), "hold")):
-        out = []
-        for d, day, *_ in days:
-            r = breakout(day, or_end, vols[d], exps, mode) if vols[d] else None
-            if r:
-                out.append((d, *r))
-        rows[label] = out
-    rows["noise"] = noise_trades(days, vols, exps)
     periods = {"2022-23": (2022, 2023), "2024-25": (2024, 2025), "2026": (2026, 2026)}
-    passed = []
-    for label, trades in rows.items():
-        cells, nets = [], []
-        for p, (a, b) in periods.items():
-            sel = [(e, x) for d, e, x in trades if a <= d.year <= b]
-            r = [net(e, x) for e, x in sel]
-            gains, losses = sum(v for v in r if v > 0), -sum(v for v in r if v < 0)
-            nets.append(sum(r))
-            cells.append(f"{p}: n={len(r):4d} pf={gains / losses if losses else 0:4.2f} net={sum(r):+9,.0f} gross={sum(net(e, x, True) for e, x in sel):+9,.0f}")
-        if all(v > 0 for v in nets):
-            passed.append(label)
-        print(f"{label:9s} | " + " | ".join(cells), flush=True)
-    print("PASSED (money in all three periods):", passed or "none")
+    for symbol, key in INDEX_KEYS.items():
+        days = oe.days_of(candles(key))
+        dates = [d for d, *_ in days]
+        vols, contexts, exps = realized_vols(days), daily_context(days), expiries(dates)
+        print(f"\n{symbol}: {len(days)} sessions, {dates[0]} to {dates[-1]}", flush=True)
+        for enabled in (False, True):
+            for label, (first, last) in periods.items():
+                trades = []
+                for d, day, *_ in days:
+                    if not first <= d.year <= last or not vols[d]:
+                        continue
+                    result = breakout(day, T(9, 30), vols[d], exps, "adaptive",
+                                      daily_stats=contexts[d], use_filters=enabled,
+                                      lot=LOTS[symbol], strike_step=STRIKE_STEPS[symbol])
+                    if result:
+                        trades.append((d, *result))
+                returns = [net(entry, exit_, LOTS[symbol]) for _d, entry, exit_ in trades]
+                gains = sum(value for value in returns if value > 0)
+                losses = -sum(value for value in returns if value < 0)
+                gross = sum(net(entry, exit_, LOTS[symbol], gross_only=True)
+                            for _d, entry, exit_ in trades)
+                print(
+                    f"  filters={'on' if enabled else 'off':3s} {label}: "
+                    f"n={len(trades):4d} win={sum(value > 0 for value in returns) / len(returns) if returns else 0:.1%} "
+                    f"pf={gains / losses if losses else 0:.2f} net={sum(returns):+,.0f} gross={gross:+,.0f}",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

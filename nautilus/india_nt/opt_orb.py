@@ -4,6 +4,7 @@ One copy runs per index: Nifty, and Bank Nifty (config underlying="BANKNIFTY"; m
 its weekly options in November 2024). Each has its own opening range and one trade a day; the daily loss cap, premium
 cap and on/off switch are shared.
 Signal: the same opening-range breakout on the index's nearest future as IndexFutORB (range 09:15-09:30 IST, entries to 14:30).
+The shared daily-trend and narrow-range filters also apply; when enabled, missing history fails closed.
 Instrument: the at-the-money option of the nearest expiry that is at least 2 days away (never expiry-day contracts).
 Risk is defined: you can lose the premium paid, never more. Rules (app settings):
   opt_enabled (1), opt_lots (1), opt_stop_pct (30), opt_target_pct (60), opt_max_premium (15000 rupees per trade),
@@ -28,6 +29,7 @@ from nautilus_trader.trading.config import StrategyConfig
 from nautilus_trader.trading.strategy import Strategy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from india_nt import signals as sg                # noqa: E402
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
 from backend import exit_manager as em            # noqa: E402
@@ -47,6 +49,7 @@ class IndexOptionsORBConfig(StrategyConfig, frozen=True):
     underlying: str = "NIFTY"
     min_days: float = 2.0
     quote_wait_s: int = 30
+    preload_daily: bool = False
 
 
 class IndexOptionsORB(Strategy):
@@ -57,6 +60,8 @@ class IndexOptionsORB(Strategy):
         self.sig: InstrumentId | None = None
         self.day = None
         self.hi = self.lo = None
+        self.ds = sg.DailyStats()
+        self.gate_logged: set[str] = set()
         self.phase = "wait"                 # wait -> await_quote -> pending -> in -> closing -> done
         self.opt: InstrumentId | None = None
         self.opt_side = None
@@ -91,6 +96,11 @@ class IndexOptionsORB(Strategy):
             self.log.error("no futures contract for the options signal")
             return
         self.sig = min(futs, key=lambda i: i.expiration_ns).id
+        if self.config.preload_daily:
+            from india_nt import daily_history as dh
+            key = dh.INDEX_KEYS.get(self.config.underlying)
+            if key:
+                self.ds.load(dh.load_days(key))
         self.subscribe_quote_ticks(self.sig)
         self.log.info(f"options signal on {self.sig}")
 
@@ -112,8 +122,13 @@ class IndexOptionsORB(Strategy):
         t, day = now.time(), now.date().isoformat()
         if self.day != day:
             self.day, self.hi, self.lo, self.phase, self.opt, self.db, self.why, self.entry = day, None, None, "wait", None, None, None, None
+            self.gate_logged.clear()
         bid, ask = float(tick.bid_price), float(tick.ask_price)
         if tick.instrument_id == self.sig:
+            try:
+                self.ds.update(day, (bid + ask) / 2)
+            except Exception:                              # noqa: BLE001 - optional filter context must not break quote handling
+                pass
             if OR_START <= t < self.OR_END:
                 self.hi = ask if self.hi is None else max(self.hi, ask)
                 self.lo = bid if self.lo is None else min(self.lo, bid)
@@ -154,6 +169,10 @@ class IndexOptionsORB(Strategy):
     def _exit_rules(self) -> em.ExitRules:
         return em.ExitRules.from_settings(px.setting_raw)
 
+    def _orb_filters(self) -> dict:
+        return {"trend": px.setting("orb_filter_trend") == "1", "narrow": px.setting("orb_filter_narrow") == "1",
+                "trend_days": int(float(px.setting("orb_trend_days"))), "narrow_mult": float(px.setting("orb_narrow_mult"))}
+
     def _signal(self, bid: float, ask: float, day: str) -> None:
         cfg = self._cfg()
         rng = self.hi - self.lo
@@ -165,6 +184,16 @@ class IndexOptionsORB(Strategy):
         if px.verdict_blocks_entries(day):
             self.phase = "done"
             self.log.warning("breakout skipped: today's verdict is STAND DOWN and intraday_follow_verdict is on")
+            return
+        side = "BUY" if up else "SELL"
+        try:
+            allowed, why = sg.orb_gate(side, self.ds, rng, self._orb_filters())
+        except Exception as exc:                            # noqa: BLE001 - a broken filter must refuse the trade
+            allowed, why = False, f"filter error {exc!r}"
+        if not allowed:
+            if side not in self.gate_logged:
+                self.gate_logged.add(side)
+                self.log.info(f"{self.sig}: {side} breakout skipped by an ORB filter: {why}")
             return
         spot = (bid + ask) / 2
         now_ns = self.clock.timestamp_ns()

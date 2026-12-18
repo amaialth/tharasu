@@ -127,10 +127,11 @@ def test_equity_disabled_switch(env):
 
 
 # ---------------- options ----------------
-def run_opt(op, fut_quotes, opt_quotes_fn):
-    futs = load_index_futures(("NIFTY",), months=1, now_ms=NOW_MS)
-    fc, _k, lot = futs["NIFTY29DEC26"]
-    opts = load_index_options(26000.0, "NIFTY", expiries=1, width=300, min_days=2, now_ms=NOW_MS)
+def run_opt(op, fut_quotes, opt_quotes_fn, underlying="NIFTY", preload_daily=False):
+    futs = load_index_futures((underlying,), months=1, now_ms=NOW_MS)
+    fc, _k, lot = next(iter(futs.values()))
+    spot, width = (26000.0, 300) if underlying == "NIFTY" else (63500.0, 600)
+    opts = load_index_options(spot, underlying, expiries=1, width=width, min_days=2, now_ms=NOW_MS)
     eng = BacktestEngine(config=BacktestEngineConfig(logging=LoggingConfig(log_level="ERROR")))
     eng.add_venue(venue=NFO, oms_type=OmsType.NETTING, account_type=AccountType.MARGIN, base_currency=INR,
                   starting_balances=[Money(1_000_000, INR)], default_leverage=Decimal(1))
@@ -141,7 +142,7 @@ def run_opt(op, fut_quotes, opt_quotes_fn):
     data += opt_quotes_fn(opts)
     data.sort(key=lambda t: t.ts_init)
     eng.add_data(data)
-    strat = op.IndexOptionsORB(op.IndexOptionsORBConfig(underlying="NIFTY"))
+    strat = op.IndexOptionsORB(op.IndexOptionsORBConfig(underlying=underlying, preload_daily=preload_daily))
     eng.add_strategy(strat)
     eng.run()
     eng.dispose()
@@ -149,6 +150,60 @@ def run_opt(op, fut_quotes, opt_quotes_fn):
 
 
 FUT_RANGE = [("09:15", 25999.5, 26000.5), ("09:20", 26039.5, 26040.5), ("09:25", 25959.5, 25960.5), ("09:29", 26000, 26001)]
+BANK_FUT_RANGE = [("09:15", 63499.5, 63500.5), ("09:20", 63539.5, 63540.5), ("09:25", 63459.5, 63460.5), ("09:29", 63500, 63501)]
+
+
+def _daily_bars(closes, rng):
+    return [(f"2026-11-{i + 1:02d}", c - 1, c + rng / 2, c - rng / 2, c) for i, c in enumerate(closes)]
+
+
+def _set_settings(path, **values):
+    con = sqlite3.connect(path)
+    con.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)", values.items())
+    con.commit()
+    con.close()
+
+
+@pytest.mark.parametrize(
+    ("underlying", "opening_range", "down_break"),
+    [
+        ("NIFTY", FUT_RANGE, [("09:40", 25940, 25941)]),
+        ("BANKNIFTY", BANK_FUT_RANGE, [("09:40", 63440, 63441)]),
+    ],
+)
+def test_options_apply_the_daily_trend_filter_to_both_indices(env, monkeypatch, underlying, opening_range, down_break):
+    px, fs, eq, op, path = env
+    _set_settings(path, orb_filter_trend="1", orb_filter_narrow="0")
+    from india_nt import daily_history as dh
+
+    calls = []
+    monkeypatch.setattr(dh, "load_days", lambda key: calls.append(key) or _daily_bars([25000 + 40 * i for i in range(25)], 300))
+    run_opt(op, opening_range + down_break, lambda o: option_series(o, "PE", [("09:40", 100, 101)]),
+            underlying=underlying, preload_daily=True)
+
+    assert calls == [dh.INDEX_KEYS[underlying]]
+    assert sql(path, "SELECT 1 FROM opt_paper_trades") == []
+
+
+@pytest.mark.parametrize(
+    ("underlying", "opening_range", "down_break"),
+    [
+        ("NIFTY", FUT_RANGE, [("09:40", 25940, 25941)]),
+        ("BANKNIFTY", BANK_FUT_RANGE, [("09:40", 63440, 63441)]),
+    ],
+)
+def test_options_apply_the_narrow_range_filter_to_both_indices(env, monkeypatch, underlying, opening_range, down_break):
+    px, fs, eq, op, path = env
+    _set_settings(path, orb_filter_trend="0", orb_filter_narrow="1")
+    from india_nt import daily_history as dh
+
+    calls = []
+    monkeypatch.setattr(dh, "load_days", lambda key: calls.append(key) or _daily_bars([26000] * 25, 150))
+    run_opt(op, opening_range + down_break, lambda o: option_series(o, "PE", [("09:40", 100, 101)]),
+            underlying=underlying, preload_daily=True)
+
+    assert calls == [dh.INDEX_KEYS[underlying]]
+    assert sql(path, "SELECT 1 FROM opt_paper_trades") == []
 
 
 def option_series(opts, kind, points):

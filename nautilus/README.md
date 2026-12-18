@@ -29,7 +29,10 @@ Entries 09:30-14:30 IST, square-off 15:15, one trade per index per day. Report: 
   max Rs 2,00,000 per position, 3 open at once, daily loss cap Rs 5,000, square-off 15:15. Settings `eq_*`.
 - `opt_orb.py`: buys an at-the-money Nifty CALL on an upside break or PUT on a downside break (long options only, defined risk).
   Nearest expiry at least 2 days away, premium stop -30% / target +60%, spread filter 8%, max premium Rs 15,000. Settings `opt_*`.
-  No historical backtest exists for options: Upstox history does not cover expired option contracts.
+  The shared ORB daily-trend and narrow-range filters (`orb_filter_trend`, `orb_filter_narrow`) apply to both Nifty and Bank Nifty options;
+  when enabled, missing daily history blocks the entry.
+  `research/options_model.py` compares the main options ORB on both indices, with filters on and off. It estimates premiums from spot
+  candles and trailing realized volatility; it is not a replay of actual option quotes or fills, and uses current lot sizes historically.
 - `opt_or30.py` and `opt_noise.py`: experimental options rules kept for research, disabled by default and not loaded by the live node.
   Their historical replay uses estimated option premiums, not historical option quotes. `eq_sip.py` (`sip_*`): a volume-breakout
   paper strategy, off by default (`sip_enabled=0`), never sent to a broker.
