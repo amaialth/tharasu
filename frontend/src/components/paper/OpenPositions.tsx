@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 
 type Pos = {
-  book: string; instrument: string; side: "LONG" | "SHORT"; units: number; entry: number; mark: number | null; stop: number | null; target: number | null;
+  id: string; book: string; instrument: string; side: "LONG" | "SHORT"; units: number; entry: number; mark: number | null; stop: number | null; target: number | null;
   unrealized: number | null; pnl_pct?: number; to_stop_pct?: number; to_target_pct?: number; entry_ts: string | null; tracked: boolean;
 };
 type Data = { live: boolean; age: number | null; positions: Pos[]; unrealized_total: number; realised_today: Record<string, number>; realised_total: number };
@@ -14,7 +14,7 @@ type Data = { live: boolean; age: number | null; positions: Pos[]; unrealized_to
 const rs = (n: number | null | undefined) => (n == null ? "-" : `${n < 0 ? "-" : n > 0 ? "+" : ""}Rs ${Math.abs(Math.round(n)).toLocaleString("en-IN")}`);
 const px = (n: number | null | undefined) => (n == null ? "-" : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const col = (n: number | null | undefined) => ((n ?? 0) < 0 ? "text-red-500" : (n ?? 0) > 0 ? "text-green-500" : "");
-const BOOK: Record<string, string> = { futures: "Futures", equity: "Equity", options: "Options" };
+const BOOK: Record<string, string> = { futures: "Futures", equity: "Equity", options: "Options", hedges: "Hedge" };
 const name = (id: string) => id.replace(/\.(NSE|NFO)$/, "");
 const time = (ts: string | null) => (ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "-");
 
@@ -59,7 +59,7 @@ export function OpenPositions() {
               </thead>
               <tbody>
                 {d.positions.map((p) => (
-                  <tr key={p.book + p.instrument} className="border-t border-border">
+                  <tr key={p.id} className="border-t border-border">
                     <td className="py-1 pr-3">{BOOK[p.book] ?? p.book}</td>
                     <td className="pr-3 font-medium">{name(p.instrument)}</td>
                     <td className="pr-3"><Badge variant={p.side === "LONG" ? "default" : "secondary"}>{p.side}</Badge></td>

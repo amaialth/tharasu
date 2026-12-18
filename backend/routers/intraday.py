@@ -111,6 +111,25 @@ def summary():
     return out
 
 
+HEDGERS = ("MarketHedge", "OptionProtect")
+
+
+def _live_position(candidates: list[dict], book: str, strategy: str | None) -> dict | None:
+    """The node's live position for one open trade. A trade's strategy text ends in "(ClassName)" and a position's
+    strategy id is "ClassName-TAG"; hedges are matched by book. With one candidate and no way to tell, use it."""
+    if book == "hedges":
+        mine = [p for p in candidates if str(p.get("strategy", "")).startswith(HEDGERS)]
+    else:
+        mine = [p for p in candidates if not str(p.get("strategy", "")).startswith(HEDGERS)]
+        cls = strategy.rsplit("(", 1)[-1].rstrip(")") if strategy and strategy.endswith(")") else None
+        named = [p for p in mine if cls and str(p.get("strategy", "")).rsplit("-", 1)[0] == cls]
+        if named:
+            return named[0]
+        if len(mine) > 1:
+            return None                     # several rules hold this contract and the trade doesn't say whose: show no live price
+    return mine[0] if mine else None
+
+
 class RuleUpdate(BaseModel):
     key: str
     value: str
@@ -207,11 +226,11 @@ def positions():
     except (OSError, ValueError):
         snap = None
     age = None if not snap else round(time.time() - snap.get("ts", 0), 1)
-    # A hedge can hold the same futures contract as the futures book; each book reads its own strategy's position.
-    hedgers = ("MarketHedge", "OptionProtect")
-    live_by_book: dict[str, dict] = {"hedges": {}, "other": {}}
+    # Two rules can hold the same contract (the options rule and its 30-minute paper test, or a hedge beside the futures
+    # book), so each trade reads the live position of the strategy that opened it, not just any position in that contract.
+    live_by_inst: dict[str, list[dict]] = {}
     for p in (snap or {}).get("positions", []):
-        live_by_book["hedges" if str(p.get("strategy", "")).startswith(hedgers) else "other"][p["id"]] = p
+        live_by_inst.setdefault(p["id"], []).append(p)
     rows, realised, closed_today = [], {}, []
     with get_db() as conn:
         for book, table in TABLES.items():
@@ -233,9 +252,8 @@ def positions():
                         "entry_ts": t.get("entry_ts"), "exit_ts": t.get("exit_ts"), "extensions": t.get("extensions")})
             except sqlite3.OperationalError:
                 opened, realised[book] = [], 0
-            live = live_by_book["hedges" if book == "hedges" else "other"]
             for t in opened:
-                lp = live.get(t["instrument"])
+                lp = _live_position(live_by_inst.get(t["instrument"], []), book, t.get("strategy"))
                 units = float(t["units"] or 0)
                 short = str(t["side"]).upper() in ("SHORT", "SELL")
                 entry = float(t["entry_price"])

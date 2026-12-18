@@ -52,6 +52,28 @@ class IntradayPositionsFeedTests(IsolatedStateTestCase, unittest.TestCase):
         self.assertEqual(by_book["hedges"]["unrealized"], -130.0)
         self.assertIsNone(by_book["hedges"]["stop"])
 
+    def test_two_rules_in_the_same_option_each_show_their_own_row_and_pnl(self):
+        import json
+        from backend.routers import intraday
+
+        with self.db.get_db() as conn:
+            conn.execute("""CREATE TABLE opt_paper_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, instrument TEXT, underlying TEXT,
+                side TEXT, units INTEGER, lots INTEGER, entry_ts TEXT, entry_price REAL, stop REAL, target REAL, exit_ts TEXT,
+                exit_price REAL, reason TEXT, pnl REAL, fees REAL, status TEXT, note TEXT, strategy TEXT)""")
+            for price, cls in ((754.45, "IndexOptionsORB"), (760.55, "OptionsOR30")):
+                conn.execute("""INSERT INTO opt_paper_trades (instrument, side, units, entry_ts, entry_price, status, strategy)
+                    VALUES ('BANKNIFTY29DEC2663500PE.NFO','LONG',30, datetime('now'), ?, 'open', ?)""",
+                             (price, f"Opening-range breakout on BANKNIFTY, buy the nearest option ({cls})"))
+        snap = {"ts": __import__("time").time(), "positions": [
+            {"id": "BANKNIFTY29DEC2663500PE.NFO", "unrealized": -3975.0, "strategy": "IndexOptionsORB-OPTB"},
+            {"id": "BANKNIFTY29DEC2663500PE.NFO", "unrealized": -4158.0, "strategy": "OptionsOR30-OPT30B"}]}
+        with patch.object(intraday.Path, "read_text", return_value=json.dumps(snap)):
+            out = intraday.positions()
+        rows = [r for r in out["positions"] if r["book"] == "options"]
+        self.assertEqual(len({r["id"] for r in rows}), 2)
+        self.assertEqual({r["entry"]: r["unrealized"] for r in rows}, {754.45: -3975.0, 760.55: -4158.0})
+        self.assertEqual({r["entry"]: r["mark"] for r in rows}, {754.45: 621.95, 760.55: 621.95})
+
     def test_hedge_settings_are_off_by_default_and_validated(self):
         from backend.routers import intraday
 
