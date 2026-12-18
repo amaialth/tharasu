@@ -40,6 +40,16 @@ Entries 09:30-14:30 IST, square-off 15:15, one trade per index per day. Report: 
 - The three modes (fixed, trailing, adaptive) and every setting are described in the module's docstring.
 - The swing stock book (`reactor.py`) has a fixed stop and target and does not use the exit manager.
 
+## Hedges (`india_nt/hedge.py`), paper only, off by default
+- **Market hedge** (`hedge_mkt_*`): when open stock trades in the equity intraday books lean long or short by at least
+  `hedge_mkt_min_exposure` rupees, it holds Nifty futures the other way, sized to `hedge_mkt_ratio` x the lean in whole lots
+  (at most `hedge_mkt_max_lots`). One Nifty lot is worth roughly Rs 17 lakh, so a lean under half a lot is not hedged.
+  Checked once a minute from 09:30, closed at 15:15.
+- **Options protection** (`hedge_opt_*`): when an index futures trade opens, buys the nearest-expiry put (long) or call (short)
+  just beyond its stop, the same units, if the premium costs at most `hedge_opt_max_cost`. Sold when the futures trade closes.
+- Both write to `hedge_paper_trades` and use the sandbox venue only. They are never mirrored to shadow, sandbox or live broker
+  orders. No historical backtest: options history is not available, and the market hedge depends on the equity book's live lean.
+
 ## Upstox API usage policy (checked 2026-12-15)
 [Policy](https://upstox.com/developer/api-documentation/api-usage-policy), [rate limits](https://upstox.com/developer/api-documentation/rate-limiting).
 - Upstox data is for your own private use: storing it, backtesting and paper trading are allowed. Showing it to anyone else is not,

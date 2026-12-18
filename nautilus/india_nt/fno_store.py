@@ -20,7 +20,7 @@ def _db():
         c.close()
 
 
-TABLES = ("fno_paper_trades", "eq_intraday_trades", "opt_paper_trades")
+TABLES = ("fno_paper_trades", "eq_intraday_trades", "opt_paper_trades", "hedge_paper_trades")
 
 # What a trade records beyond the basics, so trades can be compared later. Added to older databases by _ensure.
 #   strategy / setup   which book and rule picked the trade, and the numbers that triggered it

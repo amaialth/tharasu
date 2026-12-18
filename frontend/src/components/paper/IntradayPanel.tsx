@@ -65,6 +65,18 @@ const EXTRA: { title: string; about: string; switchKey: string; rules: [string, 
     rules: [["vwap_touch_pct", "Touch band (%)"], ["vwap_min_above", "Share of bars on the side"], ["vwap_atr_mult", "Stop, x ATR"], ["vwap_rr", "Reward:risk"]] },
 ];
 
+// Hedges (nautilus/india_nt/hedge.py): both off until switched on, paper only, never sent to a broker.
+const HEDGES: { title: string; about: string; switchKey: string; rules: [string, string][] }[] = [
+  { title: "Market hedge (Nifty futures against the equity book)", switchKey: "hedge_mkt_enabled",
+    about: "When open stock trades lean long or short by at least the set amount, holds Nifty futures the other way, in whole lots. " +
+      "One Nifty lot is worth about Rs 17 lakh, so a lean smaller than half a lot is not hedged. Checked once a minute, closed at 15:15.",
+    rules: [["hedge_mkt_min_exposure", "Hedge from a lean of (Rs)"], ["hedge_mkt_ratio", "Share of lean to offset"], ["hedge_mkt_max_lots", "Max lots"]] },
+  { title: "Options protection (index futures book)", switchKey: "hedge_opt_enabled",
+    about: "When a futures trade opens, buys the nearest-expiry put (for a long) or call (for a short) just beyond its stop, so a jump " +
+      "through the stop is capped. Skipped if the premium costs more than the set amount. Sold when the futures trade closes.",
+    rules: [["hedge_opt_max_cost", "Max premium per trade (Rs)"]] },
+];
+
 const GROUPS: { key: "futures" | "equity" | "options"; title: string; about: string; switchKey: string; rules: [string, string][] }[] = [
   { key: "futures", title: "Index futures (Nifty, Bank Nifty)", about: "Opening-range breakout, 1 lot, square-off 15:15 IST.", switchKey: "fno_enabled",
     rules: [["fno_lots", "Lots"], ["fno_rr", "Reward:risk"], ["fno_daily_loss_cap", "Daily loss cap (Rs)"]] },
@@ -263,29 +275,57 @@ export function IntradayPanel() {
                   </label>
                 ))}
               </div>
-              {b.trades.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No trades yet. The first chance is the next market session (09:15 IST).</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (IST)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Strategy</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
-                    <tbody>
-                      {b.trades.slice(0, 15).map((t) => (
-                        <tr key={t.id} className="border-t border-border">
-                          <td className="pr-3">{t.entry_ts ? formatIstDateTime(t.entry_ts) : "-"}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
-                          <td className="pr-3">{t.units}</td><td className="pr-3">{t.entry_price?.toFixed(2)}</td><td className="pr-3">{t.exit_price?.toFixed(2) ?? "-"}</td>
-                          <td className="pr-3" title={t.setup ?? undefined}>{(t.strategy ?? "").replace(/ \(.*\)$/, "") || "-"}</td>
-                          <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-red-500" : "text-green-500"}>{rs(t.pnl)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <TradeTable trades={b.trades} />
             </CardContent>
           </Card>
         );
       })}
+
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Hedges</CardTitle>
+          <CardDescription>
+            Paper only and off until you turn them on. A hedge never reaches Kite or Upstox, even when a book is in shadow or live mode. It costs
+            fees and premium and trims winners as well as losers, so judge it by whether it cuts the worst days, not by its own P&amp;L.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {HEDGES.map((g) => {
+            const on = data.rules[g.switchKey] === "1";
+            return (
+              <div key={g.switchKey} className="space-y-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium">{g.title}</p>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={on ? "default" : "secondary"}>{on ? "On" : "Off"}</Badge>
+                    <Button size="sm" variant="outline" onClick={() => save(g.switchKey, on ? "0" : "1")}>{on ? "Turn off" : "Turn on"}</Button>
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground">{g.about}</p>
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  {g.rules.map(([k, label]) => (
+                    <label key={k} className="flex items-center gap-1">
+                      {label}
+                      <Input className="w-24 h-8" value={draft[k] ?? data.rules[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                      {draft[k] != null && <Button size="sm" onClick={() => save(k, draft[k])}>Save</Button>}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {data.books.hedges && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-sm">
+                {data.books.hedges.closed} closed, {data.books.hedges.open} open, net{" "}
+                <span className={data.books.hedges.net_pnl < 0 ? "text-red-500" : "text-green-500"}>{rs(data.books.hedges.net_pnl)}</span> after approximate fees
+              </p>
+              <TradeTable trades={data.books.hedges.trades} />
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-lg">Recent alerts</CardTitle></CardHeader>
@@ -294,6 +334,28 @@ export function IntradayPanel() {
           {data.events.map((e) => <p key={e.id}><span className="text-muted-foreground">{formatIstDateTime(e.ts)} IST</span> {e.kind.toUpperCase()} {e.ticker} {e.detail}</p>)}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function TradeTable({ trades }: { trades: Trade[] }) {
+  return trades.length === 0 ? (
+    <p className="text-sm text-muted-foreground">No trades yet. The first chance is the next market session (09:15 IST).</p>
+  ) : (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead><tr className="text-left text-muted-foreground"><th className="pr-3">Opened (IST)</th><th className="pr-3">Instrument</th><th className="pr-3">Side</th><th className="pr-3">Units</th><th className="pr-3">In</th><th className="pr-3">Out</th><th className="pr-3">Strategy</th><th className="pr-3">Why</th><th>P&L</th></tr></thead>
+        <tbody>
+          {trades.slice(0, 15).map((t) => (
+            <tr key={t.id} className="border-t border-border">
+              <td className="pr-3">{t.entry_ts ? formatIstDateTime(t.entry_ts) : "-"}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
+              <td className="pr-3">{t.units}</td><td className="pr-3">{t.entry_price?.toFixed(2)}</td><td className="pr-3">{t.exit_price?.toFixed(2) ?? "-"}</td>
+              <td className="pr-3" title={t.setup ?? undefined}>{(t.strategy ?? "").replace(/ \(.*\)$/, "") || "-"}</td>
+              <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-red-500" : "text-green-500"}>{rs(t.pnl)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

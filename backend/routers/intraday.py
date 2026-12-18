@@ -16,7 +16,7 @@ from backend.db import get_db, get_setting, set_setting
 
 router = APIRouter(prefix="/api/intraday", tags=["intraday"])
 
-TABLES = {"futures": "fno_paper_trades", "equity": "eq_intraday_trades", "options": "opt_paper_trades"}
+TABLES = {"futures": "fno_paper_trades", "equity": "eq_intraday_trades", "options": "opt_paper_trades", "hedges": "hedge_paper_trades"}
 # key -> (kind, lo, hi, choices)
 RULES = {
     "reactor_mode": ("choice", None, None, ("alert", "auto")),
@@ -54,6 +54,10 @@ RULES = {
     "noise_enabled": ("choice", None, None, ("0", "1")), "noise_max_premium": ("num", 1000, 200000, None),
     "opt30_max_premium_banknifty": ("num", 1000, 200000, None), "noise_max_premium_banknifty": ("num", 1000, 200000, None),
     "sip_enabled": ("choice", None, None, ("0", "1")), "sip_risk_rupees": ("num", 100, 20000, None), "sip_max_notional": ("num", 10000, 1000000, None),
+    # Intraday hedges (nautilus/india_nt/hedge.py): off by default, paper only.
+    "hedge_mkt_enabled": ("choice", None, None, ("0", "1")), "hedge_mkt_ratio": ("num", 0.1, 2, None),
+    "hedge_mkt_min_exposure": ("num", 0, 10000000, None), "hedge_mkt_max_lots": ("num", 0, 10, None),
+    "hedge_opt_enabled": ("choice", None, None, ("0", "1")), "hedge_opt_max_cost": ("num", 500, 100000, None),
 }
 DEFAULTS = {**px.DEFAULTS, "eq_enabled": "1", "eq_rr": "1.5", "eq_risk_rupees": "1000", "eq_max_notional": "200000", "eq_max_positions": "3",
             "eq_daily_loss_cap": "5000", "opt_enabled": "1", "opt_lots": "1", "opt_stop_pct": "30", "opt_target_pct": "60",
@@ -102,7 +106,8 @@ def summary():
     out["node"] = {"log_age_seconds": age, "note": "The node logs only when something happens, so a quiet log is normal outside market hours."}
     out["limits"] = ["Paper only: orders go to Nautilus's sandbox venue, never to a broker.",
                      "Margin (12% futures, 20% equity) and fees are approximations.",
-                     "Futures, equity and options strategies are baselines; the backtests show no edge after costs."]
+                     "Futures, equity and options strategies are baselines; the backtests show no edge after costs.",
+                     "Hedges are paper only: they are never sent to a broker, even when a book is in shadow or live mode."]
     return out
 
 
@@ -191,7 +196,7 @@ def terminal():
 
 @router.get("/positions")
 def positions():
-    """Open paper positions from the three books, marked with the node's live prices.
+    """Open paper positions from the intraday books and hedges, marked with the node's live prices.
 
     The mark price is derived from the node's own unrealised P&L (entry +/- pnl per unit), so it is the same price the
     sandbox account uses. Unrealised P&L excludes fees. Read-only.
@@ -202,7 +207,11 @@ def positions():
     except (OSError, ValueError):
         snap = None
     age = None if not snap else round(time.time() - snap.get("ts", 0), 1)
-    live = {p["id"]: p for p in (snap or {}).get("positions", [])}
+    # A hedge can hold the same futures contract as the futures book; each book reads its own strategy's position.
+    hedgers = ("MarketHedge", "OptionProtect")
+    live_by_book: dict[str, dict] = {"hedges": {}, "other": {}}
+    for p in (snap or {}).get("positions", []):
+        live_by_book["hedges" if str(p.get("strategy", "")).startswith(hedgers) else "other"][p["id"]] = p
     rows, realised, closed_today = [], {}, []
     with get_db() as conn:
         for book, table in TABLES.items():
@@ -224,6 +233,7 @@ def positions():
                         "entry_ts": t.get("entry_ts"), "exit_ts": t.get("exit_ts"), "extensions": t.get("extensions")})
             except sqlite3.OperationalError:
                 opened, realised[book] = [], 0
+            live = live_by_book["hedges" if book == "hedges" else "other"]
             for t in opened:
                 lp = live.get(t["instrument"])
                 units = float(t["units"] or 0)

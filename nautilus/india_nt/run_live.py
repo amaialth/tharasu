@@ -56,6 +56,11 @@ def build() -> TradingNode:
                                      config={"order_id_tag": "NOISEB", "preload_daily": True, "underlying": "BANKNIFTY"}),
             ImportableStrategyConfig(strategy_path="india_nt.eq_sip:StocksInPlay", config_path="india_nt.eq_sip:StocksInPlayConfig",
                                      config={"order_id_tag": "SIP", "preload_daily": True}),
+            # Hedges (india_nt/hedge.py): off until switched on in Paper > Intraday (hedge_mkt_enabled, hedge_opt_enabled). Paper only.
+            ImportableStrategyConfig(strategy_path="india_nt.hedge:MarketHedge", config_path="india_nt.hedge:MarketHedgeConfig",
+                                     config={"order_id_tag": "HDG"}),
+            ImportableStrategyConfig(strategy_path="india_nt.hedge:OptionProtect", config_path="india_nt.hedge:OptionProtectConfig",
+                                     config={"order_id_tag": "PROT"}),
         ],
     )
     node = TradingNode(config=config)
