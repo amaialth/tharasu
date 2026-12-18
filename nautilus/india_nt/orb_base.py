@@ -107,6 +107,9 @@ class ORBBase(Strategy):
         return {"trend": on("orb_filter_trend"), "narrow": on("orb_filter_narrow"),
                 "trend_days": int(float(px.setting("orb_trend_days"))), "narrow_mult": float(px.setting("orb_narrow_mult"))}
 
+    def _exit_rules(self) -> em.ExitRules:
+        return em.ExitRules.from_settings(px.setting_raw)
+
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock.timestamp_ns() / 1e9, tz=IST)
 
@@ -148,7 +151,7 @@ class ORBBase(Strategy):
         cfg = self._settings()
         rng = s["hi"] - s["lo"]
         if (not cfg["on"] or rng <= 0 or rng / s["hi"] > self.MAX_RANGE_PCT or self._open_count() >= self._max_open()
-                or store.realised_today_ist(day, self.TABLE) <= -cfg["cap"]):
+                or store.realised_today_ist(day, self.TABLE, without=store.TEST_RULES) <= -cfg["cap"]):
             return
         if (ask > s["hi"] or bid < s["lo"]) and px.verdict_blocks_entries(day):
             s["phase"] = "done"
@@ -252,7 +255,7 @@ class ORBBase(Strategy):
             s.update(phase="in", side=OrderSide.BUY if long else OrderSide.SELL,
                      stop=s["lo"] if long else s["hi"], target=entry + cfg["rr"] * rng if long else entry - cfg["rr"] * rng)
         s.update(pos=em.Position(long=long, entry=entry, stop=s["stop"], target=s["target"], opened_min=em.minutes(self._now())),
-                 rules=em.ExitRules.from_settings(px.setting_raw))
+                 rules=self._exit_rules())
         units = int(event.quantity)
         lot = s.get("lot", 1)
         s["db"] = store.open_trade(str(event.instrument_id), s.get("und", event.instrument_id.symbol.value), "LONG" if long else "SHORT",

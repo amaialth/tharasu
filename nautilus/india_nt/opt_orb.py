@@ -50,6 +50,8 @@ class IndexOptionsORBConfig(StrategyConfig, frozen=True):
 
 
 class IndexOptionsORB(Strategy):
+    OR_END = OR_END          # end of the opening range; opt_or30.OptionsOR30 uses a later one
+
     def __init__(self, config: IndexOptionsORBConfig):
         super().__init__(config)
         self.sig: InstrumentId | None = None
@@ -74,7 +76,8 @@ class IndexOptionsORB(Strategy):
     def on_start(self) -> None:
         from india_nt import status
         # One entry per index; the Live pipeline shows them together (status.py groups names by the part before ":").
-        key = "IndexOptionsORB" if self.config.underlying == "NIFTY" else f"IndexOptionsORB:{self.config.underlying}"
+        name = type(self).__name__
+        key = name if self.config.underlying == "NIFTY" else f"{name}:{self.config.underlying}"
         status.STRATS[key] = self
         store.ensure()
         px.ensure_tables()
@@ -111,10 +114,10 @@ class IndexOptionsORB(Strategy):
             self.day, self.hi, self.lo, self.phase, self.opt, self.db, self.why, self.entry = day, None, None, "wait", None, None, None, None
         bid, ask = float(tick.bid_price), float(tick.ask_price)
         if tick.instrument_id == self.sig:
-            if OR_START <= t < OR_END:
+            if OR_START <= t < self.OR_END:
                 self.hi = ask if self.hi is None else max(self.hi, ask)
                 self.lo = bid if self.lo is None else min(self.lo, bid)
-            elif self.phase == "wait" and OR_END <= t < ENTRY_END and self.hi and self.lo:
+            elif self.phase == "wait" and self.OR_END <= t < ENTRY_END and self.hi and self.lo:
                 self._signal(bid, ask, day)
             elif self.phase == "await_quote" and (now - self.asked_at).total_seconds() > self.config.quote_wait_s:
                 self.phase = "done"                          # no option quote arrived: give up for the day
@@ -141,10 +144,20 @@ class IndexOptionsORB(Strategy):
             if why:
                 self._exit(why)
 
+    def _premium_key(self, key: str) -> str:
+        return key if self.config.underlying == "NIFTY" else f"{key}_{self.config.underlying.lower()}"
+
+    def _capped(self, day: str, cap: float) -> bool:
+        """This rule's daily loss cap. The paper test rule's trades don't count against it."""
+        return store.realised_today_ist(day, TABLE, without=store.TEST_RULES) <= -cap
+
+    def _exit_rules(self) -> em.ExitRules:
+        return em.ExitRules.from_settings(px.setting_raw)
+
     def _signal(self, bid: float, ask: float, day: str) -> None:
         cfg = self._cfg()
         rng = self.hi - self.lo
-        if not cfg["on"] or rng <= 0 or rng / self.hi > 0.02 or store.realised_today_ist(day, TABLE) <= -cfg["cap"]:
+        if not cfg["on"] or rng <= 0 or rng / self.hi > 0.02 or self._capped(day, cfg["cap"]):
             return
         up = ask > self.hi
         if not up and not bid < self.lo:
@@ -183,7 +196,8 @@ class IndexOptionsORB(Strategy):
 
     def _exit(self, why: str) -> None:
         self.phase, self.why = "closing", why
-        for pos in self.cache.positions_open(instrument_id=self.opt):
+        # only this strategy's position: another option rule may hold the same contract
+        for pos in self.cache.positions_open(instrument_id=self.opt, strategy_id=self.id):
             self.close_position(pos)
 
     def _exec(self, kind: str, side: str, qty: int, order_type: str = "MARKET", trigger: float | None = None,
@@ -207,14 +221,14 @@ class IndexOptionsORB(Strategy):
         stop, target = self.entry * (1 - cfg["stop"]), self.entry * (1 + cfg["target"])
         self.stop_px, self.target_px = stop, target
         self.exit_pos = em.Position(long=True, entry=self.entry, stop=stop, target=target, opened_min=em.minutes(self._now()))
-        self.exit_rules = em.ExitRules.from_settings(px.setting_raw)
+        self.exit_rules = self._exit_rules()
         self.db = store.open_trade(str(event.instrument_id), self.config.underlying, "LONG", units, units // max(1, int(self.cache.instrument(self.opt).lot_size)),
                                    self.entry, stop, target, self._utc(), TABLE)
         try:                                  # context is for later comparison; it must never break a live fill
             up = self.opt_kind_up
             store.set_context(self.db, TABLE, **store.entry_context(
                 f"Opening-range breakout on {self.config.underlying}, buy the nearest option ({type(self).__name__})",
-                f"{self.config.underlying} broke {'above' if up else 'below'} its 09:15-09:30 range {self.lo:.2f}-{self.hi:.2f}; "
+                f"{self.config.underlying} broke {'above' if up else 'below'} its 09:15-{self.OR_END:%H:%M} range {self.lo:.2f}-{self.hi:.2f}; "
                 f"bought the {'call' if up else 'put'} {event.instrument_id.symbol} at {self.entry:.2f}",
                 self.exit_pos, self.exit_rules, self.hi, self.lo, px.verdict_on(self._now().date().isoformat())))
         except Exception:

@@ -137,12 +137,18 @@ def close_trade(trade_id: int, price: float, reason: str, pnl: float, fees: floa
         pass
 
 
-def realised_today_ist(day: str, table: str = "fno_paper_trades") -> float:
+# rules under paper test: their trades never count against another rule's daily loss cap
+TEST_RULES = ("OptionsOR30", "OptionsNoise", "StocksInPlay")
+
+
+def realised_today_ist(day: str, table: str = "fno_paper_trades", without: str | tuple[str, ...] | None = None) -> float:
     """Sum of P&L (after fees) of trades closed on the given IST date (YYYY-MM-DD)."""
     ensure()
     assert table in TABLES
     with _db() as c:
-        rows = c.execute(f"SELECT exit_ts, pnl, fees FROM {table} WHERE status='closed'").fetchall()
+        names = (without,) if isinstance(without, str) else tuple(without or ())
+        skip = "".join(" AND (strategy IS NULL OR instr(strategy, ?) = 0)" for _ in names)
+        rows = c.execute(f"SELECT exit_ts, pnl, fees FROM {table} WHERE status='closed'{skip}", names).fetchall()
     total = 0.0
     from zoneinfo import ZoneInfo
     for ts, pnl, fees in rows:

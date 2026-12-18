@@ -1,7 +1,8 @@
 """Intraday hedges, PAPER ONLY. Both are off until switched on in Paper > Intraday.
 
 MarketHedge (hedge_mkt_*): offsets the equity intraday book's net lean with Nifty futures.
-  * Net lean = value of open long stock positions minus open short ones, at the latest quote.
+  * Net lean = value of open long stock positions minus open short ones, at the latest quote. Rules under paper test
+    (fno_store.TEST_RULES, e.g. StocksInPlay) are left out, as they are from the daily loss caps.
   * When the lean is at least `hedge_mkt_min_exposure` rupees, it holds Nifty futures the other way, sized to
     `hedge_mkt_ratio` x the lean and rounded to whole lots (at most `hedge_mkt_max_lots`). A lean smaller than half a
     lot rounds to no hedge: one Nifty lot is worth far more than a typical stock-book position.
@@ -118,9 +119,11 @@ class MarketHedge(_Base):
                 "min": float(px.setting("hedge_mkt_min_exposure")), "max_lots": int(float(px.setting("hedge_mkt_max_lots")))}
 
     def net_exposure(self) -> float:
-        """Rupee value of open stock positions in the intraday books: longs positive, shorts negative."""
+        """Rupee value of open stock positions in the intraday books (not rules under paper test): longs positive, shorts negative."""
         total = 0.0
         for pos in self.cache.positions_open(venue=NSE):
+            if pos.strategy_id.value.startswith(store.TEST_RULES):     # rules under paper test are kept out, as from the loss caps
+                continue
             qty = float(pos.signed_qty)
             total += qty * self._mid(pos.instrument_id, float(pos.avg_px_open))
         return total

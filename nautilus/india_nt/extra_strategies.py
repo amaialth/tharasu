@@ -96,7 +96,7 @@ class SignalBase(EquityIntradayORB):
     def _consider(self, iid, s: dict, bid: float, ask: float, t: dtime, day: str) -> None:
         eq, own = self._settings(), self._own()
         if (not own["on"] or not eq["on"] or self._open_count() >= self._max_open()
-                or store.realised_today_ist(day, self.TABLE) <= -eq["cap"] or self._claimed_elsewhere(iid)):
+                or store.realised_today_ist(day, self.TABLE, without=store.TEST_RULES) <= -eq["cap"] or self._claimed_elsewhere(iid)):
             return
         plan = self._plan(iid, s, bid, ask, t, own)
         if plan is None:

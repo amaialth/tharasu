@@ -60,7 +60,7 @@ type Point = { t: number; p: number };
 const C = { ink: "#0F172A", dim: "#64748B", faint: "#94A3B8", line: "#E2E8F0", blue: "#2563EB", teal: "#0D9488", orange: "#EA580C",
   red: "#DC2626", green: "#16A34A", purple: "#7C3AED", amber: "#D97706" };
 const NAMES: Record<string, string> = {
-  IndexFutORB: "Index futures ORB", EquityIntradayORB: "Equity intraday ORB", IndexOptionsORB: "Index options ORB",
+  IndexFutORB: "Index futures ORB", EquityIntradayORB: "Equity intraday ORB", IndexOptionsORB: "Index options ORB", OptionsOR30: "Options 09:45 breakout (test)", OptionsNoise: "Options momentum (test)", StocksInPlay: "Stock volume breakout (test)",
   GapStrategy: "Gap", TrendStrategy: "Trend", VwapPullbackStrategy: "VWAP pullback", Reactor: "Stock stop / target",
 };
 const PHASE_TONE: Record<string, string> = { in: C.green, pending: C.amber, await_quote: C.amber, closing: C.orange, done: C.faint,
