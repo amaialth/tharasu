@@ -167,6 +167,69 @@ class UsualExitTests(unittest.TestCase):
             self.assertIn(name, res)
 
 
+def engulfing_bars(prefix=None, after=()):
+    """A steady rise, a 6-day fall to the 20-day low, then a bullish engulfing on the last bar (index -1 before `after`)."""
+    closes = prefix or [100.0 + 0.5 * i for i in range(80)]
+    top = closes[-1]
+    rows = [(c, c + 0.5, c - 0.5, c) for c in closes]                     # (open, high, low, close)
+    for k in range(6):                                                    # red days down to the low
+        o = top - 2 * k
+        rows.append((o, o + 0.2, o - 2.2, o - 2.0))
+    o0, c0 = rows[-1][0], rows[-1][3]                                     # yesterday: red, body 2
+    o1, c1 = c0 - 0.5, o0 + 2.0                                           # today opens below, closes above: body 4.5
+    rows.append((o1, c1 + 0.2, o1 - 0.3, c1))
+    rows += list(after)
+    ds = days(len(rows))
+    return [(ds[i], o, h, l, c, 100_000) for i, (o, h, l, c) in enumerate(rows)]
+
+
+class EngulfingAndTrendFilterTests(unittest.TestCase):
+    def test_engulfing_at_support_after_a_fall(self):
+        bars = engulfing_bars()
+        self.assertIn(bars[-1][0], sb.signals(bars, "engulfing"))
+        small = bars[:-1] + [(bars[-1][0], bars[-2][4] - 0.1, bars[-2][1], bars[-2][4] - 0.2, bars[-2][1] + 0.05, 100_000)]
+        self.assertNotIn(small[-1][0], sb.signals(small, "engulfing"))   # covers yesterday's body only just: not 1.5x
+
+    def test_engulfing_far_above_support_does_not_count(self):
+        bars = engulfing_bars()
+        lifted = bars[:-7] + [(d, o + 20, h + 20, l + 20, c + 20, v) for d, o, h, l, c, v in bars[-7:]]
+        self.assertEqual(sb.signals(lifted, "engulfing"), {})
+
+    def test_engulfing_stop_is_the_engulfing_days_low(self):
+        bars = engulfing_bars(after=[(130.0, 131.0, 129.5, 130.5)] + [(131.0, 160.0, 130.8, 150.0)])
+        (t,) = sb.simulate({"AAA": bars}, sb.Config(rule="engulfing", slippage=0.0, costs=False))
+        self.assertEqual(t.entry, 130.0)
+        self.assertEqual(t.first_stop, round(bars[-3][3], 2))
+        self.assertEqual(t.reason, "target")
+
+    def test_200_day_filter_keeps_signals_in_long_uptrends_only(self):
+        up = uptrend_then([], 260, 100.0, 0.5) + [227.0, 224.5]          # a sharp dip in a long uptrend
+        bars = series(up)
+        self.assertIn(bars[-1][0], sb.signals(bars, "pullback", trend200=True))
+        short = series(uptrend_then([142.0, 140.0]))                       # under 200 days of history: no 200-day average
+        self.assertIn(short[-1][0], sb.signals(short, "pullback"))
+        self.assertEqual(sb.signals(short, "pullback", trend200=True), {})
+
+    def test_200_day_filter_sells_when_the_50_day_falls_below_the_200_day(self):
+        closes = uptrend_then([227.0, 224.5], 260, 100.0, 0.5) + [224.0 - 1.5 * k for k in range(140)]
+        bars = series(closes)
+        cfg = sb.Config(rule="pullback", trend200=True, max_hold=500, stop_atr=150.0, slippage=0.0, costs=False)
+        (t,) = sb.simulate({"AAA": bars}, cfg)
+        self.assertEqual(t.reason, "50-day below 200-day")
+        s50, s200 = sb.sma(closes, 50), sb.sma(closes, 200)
+        k = [b[0] for b in bars].index(t.exit_date)
+        self.assertLess(s50[k], s200[k])
+        self.assertGreaterEqual(s50[k - 1], s200[k - 1])
+
+    def test_report_rows_for_the_new_rule_and_filter(self):
+        bars = engulfing_bars(prefix=[100.0 + 0.5 * i for i in range(200)], after=[(199.0, 200.0, 198.5, 199.5)] * 30)
+        res = sb.run_rule({"AAA": bars}, "engulfing")
+        for name in ("full period", "first half", "second half", "200-day filter: full period", "200-day filter: second half"):
+            self.assertIn(name, res)
+        self.assertNotIn("usual exits: full period", res)                  # no customary exit of its own
+        self.assertIn("engulfing", sb.RULES)
+
+
 class PicksRecordTests(unittest.TestCase):
     def test_record_from_logged_paper_trades(self):
         con = sqlite3.connect(":memory:")

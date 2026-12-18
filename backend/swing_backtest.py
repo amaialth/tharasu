@@ -8,7 +8,18 @@ holds up in both:
   breakout   the close is above the highest close of the previous 20 days, on volume at least 1.5 x its 20-day
              average, and above the 50-day average. Buy at the next day's open.
 
-Every trade (both rules):
+  engulfing  bullish engulfing at support (added Dec 18 from a learnstockmarket.in course page, which gives no numbers;
+             these were fixed before running): yesterday red, today green, today's body covers yesterday's body
+             (open at or below yesterday's close, close at or above yesterday's open) and is at least 1.5 x its size;
+             the stock fell over the 5 days before (yesterday's close below the close 6 days ago); and today's low is
+             within 2% of the lowest low of the previous 20 days (near support). Buy at the next day's open; the stop is
+             the engulfing day's low instead of the ATR stop (skipped if that is at or above the entry).
+
+200-day filter (trend200, for every rule, added the same day): a signal counts only when the close is above its 200-day
+average and the 50-day average is above the 200-day. An open trade is also sold at the close on the day the 50-day
+average falls below the 200-day ("50-day below 200-day").
+
+Every trade (all rules):
   stop       1.5 x the 14-day ATR (the stock's typical daily move) below the entry price
   target     2 x that risk above the entry price
   time exit  sold at the close after 10 trading days if neither was hit
@@ -50,7 +61,7 @@ from pathlib import Path
 
 Bar = tuple[str, float, float, float, float, float]          # date (YYYY-MM-DD), open, high, low, close, volume
 OUT = Path("~/.tradingagents/backtests").expanduser()
-RULES = ("pullback", "breakout")
+RULES = ("pullback", "breakout", "engulfing")
 LIMITS = [
     "Daily bars only: inside a day the order of moves is unknown, so a day touching both the stop and the target counts as the stop, "
     "and a day opening below the stop exits at the open.",
@@ -58,6 +69,7 @@ LIMITS = [
     "(survivorship bias makes results look better than they were).",
     "Costs are the delivery model in tradingagents/utils/india_costs plus 0.05% slippage per side; no market impact.",
     "The 'usual exits' rows sell at the close that triggers the exit (close above the 5-day average, or below the 10-day low).",
+    "The '200-day filter' rows need 200 days of history first, so their first half starts later and holds fewer trades.",
     "Rules were fixed before looking at results; the first-half / second-half split is the only out-of-sample check. "
     "Trust a rule only if both halves are positive after costs, over enough trades.",
 ]
@@ -78,11 +90,14 @@ class Config:
     costs: bool = True
     capital: float = 500_000.0
     exit_style: str = "fixed"          # "fixed" (stop, 2R target, 10 days) or "usual" (each rule's customary exit)
+    trend200: bool = False             # only trade above the 200-day average with the 50-day above it (module docstring)
 
     def usual(self) -> "Config":
         """This rule with its customary exit (see the module docstring)."""
         if self.rule == "pullback":
             return replace(self, exit_style="usual", stop_atr=3.0, max_hold=10)
+        if self.rule == "engulfing":
+            return self                               # the course page gives no customary exit: it keeps the fixed one
         return replace(self, exit_style="usual", stop_atr=2.0, max_hold=60)
 
 
@@ -141,8 +156,41 @@ def atr(bars: list[Bar], n: int = 14) -> list[float | None]:
     return sma(trs, n)
 
 
-def signals(bars: list[Bar], rule: str) -> dict[str, float]:
+def trend_ok(closes: list[float], i: int, s50: list, s200: list) -> bool:
+    """The 200-day filter: close above the 200-day average and the 50-day above the 200-day."""
+    return bool(s200[i] and s50[i] and closes[i] > s200[i] and s50[i] > s200[i])
+
+
+def engulfing_at(bars: list[Bar], i: int) -> float | None:
+    """Body ratio (strength) if bar i is a bullish engulfing at support after a fall (module docstring), else None."""
+    if i < 21:
+        return None
+    _d, o0, _h0, _l0, c0, _v0 = bars[i - 1]
+    _d, o1, _h1, l1, c1, _v1 = bars[i]
+    body0, body1 = o0 - c0, c1 - o1
+    if body0 <= 0 or body1 <= 0:                              # yesterday red, today green
+        return None
+    if not (o1 <= c0 and c1 >= o0 and body1 >= 1.5 * body0):  # today's body covers yesterday's, and is much larger
+        return None
+    if not bars[i - 1][4] < bars[i - 6][4]:                   # a fall over the 5 days before
+        return None
+    if l1 > min(b[3] for b in bars[i - 20:i]) * 1.02:         # near the 20-day low (support)
+        return None
+    return body1 / body0
+
+
+def signals(bars: list[Bar], rule: str, trend200: bool = False) -> dict[str, float]:
     """{date: strength} for days whose CLOSE triggers the rule (the trade is entered at the NEXT day's open)."""
+    out = _signals(bars, rule)
+    if trend200 and out:
+        closes = [b[4] for b in bars]
+        s50, s200 = sma(closes, 50), sma(closes, 200)
+        idx = {b[0]: i for i, b in enumerate(bars)}
+        out = {d: v for d, v in out.items() if trend_ok(closes, idx[d], s50, s200)}
+    return out
+
+
+def _signals(bars: list[Bar], rule: str) -> dict[str, float]:
     closes = [b[4] for b in bars]
     vols = [b[5] for b in bars]
     s50 = sma(closes, 50)
@@ -159,6 +207,11 @@ def signals(bars: list[Bar], rule: str) -> dict[str, float]:
             avg_v = v20[i - 1]
             if s50[i] and avg_v and closes[i] > prior_high and closes[i] > s50[i] and vols[i] >= 1.5 * avg_v:
                 out[bars[i][0]] = vols[i] / avg_v
+    elif rule == "engulfing":
+        for i in range(70, len(bars)):
+            ratio = engulfing_at(bars, i)
+            if ratio is not None:
+                out[bars[i][0]] = ratio
     else:
         raise ValueError(f"unknown rule {rule}")
     return out
@@ -188,7 +241,9 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
     closes = {s: [b[4] for b in bars] for s, bars in data.items()}
     sma5 = {s: sma(c, 5) for s, c in closes.items()}
     usual = cfg.exit_style == "usual"
-    sigs = {s: signals(bars, cfg.rule) for s, bars in data.items()}
+    sigs = {s: signals(bars, cfg.rule, cfg.trend200) for s, bars in data.items()}
+    s50s = {s: sma(c, 50) for s, c in closes.items()} if cfg.trend200 else {}
+    s200s = {s: sma(c, 200) for s, c in closes.items()} if cfg.trend200 else {}
     days = sorted({b[0] for bars in data.values() for b in bars})
     open_: list[Trade] = []
     closed: list[Trade] = []
@@ -214,6 +269,8 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
                 px, reason = c, "close above 5-day average"
             elif usual and cfg.rule == "breakout" and i >= 10 and c < min(closes[t.symbol][i - 10:i]):
                 px, reason = c, "close below 10-day low"
+            elif cfg.trend200 and s200s[t.symbol][i] and s50s[t.symbol][i] and s50s[t.symbol][i] < s200s[t.symbol][i]:
+                px, reason = c, "50-day below 200-day"
             elif t.held >= cfg.max_hold:
                 px, reason = c, "time"
             if px is not None:
@@ -243,7 +300,9 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
             if not a or o <= 0:
                 continue
             entry = round(o * (1 + slip), 2)
-            stop = round(entry - cfg.stop_atr * a, 2)
+            stop = round(data[sym][i - 1][3], 2) if cfg.rule == "engulfing" else round(entry - cfg.stop_atr * a, 2)
+            if stop >= entry:                            # opened at or below the engulfing day's low: no trade
+                continue
             risk = entry - stop
             qty = int(min(cfg.risk_rupees / risk, cfg.max_notional / entry)) if risk > 0 else 0
             if qty <= 0:
@@ -320,7 +379,21 @@ def run_rule(data: dict[str, list[Bar]], rule: str, sectors: dict[str, str] | No
         "exits: trailing stop": summary(simulate(data, replace(base, trailing=True), sectors, start=first), base),
         "before costs": summary(simulate(data, replace(base, costs=False, slippage=0.0), sectors, start=first), base),
     }
+    t2 = replace(base, trend200=True)
+    out.update({
+        "200-day filter: full period": summary(simulate(data, t2, sectors, start=first), t2),
+        "200-day filter: first half": summary(simulate(data, t2, sectors, start=first, end=mid), t2),
+        "200-day filter: second half": summary(simulate(data, t2, sectors, start=after_mid), t2),
+    })
     u = base.usual()
+    if u == base:                                       # no customary exit of its own (engulfing): nothing more to add
+        return out
+    u2 = replace(u, trend200=True)
+    out.update({
+        "usual exits + 200-day filter: full period": summary(simulate(data, u2, sectors, start=first), u2),
+        "usual exits + 200-day filter: first half": summary(simulate(data, u2, sectors, start=first, end=mid), u2),
+        "usual exits + 200-day filter: second half": summary(simulate(data, u2, sectors, start=after_mid), u2),
+    })
     out.update({
         "usual exits: full period": summary(simulate(data, u, sectors, start=first), u),
         "usual exits: first half": summary(simulate(data, u, sectors, start=first, end=mid), u),
@@ -431,7 +504,8 @@ def main(argv: list[str] | None = None) -> int:
     sectors = sector_lookup(list(data))
     print(f"{len(data)} stocks, {days[0]} to {days[-1]}", flush=True)
     titles = {"pullback": "Swing: pullback in an uptrend (2-day RSI under 10, above a rising 50-day average)",
-              "breakout": "Swing: 20-day breakout on 1.5x volume, above the 50-day average"}
+              "breakout": "Swing: 20-day breakout on 1.5x volume, above the 50-day average",
+              "engulfing": "Swing: bullish engulfing at support after a fall, stop at the engulfing day's low"}
     for rule in RULES:
         res = run_rule(data, rule, sectors)
         for name, m in res.items():
