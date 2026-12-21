@@ -7,10 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, ExternalLink, RefreshCw, Settings2, Plus, Trash2 } from "lucide-react";
+import { Loader2, ExternalLink, RefreshCw, Settings2, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { errorMessage } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { PageTitle } from "@/components/layout/PageTitle";
+import { Segmented } from "@/components/kit/Segmented";
+
+type Impact = "high" | "medium" | "low";
 
 interface Article {
   source: string;
@@ -19,6 +22,8 @@ interface Article {
   summary: string;
   url: string;
   published_at: string;
+  /** backend/news_impact.py classify. Missing until the backend restarts with it. */
+  impact?: { level: Impact; reason: string };
 }
 
 /** GET /api/news/ (backend/routers/news.py get_news). */
@@ -51,9 +56,25 @@ function safeExternalUrl(url: string | undefined): string | undefined {
   }
 }
 
+/** High and medium only: most news moves nothing, and a badge on every row would say nothing. */
+function ImpactBadge({ impact }: { impact?: Article["impact"] }) {
+  if (!impact || impact.level === "low") return null;
+  const high = impact.level === "high";
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+      <Badge className={high ? "bg-caution text-card" : "border-caution/50 bg-transparent text-caution"}>
+        {high && <Zap aria-hidden />}
+        {high ? "High impact" : "Medium impact"}
+      </Badge>
+      <span className="text-muted-foreground">{impact.reason}</span>
+    </span>
+  );
+}
+
 export default function NewsPage() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
+  const [show, setShow] = useState<"all" | "high" | "medium">("all");
   const [sources, setSources] = useState<NewsSources | null>(null);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("feed");
@@ -63,7 +84,7 @@ export default function NewsPage() {
   const loadNews = async () => {
     setLoading(true);
     try {
-      const data = (await getNewsFeed(8)) as NewsFeed;
+      const data = (await getNewsFeed(20)) as NewsFeed;
       setArticles(data.articles || []);
     } catch {
       toast.error("Failed to load news");
@@ -146,6 +167,9 @@ export default function NewsPage() {
     }
   };
 
+  const count = (level: Impact) => articles.filter((a) => a.impact?.level === level).length;
+  const shown = articles.filter((a) => show === "all" || a.impact?.level === show);
+
   return (
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-start justify-between">
@@ -181,20 +205,37 @@ export default function NewsPage() {
               </CardContent>
             </Card>
           ) : (
-            <ul className="divide-y rounded-lg border bg-card">
-              {articles.map((a, i) => (
+            <>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Segmented
+                label="Impact on prices"
+                value={show}
+                onChange={setShow}
+                options={[
+                  { value: "all", label: `All ${articles.length}` },
+                  { value: "high", label: `High ${count("high")}` },
+                  { value: "medium", label: `Medium ${count("medium")}` },
+                ]}
+              />
+              <p className="text-sm text-muted-foreground">Impact is judged from the headline by fixed rules, not checked against price moves.</p>
+            </div>
+            {shown.length === 0 && <p className="rounded-lg border bg-card px-4 py-8 text-center text-muted-foreground">No {show} impact news in the last 3 days.</p>}
+            <ul key={show} className={cn("divide-y rounded-lg border bg-card", shown.length === 0 && "hidden")}>
+              {shown.map((a, i) => (
                 <li key={i} className="row-in" style={{ "--i": i } as React.CSSProperties}>
                   <a href={safeExternalUrl(a.url)} target="_blank" rel="noopener noreferrer" className="group block px-4 py-3 hover:bg-muted/60">
                     <span className="flex items-start gap-1.5 font-semibold group-hover:text-primary">
                       {a.title}
                       <ExternalLink className="mt-1 size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
                     </span>
+                    <ImpactBadge impact={a.impact} />
                     {a.summary && <span className="mt-0.5 line-clamp-2 max-w-[90ch] text-sm text-muted-foreground">{a.summary}</span>}
                     <span className="mt-1 block text-sm text-muted-foreground">{a.source}{a.published_at && `, ${a.published_at}`}</span>
                   </a>
                 </li>
               ))}
             </ul>
+            </>
           )}
         </TabsContent>
 

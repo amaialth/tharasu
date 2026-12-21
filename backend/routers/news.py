@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
+from backend.news_impact import add_impact
 from backend.news_sources import (
     UnsafeFeedURL,
     fetch_all_news,
@@ -22,7 +23,7 @@ class NewsSourcesUpdate(BaseModel):
 def get_news(max_per_source: int = Query(10)):
     """Get aggregated news from all enabled sources."""
     return {
-        "articles": fetch_all_news(max_per_source),
+        "articles": add_impact(fetch_all_news(max_per_source)),
     }
 
 
@@ -31,7 +32,7 @@ def get_news_for_ticker(ticker: str, max_items: int = Query(15)):
     """Get news for a specific ticker."""
     return {
         "ticker": ticker,
-        "articles": fetch_ticker_news(ticker, max_items),
+        "articles": add_impact(fetch_ticker_news(ticker, max_items)),
     }
 
 
