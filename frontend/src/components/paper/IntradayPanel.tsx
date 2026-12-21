@@ -208,7 +208,7 @@ export function IntradayPanel() {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Daily verdict</CardTitle>
           <CardDescription>
-            When this is on, a STAND DOWN verdict on Today stops the intraday books opening new trades that day. Open trades are still managed.
+            When this is on, a HIGH RISK (red) verdict on Today stops the intraday books opening new trades that day. Red means big swings are likely, not that prices will fall. Open trades are still managed.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3 text-sm">

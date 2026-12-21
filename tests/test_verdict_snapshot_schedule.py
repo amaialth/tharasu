@@ -22,17 +22,16 @@ class VerdictSnapshotScheduleTests(unittest.TestCase):
 
         with patch.object(ps, "_once", once), \
                 patch("backend.verdict_calibration.snapshot_today") as snap, \
-                patch("backend.verdict_calibration.backfill_outcomes") as backfill, \
                 patch("backend.analysis_outcomes.auto_log_outcomes"), \
                 patch("backend.swing_paper.run_today", return_value={}), \
                 patch.object(ps, "notify"):
             out = ps.periodic(when)
-        return out, snap.call_count, backfill.call_count
+        return out, snap.call_count
 
     def test_snapshot_after_the_close_on_a_trading_day(self):
-        out, snaps, backfills = self.run_periodic(datetime(2026, 12, 15, 15, 50, tzinfo=IST))
+        out, snaps = self.run_periodic(datetime(2026, 12, 15, 15, 50, tzinfo=IST))
         self.assertIn("verdict_snapshot", out)
-        self.assertEqual((snaps, backfills), (1, 1))
+        self.assertEqual(snaps, 1)
 
     def test_not_before_the_close_or_on_a_sunday_or_twice(self):
         self.assertEqual(self.run_periodic(datetime(2026, 12, 15, 11, 0, tzinfo=IST))[1], 0)

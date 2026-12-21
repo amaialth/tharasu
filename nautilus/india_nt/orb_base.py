@@ -155,7 +155,7 @@ class ORBBase(Strategy):
             return
         if (ask > s["hi"] or bid < s["lo"]) and px.verdict_blocks_entries(day):
             s["phase"] = "done"
-            self.log.warning(f"{iid}: breakout skipped, today's verdict is STAND DOWN and intraday_follow_verdict is on")
+            self.log.warning(f"{iid}: breakout skipped, today's verdict is RED and intraday_follow_verdict is on")
             return
         if ask > s["hi"]:
             side, ref = OrderSide.BUY, ask

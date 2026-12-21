@@ -59,7 +59,7 @@ VALIDATE
   🧪 Simulation        — Paper trading + historical recommender backtest (FREE)
   🧠 Learning Insights — Pattern analysis of YOUR past trades (FREE, no ML)
   📈 Signal Performance — Per-signal win rate + auto-tune recommender (FREE)
-  🎯 Verdict Calibration — Is the daily verdict actually predictive? (FREE)
+  🎯 Verdict Calibration — Did Nifty move as much as the verdict said? (FREE)
   ⚖️ Confidence Calibration — Brier score: are stated probabilities honest? (FREE)
   👁️ Shadow Trades       — Counterfactual auto-tracking of skipped picks (FREE)
   🧠 Memory Admin        — Inspect + prune agent BM25 memories (FREE)
@@ -511,39 +511,13 @@ Learning Insights updates with combined data
   - "Regime-Conditional Win Rates" section on `/signals` page — per-signal grid (BULL / BEAR / SIDEWAYS / HIGH_VOL columns) with spread + ⚡ flag for regime-dependent signals
 - API: `GET /api/regime/current`, `GET /api/regime/on?d=YYYY-MM-DD`, `POST /api/regime/backfill-trades`, `GET /api/regime/signal-performance`
 
-### Verdict Calibration (NEW)
-- `backend/verdict_calibration.py` — measures whether the daily verdict actually predicts Nifty
-- `verdict_history` table in `backend/db.py` — one row per snapshot day with verdict, flags, Nifty close, forward closes at 1/3/5 trading days, and outcome classification
-- `snapshot_today()` saves today's verdict + Nifty close (idempotent — skips if already taken). Called automatically inside the `/api/daily-verdict/` route so loading the dashboard captures the snapshot
-- `backfill_outcomes()` fills in forward Nifty closes when ripe (1/3/5 trading days passed) and classifies each horizon
-- Outcome rules:
-  - GREEN: correct if Nifty return > +0.10%, wrong if < -0.10%, neutral otherwise
-  - RED: correct if Nifty return < -0.10%, wrong if > +0.10%, neutral otherwise
-  - YELLOW: correct if abs(return) <= 0.50% (a quiet day matches the call), else wrong
-- Accuracy = correct / (correct + wrong); neutrals excluded so noise doesn't pollute
-- `compute_calibration(window_days=90)` returns per-verdict counts, avg returns at each horizon, accuracy %, and recent snapshot history
-- Frontend: `/verdict-calibration` page — accuracy table by verdict + recent snapshots with per-horizon outcome icons (✓/✗/—)
-- API: `GET /api/verdict-calibration/?window_days=N`, `POST /snapshot`, `POST /backfill`
-
-### Daily Trading Verdict (NEW)
-- `backend/daily_verdict.py` — synthesizes all 4 filters into ONE decision
-- Inputs (each contributes a caution flag, favorable flag, or nothing):
-  1. FII/DII bias — caution if BEARISH, favorable if BULLISH (HIGH confidence amplifies)
-  2. Calendar events (next 3 days) — caution for FOMC ≤2 days, RBI ≤1 day, Budget ≤1 day, F&O expiry today, earnings ≤2 days
-  3. Sector concentration — caution if HIGH/MEDIUM risk on open positions
-  4. Live HIGH-conviction setup count (NIFTY 50 recommend) — favorable if ≥3, caution if 0
-- Decision table (caution count → favorable count → outcome):
-  - `caution ≥3` → RED skip-day (0% size, 0 trades, HIGH only)
-  - `caution = 2` → RED stand-down (0% size, 0 trades, HIGH only)
-  - `caution = 1, fav = 0` → YELLOW selective (50% size, 2 trades, HIGH only)
-  - `caution = 1, fav ≥1` → YELLOW selective (75% size, 3 trades, HIGH only)
-  - `caution = 0, fav ≥2` → GREEN aggressive (100% size, 5 trades, MEDIUM ok)
-  - `caution = 0, fav = 1` → GREEN normal (100% size, 4 trades, MEDIUM ok)
-  - `caution = 0, fav = 0` → YELLOW quiet-day (75% size, 2 trades, HIGH only)
-- Caution is weighted over favorability — code at `backend/daily_verdict.py:130-178`
-- Output shape: `{verdict, label, action, caution_flags[], favorable_flags[], recommended_position_size_pct, max_trades_today, min_conviction_required, reasoning, filter_results}`
-- Headline card at TOP of Dashboard (between Market Status and FII/DII banner)
-- API: `GET /api/daily-verdict/`
+### Daily Verdict and its calibration
+- **The colour is a risk gauge, not a direction call.** `backend/market_risk.py` holds the one rule: expected range % = 0.95 x sqrt(VIX/16 x average range of the last 5 sessions), from sessions before the day only. GREEN up to 1.2%, YELLOW above, RED from 1.8%. Position size = 1.2 / expected range, capped at 100%, never 0
+- Chosen on data to 2017, checked on 2018-2026: `python -m backend.market_risk_backtest`. Red days moved over 1.5% on 55% of days, green on 6%. Nothing tested predicted direction. Rerun it before changing a number, and update `HISTORY`
+- `backend/daily_verdict.py` adds notes (fund flows, events, sector share for real holdings and paper trades separately, setups). **Notes never change the colour**: the old rule counted them as flags, and two were on almost every day, so it was red on 12 of 13 days
+- `UNKNOWN` when there are no recent prices. Yahoo's daily bar can be hours late, so missing sessions are filled from its 5-minute bars
+- `backend/verdict_calibration.py` re-scores every past session with the same rule: expected against actual range. `verdict_history` only logs what was shown; rows before 22 Dec 2026 are from the old rule
+- API: `GET /api/daily-verdict/`, `GET /api/verdict-calibration/?window_days=N`
 
 ## Recently Added (Auth, Kite, Portfolio, Notifications)
 
@@ -615,7 +589,7 @@ Shipped after the initial feature set (see git history / PR #4):
 
 ### Pre-Kite Hardening
 - ✅ Sector concentration checker — prevents over-exposure to single sector
-- ✅ Daily Verdict synthesizer — single trade-or-skip decision
+- ✅ Daily Verdict — market risk gauge with position size
 - ✅ **Phase 4a: Kite read-only sync** — live portfolio/holdings (order-free). ⚠️ Margin visibility still pending.
 - **Phase 4b: Kite order placement** — one-click bracket orders with safety checks (NOT implemented; Kite stays read-only)
 

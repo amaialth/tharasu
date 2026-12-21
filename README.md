@@ -29,7 +29,7 @@ This project is built on top of the excellent [TradingAgents](https://github.com
 - FastAPI backend with WebSocket streaming
 - Market Scanner (Gap / Volume / Breakout detection)
 - Unified Recommendation Engine (combines 10+ signals into ranked trade ideas)
-- **Daily Trading Verdict** — synthesizes all filters into single TRADE / SELECTIVE / STAND DOWN decision
+- **Daily Trading Verdict** — how risky today's market is (NORMAL / ELEVATED / HIGH) and the position size that fits it
 - **FII/DII Daily Flow Tracker** — live institutional buy/sell data adjusts all recommendations
 - **Earnings + Economic Calendar** — RBI policy, Budget, FOMC, F&O expiry, per-stock earnings dates filter recommendations
 - **Sector Concentration Checker** — prevents over-exposure to single sector (max 3 positions / 30% capital per sector)
@@ -63,7 +63,7 @@ Please consider starring the [original repo](https://github.com/TauricResearch/T
 ```
 🏠 Today              — Daily workflow dashboard with:
                         • Market Regime badge (BULL / BEAR / SIDEWAYS / HIGH_VOL)
-                        • Daily Verdict (TRADE / SELECTIVE / STAND DOWN)
+                        • Daily Verdict (NORMAL / ELEVATED / HIGH risk)
                         • Auto-loaded top picks
                         • FII/DII flow banner
                         • Calendar event warnings
@@ -663,7 +663,7 @@ Switch providers (OpenAI GPT-5.4-mini, Gemini Flash) for even cheaper analyses (
 - [x] Full multi-agent AI pipeline adapted for Indian markets
 - [x] Web UI with Dashboard, Scanner, Strategies, Analysis, Backtest, etc.
 - [x] Unified recommendation engine
-- [x] **Daily Trading Verdict** (synthesizes all filters into TRADE/SELECTIVE/STAND DOWN)
+- [x] **Daily Trading Verdict** (market risk gauge with position sizing)
 - [x] **FII/DII daily flow tracker** (live NSE data, integrated as recommendation filter)
 - [x] **Earnings + Economic Calendar** (RBI/Budget/Fed/expiry/earnings filters)
 - [x] **Sector Concentration Checker** (max 3 positions, 30% capital per sector)

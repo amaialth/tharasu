@@ -193,5 +193,5 @@ class IndexFutPdhFail(IndexFutORB):
         if store.realised_today_ist(day, self.TABLE, without=store.TEST_RULES) <= -self._settings()["cap"]:
             return "daily loss cap reached"
         if px.verdict_blocks_entries(day):
-            return "today's verdict is STAND DOWN and intraday_follow_verdict is on"
+            return "today's verdict is RED and intraday_follow_verdict is on"
         return None

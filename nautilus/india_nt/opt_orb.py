@@ -183,7 +183,7 @@ class IndexOptionsORB(Strategy):
             return
         if px.verdict_blocks_entries(day):
             self.phase = "done"
-            self.log.warning("breakout skipped: today's verdict is STAND DOWN and intraday_follow_verdict is on")
+            self.log.warning("breakout skipped: today's verdict is RED and intraday_follow_verdict is on")
             return
         side = "BUY" if up else "SELL"
         try:

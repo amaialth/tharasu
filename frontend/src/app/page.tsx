@@ -70,7 +70,7 @@ export default function DashboardPage() {
       <RegimeBadge />
 
       {/* === HEADLINE DECISION CARD ===
-          Synthesizes all filters into one TRADE / SELECTIVE / STAND DOWN verdict */}
+          How risky the market is today, and the position size that fits */}
       <DailyVerdict />
 
       {/* FII/DII Flow Banner */}

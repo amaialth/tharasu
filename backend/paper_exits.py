@@ -147,11 +147,11 @@ def verdict_on(day: str) -> str | None:
 
 
 def verdict_blocks_entries(day: str) -> bool:
-    """True when intraday_follow_verdict is on and today's daily verdict is RED (stand down).
+    """True when intraday_follow_verdict is on and today's daily verdict is RED (high risk).
 
-    The dashboard said STAND DOWN while the intraday node opened six trades. Off by
-    default: the verdict was built for the swing stock book, so following it
-    intraday is your call. day is the IST date, YYYY-MM-DD.
+    Off by default: RED means big swings are likely, not that the market will fall,
+    and there were too few red-day trades in the backtests to say whether skipping
+    them helps. day is the IST date, YYYY-MM-DD.
     """
     import json
     if setting("intraday_follow_verdict") != "1":

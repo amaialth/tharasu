@@ -298,7 +298,7 @@ export const getOpenRouterModels = () => fetchAPI(`/api/settings/openrouter/mode
 // Learning Insights
 export const getLearningInsights = () => fetchAPI(`/api/insights/`);
 
-// Daily Verdict (synthesized trade-or-skip decision)
+// Daily Verdict (how risky the market is today, and the position size that fits)
 export const getDailyVerdict = () => fetchAPI(`/api/daily-verdict/`);
 
 // Concentration (Sector Exposure Tracker)
@@ -487,13 +487,9 @@ export const refreshShadowTrades = () =>
 export const getConfidenceCalibration = (windowDays = 180) =>
   fetchAPI(`/api/confidence-calibration/?window_days=${windowDays}`);
 
-// Verdict Calibration (does the daily verdict actually predict Nifty?)
-export const getVerdictCalibration = (windowDays = 90) =>
+// Verdict Calibration (did Nifty move as much as the verdict said?)
+export const getVerdictCalibration = (windowDays = 365) =>
   fetchAPI(`/api/verdict-calibration/?window_days=${windowDays}`);
-export const forceSnapshotVerdict = () =>
-  fetchAPI(`/api/verdict-calibration/snapshot`, { method: "POST" });
-export const backfillVerdictOutcomes = () =>
-  fetchAPI(`/api/verdict-calibration/backfill`, { method: "POST" });
 
 // Performance
 export const getPerformanceAll = (universe = "nifty50", lookbackDays = 60) =>

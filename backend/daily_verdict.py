@@ -1,213 +1,110 @@
-"""Daily Trading Verdict — synthesizes all filters into a single trade-or-skip decision.
+"""Daily verdict: how risky is today's market, and what position size fits that?
 
-Combines:
-1. FII/DII flow bias
-2. Today's calendar events (RBI, Fed, Budget, expiry)
-3. Sector concentration risk
-4. Quick recommendation count (how many high-conviction setups exist)
+The colour comes only from expected market movement (backend/market_risk.py), which is the part that held up in a backtest:
+  GREEN  normal risk, full size | YELLOW elevated, smaller size | RED high risk, smaller still
+It does not say whether the market will rise or fall, and it is never a reason to buy.
 
-Outputs one of:
-- GREEN ("TRADE"): aggressive day, multiple setups available
-- YELLOW ("SELECTIVE"): caution, only HIGH conviction trades
-- RED ("STAND DOWN"): too risky, skip or paper trade only
-
-This is the "what should I actually do today" answer that ties everything together.
+Fund flows, events, sector concentration and the number of setups are listed as notes. They do not change the colour. They used to: two
+"caution" flags meant STAND DOWN, and two of them were on almost every day (12 of 13 recorded days were red), so the verdict said nothing.
 """
 
-from datetime import date
+import json
+from datetime import timedelta
+
+from backend import market_risk
+from tradingagents.utils.market_calendar import is_trading_day, next_trading_day, today_ist
+
+LABELS = {"GREEN": "NORMAL RISK", "YELLOW": "ELEVATED RISK", "RED": "HIGH RISK", "UNKNOWN": "NOT AVAILABLE"}
+SECTOR_LIMIT_PCT = 30
 
 
-def compute_daily_verdict() -> dict:
-    """Synthesize all market filters into a single actionable verdict.
+def _flows_note() -> str | None:
+    from backend.fii_dii import get_market_bias
+    b = get_market_bias()
+    if b.get("today_fii_net") is None:
+        return None
+    return f"FIIs {b['today_fii_net']:+,.0f} Cr, DIIs {b['today_dii_net'] or 0:+,.0f} Cr" + (f" on {b['data_date']}" if b.get("data_date") else "")
 
-    Returns:
-        {
-            "verdict": "GREEN" | "YELLOW" | "RED",
-            "label": str (one-line summary),
-            "action": str (what to do),
-            "caution_flags": list[str],
-            "favorable_flags": list[str],
-            "recommended_position_size_pct": float (1.0 = full, 0.5 = half),
-            "max_trades_today": int,
-            "min_conviction_required": "HIGH" | "MEDIUM" | "LOW",
-            "reasoning": str (multi-line explanation),
-            "filter_results": {...} (raw data from each filter)
-        }
-    """
-    caution_flags = []
-    favorable_flags = []
-    filter_results = {}
 
-    # === 1. FII/DII Flow ===
+def _events_note(day) -> str | None:
+    from backend.calendar_data import get_market_events_in_range
+    names = {"RBI_POLICY": "RBI policy", "FOMC": "Fed decision", "BUDGET": "Union Budget", "FNO_EXPIRY": "Monthly F&O expiry"}
+    out = []
+    for e in get_market_events_in_range(day, day + timedelta(days=3)):
+        left = (type(day).fromisoformat(e["date"]) - day).days
+        out.append(f"{names.get(e['type'], e['type'])} {'today' if left == 0 else 'tomorrow' if left == 1 else f'in {left} days'}")
+    return ", ".join(out) or None
+
+
+def _concentration_notes() -> list[tuple[str, str]]:
+    """Sectors holding over 30% of the money, for real holdings and paper trades separately."""
+    from backend.concentration import DEFAULT_TOTAL_CAPITAL, get_open_positions
+    out = []
+    positions = get_open_positions()
+    for topic, mine in (("Real holdings", [p for p in positions if p["source"] != "paper_trade"]), ("Paper trades", [p for p in positions if p["source"] == "paper_trade"])):
+        if not mine:
+            continue
+        sectors: dict[str, float] = {}
+        for p in mine:
+            sectors[p["sector"]] = sectors.get(p["sector"], 0) + float(p.get("position_value") or 0)
+        capital = DEFAULT_TOTAL_CAPITAL if topic == "Paper trades" else sum(sectors.values())
+        if capital <= 0:
+            continue
+        over = [f"{s} {v / capital * 100:.0f}%" for s, v in sorted(sectors.items(), key=lambda x: -x[1]) if v / capital * 100 > SECTOR_LIMIT_PCT]
+        out.append((topic, f"{len(mine)} open; " + (f"over {SECTOR_LIMIT_PCT}% of capital in one sector: {', '.join(over)}" if over else f"no sector over {SECTOR_LIMIT_PCT}% of capital")))
+    return out
+
+
+def _setups_note() -> str:
+    from backend.recommender import recommend
+    r = recommend(universe="nifty50", min_signals=2)
+    buys, sells = len(r["strong_buys"]) + len(r["buys"]), len(r["sells"]) + len(r.get("strong_sells", []))
+    return f"{buys} buy and {sells} sell setups in NIFTY 50" + (" - nothing to buy is not the same as a risky market" if not buys else "")
+
+
+def _notes(day) -> list[dict]:
+    notes = []
+    for topic, fn in (("Fund flows", _flows_note), ("Events", lambda: _events_note(day)), ("", _concentration_notes), ("Setups", _setups_note)):
+        try:
+            got = fn()
+        except Exception as e:                                      # noqa: BLE001 - a note must never cost us the verdict
+            print(f"[Daily Verdict] {topic or 'Concentration'} note failed: {e!r}", flush=True)
+            continue
+        notes += [{"topic": t, "text": x} for t, x in (got if isinstance(got, list) else [(topic, got)]) if x]
+    return notes
+
+
+def compute_daily_verdict(with_notes: bool = True) -> dict:
+    """The verdict for today's session (or the next one, on a day off)."""
+    today = today_ist()
+    day = today if is_trading_day(today) else next_trading_day(today)
     try:
-        from backend.fii_dii import get_market_bias
-        bias = get_market_bias()
-        filter_results["fii_dii"] = bias
-
-        if bias["bias"] == "BEARISH" and bias["confidence"] == "HIGH":
-            caution_flags.append(f"FIIs heavily selling ({bias.get('today_fii_net', 0):,.0f} Cr)")
-        elif bias["bias"] == "BEARISH":
-            caution_flags.append(f"FIIs net sellers")
-        elif bias["bias"] == "BULLISH" and bias["confidence"] == "HIGH":
-            favorable_flags.append(f"FIIs heavily buying (+{bias.get('today_fii_net', 0):,.0f} Cr)")
-        elif bias["bias"] == "BULLISH":
-            favorable_flags.append(f"FIIs net buyers")
-        elif bias["bias"] == "MIXED":
-            caution_flags.append("FII/DII flows are conflicting")
-    except Exception:
-        filter_results["fii_dii"] = None
-
-    # === 2. Calendar / Events ===
-    try:
-        from backend.calendar_data import get_today_events, get_market_events_in_range
-        from datetime import timedelta
-        today = date.today()
-        next_3_days = get_market_events_in_range(today, today + timedelta(days=3))
-        filter_results["events"] = next_3_days
-
-        for e in next_3_days:
-            e_date = date.fromisoformat(e["date"])
-            days_until = (e_date - today).days
-
-            if e["type"] == "BUDGET" and days_until <= 1:
-                caution_flags.append(f"Union Budget in {days_until} day{'s' if days_until != 1 else ''}")
-            elif e["type"] == "RBI_POLICY":
-                if days_until == 0:
-                    caution_flags.append("RBI Policy decision TODAY")
-                elif days_until == 1:
-                    caution_flags.append("RBI Policy tomorrow")
-            elif e["type"] == "FOMC":
-                if days_until == 0:
-                    caution_flags.append("Fed FOMC decision TODAY")
-                elif days_until <= 2:
-                    caution_flags.append(f"Fed FOMC in {days_until} day{'s' if days_until != 1 else ''}")
-            elif e["type"] == "FNO_EXPIRY" and days_until == 0:
-                caution_flags.append("F&O monthly expiry TODAY")
-    except Exception:
-        filter_results["events"] = None
-
-    # === 3. Sector Concentration ===
-    try:
-        from backend.concentration import get_concentration_summary
-        conc = get_concentration_summary()
-        filter_results["concentration"] = conc
-
-        if conc["risk_level"] == "HIGH":
-            caution_flags.append(f"Portfolio over-concentrated in {', '.join(conc.get('concentrated_sectors', []))}")
-        elif conc["risk_level"] == "MEDIUM":
-            caution_flags.append("Portfolio approaching sector limit")
-    except Exception:
-        filter_results["concentration"] = None
-
-    # === 4. Quick scan: how many HIGH-conviction setups exist? ===
-    high_conviction_count = 0
-    try:
-        # Lightweight check — analyze NIFTY 50 only for speed
-        from backend.recommender import recommend
-        recs = recommend(universe="nifty50", min_signals=2)
-        filter_results["recommendation_counts"] = {
-            "strong_buys": len(recs["strong_buys"]),
-            "buys": len(recs["buys"]),
-            "sells": len(recs["sells"]),
-        }
-        # Count STRONG BUYs with HIGH confidence
-        for r in recs["strong_buys"]:
-            if r.get("confidence") == "HIGH":
-                high_conviction_count += 1
-
-        if high_conviction_count >= 3:
-            favorable_flags.append(f"{high_conviction_count} HIGH-conviction setups available")
-        elif high_conviction_count == 0:
-            caution_flags.append("No HIGH-conviction setups in NIFTY 50")
-    except Exception as e:
-        print(f"[Daily Verdict] Recommender check failed: {e}", flush=True)
-        filter_results["recommendation_counts"] = None
-
-    # === DECISION LOGIC ===
-    caution_count = len(caution_flags)
-    favorable_count = len(favorable_flags)
-
-    if caution_count >= 3:
-        verdict = "RED"
-        label = "STAND DOWN"
-        action = "Skip the day or paper trade only. Too many risk factors aligned."
-        position_size = 0.0
-        max_trades = 0
-        min_conviction = "HIGH"
-    elif caution_count >= 2:
-        verdict = "RED"
-        label = "STAND DOWN"
-        action = "Don't open new positions. Manage existing trades only."
-        position_size = 0.0
-        max_trades = 0
-        min_conviction = "HIGH"
-    elif caution_count == 1 and favorable_count == 0:
-        verdict = "YELLOW"
-        label = "SELECTIVE"
-        action = "Trade only HIGH conviction setups. Reduce position size to 50%."
-        position_size = 0.5
-        max_trades = 2
-        min_conviction = "HIGH"
-    elif caution_count == 1 and favorable_count >= 1:
-        verdict = "YELLOW"
-        label = "SELECTIVE"
-        action = "Mixed signals. HIGH conviction trades only at 75% size."
-        position_size = 0.75
-        max_trades = 3
-        min_conviction = "HIGH"
-    elif favorable_count >= 2:
-        verdict = "GREEN"
-        label = "TRADE"
-        action = "Aggressive day. Take multiple setups with full position sizing."
-        position_size = 1.0
-        max_trades = 5
-        min_conviction = "MEDIUM"
-    elif favorable_count == 1:
-        verdict = "GREEN"
-        label = "TRADE"
-        action = "Favorable conditions. Trade normally with disciplined size."
-        position_size = 1.0
-        max_trades = 4
-        min_conviction = "MEDIUM"
+        risk = market_risk.assess(day, *market_risk.load_market())
+    except Exception as e:                                          # noqa: BLE001
+        print(f"[Daily Verdict] risk gauge failed: {e!r}", flush=True)
+        risk = None
+    verdict = risk["verdict"] if risk else "UNKNOWN"
+    past = market_risk.HISTORY.get(verdict)
+    size = risk["position_size"] if risk else None
+    if risk is None:
+        action = "No recent Nifty prices, so today's risk can't be judged."
+    elif size >= 1:
+        action = "Ordinary day. Use your normal position size, if you have a setup you like."
     else:
-        verdict = "YELLOW"
-        label = "SELECTIVE"
-        action = "Quiet day, no clear edge. Trade only the best setups."
-        position_size = 0.75
-        max_trades = 2
-        min_conviction = "HIGH"
-
-    # Build reasoning
-    reasoning_parts = []
-    if caution_flags:
-        reasoning_parts.append(f"Caution: {' · '.join(caution_flags)}")
-    if favorable_flags:
-        reasoning_parts.append(f"Favorable: {' · '.join(favorable_flags)}")
-    if not reasoning_parts:
-        reasoning_parts.append("Market conditions are neutral")
-
-    reasoning = ". ".join(reasoning_parts)
-
-    # Saved for the intraday node, which can't compute the verdict itself; it
-    # only acts on it when the intraday_follow_verdict setting is on.
-    try:
-        import json as _json
-        from backend.db import set_setting
-        from tradingagents.utils.market_calendar import today_ist
-        set_setting("daily_verdict_latest", _json.dumps({"date": today_ist().isoformat(), "verdict": verdict}))
-    except Exception as e:  # noqa: BLE001 - never break the verdict for this
-        print(f"[Verdict] could not save the latest verdict: {e!r}", flush=True)
-
-    return {
-        "verdict": verdict,
-        "label": label,
-        "action": action,
-        "caution_flags": caution_flags,
-        "favorable_flags": favorable_flags,
-        "recommended_position_size_pct": position_size,
-        "max_trades_today": max_trades,
-        "min_conviction_required": min_conviction,
-        "reasoning": reasoning,
-        "filter_results": filter_results,
-        "computed_at": date.today().strftime("%Y-%m-%d"),
-    }
+        action = f"Bigger swings are likely, up or down. Use about {size * 100:.0f}% of your normal size to keep the money at risk the same."
+    reasons = []
+    if risk:
+        reasons.append(f"India VIX {risk['vix']}" if risk["vix"] else "India VIX is missing, so this uses recent ranges only")
+        reasons.append(f"Nifty moved {risk['avg_range_5d_pct']}% a day (high to low) over the last 5 sessions")
+        if risk["budget_day"]:
+            reasons.append("Union Budget day: ranges have been about 1.5x wider")
+    if risk:
+        try:                                                        # the intraday node can't work this out itself; it reads the saved colour
+            from backend.db import set_setting
+            set_setting("daily_verdict_latest", json.dumps({"date": day.isoformat(), "verdict": verdict}))
+        except Exception as e:                                      # noqa: BLE001
+            print(f"[Verdict] could not save the latest verdict: {e!r}", flush=True)
+    return {"date": day.isoformat(), "verdict": verdict, "label": LABELS[verdict], "action": action, "recommended_position_size_pct": size,
+            "expected_range_pct": risk["expected_range_pct"] if risk else None, "reasons": reasons, "history": past,
+            "data_until": risk["data_until"] if risk else None, "nifty_close": risk["nifty_close"] if risk else None,
+            "thresholds": {"yellow_above": market_risk.FULL_SIZE_UPTO, "red_from": market_risk.RED_FROM}, "notes": _notes(day) if with_notes else []}

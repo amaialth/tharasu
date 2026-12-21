@@ -214,7 +214,6 @@ def periodic(now: datetime) -> list[str]:
         from backend import verdict_calibration
 
         verdict_calibration.snapshot_today()
-        verdict_calibration.backfill_outcomes()
         sent.append("verdict_snapshot")
     if day.weekday() == 4 and now.time() >= dtime(17, 15) and _once("paper_review_last", day.isoformat()):
         notify(paper_review.weekly_review(day))

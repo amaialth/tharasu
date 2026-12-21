@@ -106,7 +106,7 @@ class SignalBase(EquityIntradayORB):
             return
         if px.verdict_blocks_entries(day):
             s["phase"] = "done"
-            self.log.warning(f"{iid}: {type(self).__name__} signal skipped, today's verdict is STAND DOWN and intraday_follow_verdict is on")
+            self.log.warning(f"{iid}: {type(self).__name__} signal skipped, today's verdict is RED and intraday_follow_verdict is on")
             return
         self._submit(iid, s, OrderSide.BUY if plan.side == "BUY" else OrderSide.SELL, plan.ref, risk, plan)
 
