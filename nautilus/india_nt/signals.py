@@ -43,7 +43,7 @@ class DailyStats:
 
     def update(self, day: str, px: float) -> None:
         if day != self.day:
-            if self.day is not None and self.o is not None:
+            if self.day is not None and self.o is not None and all(d[0] != self.day for d in self.days):     # a day loaded from history wins
                 self.days = (self.days + [(self.day, self.o, self.h, self.l, self.c)])[-self.keep:]
             self.day, self.o, self.h, self.l, self.c = day, px, px, px, px
         else:

@@ -40,6 +40,12 @@ def build() -> TradingNode:
                                      config={"order_id_tag": "TRD"}),
             ImportableStrategyConfig(strategy_path="india_nt.extra_strategies:VwapPullbackStrategy", config_path="india_nt.extra_strategies:VwapPullbackStrategyConfig",
                                      config={"order_id_tag": "VWP"}),
+            # Failed breakout of yesterday's high/low on Bank Nifty futures; off until pdhf_nifty or pdhf_banknifty is switched on. Paper only.
+            ImportableStrategyConfig(strategy_path="india_nt.fno_pdh:IndexFutPdhFail", config_path="india_nt.fno_pdh:IndexFutPdhFailConfig",
+                                     config={"order_id_tag": "PDHF", "preload_daily": True}),
+            # 30-minute range retest, meant for Nifty; off until retest_nifty (or retest_banknifty) is switched on. Paper only.
+            ImportableStrategyConfig(strategy_path="india_nt.fno_retest:IndexFutRetest", config_path="india_nt.fno_retest:IndexFutRetestConfig",
+                                     config={"order_id_tag": "RTST"}),
             ImportableStrategyConfig(strategy_path="india_nt.opt_orb:IndexOptionsORB", config_path="india_nt.opt_orb:IndexOptionsORBConfig",
                                      config={"order_id_tag": "OPT", "preload_daily": True}),
             # Bank Nifty options: same rules, its own opening range and one trade a day; monthly expiries only

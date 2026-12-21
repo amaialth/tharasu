@@ -46,5 +46,11 @@ class IndexFutORB(ORBBase):
         return {"on": px.setting("fno_enabled") == "1", "rr": float(px.setting("fno_rr")), "cap": float(px.setting("fno_daily_loss_cap")),
                 "lots": max(1, int(float(px.setting("fno_lots"))))}
 
+    def _maybe_enter(self, iid, s, bid, ask, day) -> None:
+        """Each index can have this strategy switched off on its own (fno_orb_nifty, fno_orb_banknifty; both on by default)."""
+        if px.setting(f"fno_orb_{str(s.get('und', '')).lower()}") == "0":
+            return
+        super()._maybe_enter(iid, s, bid, ask, day)
+
     def _units(self, s, entry, rng) -> int:
         return s["lot"] * self._settings()["lots"]

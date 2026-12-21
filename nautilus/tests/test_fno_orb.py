@@ -148,3 +148,10 @@ def test_fno_strategy_cannot_reach_a_broker():
     src = (ROOT / "nautilus/india_nt/fno_orb.py").read_text()
     for banned in ("upstox", "kite", "requests", "urllib", "api."):
         assert banned not in src.lower().replace("upstox_", ""), banned
+
+
+def test_orb_can_be_switched_off_for_one_index(env):
+    px, fs, orb, path = env
+    quotes = RANGE + [("09:40", 26060), ("10:30", 26200)]
+    assert run(orb, quotes, {"fno_orb_nifty": "0"}, path) == []
+    assert len(run(orb, quotes, {"fno_orb_nifty": "1", "fno_orb_banknifty": "0"}, path)) == 1            # Nifty still trades

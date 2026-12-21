@@ -45,6 +45,9 @@ DEFAULTS = {"reactor_mode": "alert", "reactor_stop_pct": "-5", "reactor_target_p
             # extra equity strategies (nautilus/india_nt/extra_strategies.py): off until you switch them on in Paper > Intraday
             "gap_enabled": "0", "gap_mode": "follow", "gap_min": "0.5", "gap_max": "3.0", "gap_fade_min": "1.0", "gap_rr": "1.5",
             "trend_enabled": "0", "trend_fast": "9", "trend_slow": "21", "trend_atr_mult": "1.5", "trend_rr": "2.0",
+            # strategy per index: the futures ORB and the PDH/PDL failed breakout can each be on for one index and off for the other
+            "fno_orb_nifty": "1", "fno_orb_banknifty": "1", "pdhf_nifty": "0", "pdhf_banknifty": "0",
+            "retest_nifty": "0", "retest_banknifty": "0",
             "vwap_enabled": "0", "vwap_touch_pct": "0.05", "vwap_min_above": "0.7", "vwap_atr_mult": "1.0", "vwap_rr": "1.5",
             # stock book exits (backend/stock_exits.py): fixed until you choose trailing or adaptive
             "stock_exit_mode": "fixed", "stock_exit_breakeven_r": "1", "stock_exit_trail_start_r": "1.5", "stock_exit_trail_r": "1",

@@ -3,7 +3,8 @@ Live only: backtests leave preload_daily off and let the strategy learn its days
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 INDEX_KEYS = {"NIFTY": "NSE_INDEX|Nifty 50", "BANKNIFTY": "NSE_INDEX|Nifty Bank"}      # futures are proxied by the spot index
 
@@ -24,11 +25,26 @@ def aggregate(candles, before: str) -> list[tuple[str, float, float, float, floa
     return [(day, *v) for day, v in sorted(days.items())]
 
 
+def session_day(now: datetime | None = None) -> date:
+    """The first day that is not finished yet, in Indian time (this computer may be in another time zone): today until 15:30 IST, then tomorrow."""
+    now = (now or datetime.now(ZoneInfo("Asia/Kolkata"))).astimezone(ZoneInfo("Asia/Kolkata"))
+    return now.date() + timedelta(days=now.time() >= time(15, 30))
+
+
+def future_key(symbol: str, underlying: str) -> str | None:
+    """Upstox key of one futures contract. Its own candles are needed for price levels: it trades well away from the spot index."""
+    try:
+        from india_nt.instruments_fno import load_index_futures
+        return load_index_futures((underlying,), months=3)[symbol][1]
+    except Exception:                                   # noqa: BLE001
+        return None
+
+
 def load_days(key: str, today: date | None = None, span: int = 45) -> list:
     """Up to ~30 completed trading days ending yesterday. Returns [] on any failure: the filters then fail closed."""
     try:
         from india_nt import history
-        today = today or date.today()
+        today = today or session_day()
         return aggregate(history.load(key, today - timedelta(days=span), today - timedelta(days=1)), today.isoformat())
     except Exception:                                   # noqa: BLE001 - a missing history must never stop the node starting
         return []
