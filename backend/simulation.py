@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timedelta, timezone, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tradingagents.utils.ticker import InvalidTickerError, normalize_ticker
-from backend.market_cache import drop_unpriced
+from backend.market_cache import daily_history
 from tradingagents.utils.market_calendar import POST_MARKET_CLOSE, is_trading_day, now_ist, today_ist
 from tradingagents.utils.india_costs import round_trip_cost
 from backend.paper_exits import EXITS_SCHEMA
@@ -56,7 +56,7 @@ def open_paper_trade(
     symbol = normalize_ticker(ticker)
     try:
         t = yf.Ticker(symbol)
-        hist = drop_unpriced(t.history(period="2d"))
+        hist = daily_history(t, period="2d")
         if hist.empty:
             return {"ok": False, "error": f"No price data for {symbol}"}
         current_price = float(hist.iloc[-1]["Close"])
@@ -115,7 +115,7 @@ def close_paper_trade(trade_id: int) -> dict:
     symbol = normalize_ticker(trade["ticker"])
     try:
         t = yf.Ticker(symbol)
-        hist = drop_unpriced(t.history(period="2d"))
+        hist = daily_history(t, period="2d")
         if hist.empty:
             return {"ok": False, "error": f"No price data for {symbol}"}
         current_price = round(float(hist.iloc[-1]["Close"]), 2)
