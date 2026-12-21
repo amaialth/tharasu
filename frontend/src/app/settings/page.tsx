@@ -11,6 +11,7 @@ import { UpstoxSettings } from "@/components/settings/UpstoxSettings";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { statusColors } from "@/lib/status-colors";
 import { costLabel, useAnalysisCost } from "@/lib/useAnalysisCost";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 // GET /api/config → backend/app.py get_config(): a whitelisted slice of DEFAULT_CONFIG.
 // The money limits are read with `?.` below, so they're typed nullable.
@@ -109,9 +110,9 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
+        <PageTitle>Settings</PageTitle>
         <p className="text-sm text-muted-foreground">Manage API keys, LLM provider, and view current configuration</p>
       </div>
 
@@ -193,7 +194,7 @@ export default function SettingsPage() {
                   <td className="py-2 font-medium text-foreground">Claude Haiku 4.5 + Sonnet</td>
                   <td className="text-right">$0.80/M + $3/M</td>
                   <td className="text-right">$4/M + $15/M</td>
-                  <td className="text-right font-medium text-green-600">Rs.15-25</td>
+                  <td className="text-right font-medium text-gain">Rs.15-25</td>
                   <td className="text-right">1-3 min</td>
                 </tr>
                 <tr className="border-b">
@@ -207,7 +208,7 @@ export default function SettingsPage() {
                   <td className="py-2">GPT-4o mini (cheapest)</td>
                   <td className="text-right">$0.15/M</td>
                   <td className="text-right">$0.60/M</td>
-                  <td className="text-right font-medium text-green-600">Rs.4-8</td>
+                  <td className="text-right font-medium text-gain">Rs.4-8</td>
                   <td className="text-right">1-2 min</td>
                 </tr>
                 <tr className="border-b">
@@ -221,14 +222,14 @@ export default function SettingsPage() {
                   <td className="py-2">Gemini 2.0 Flash (cheapest)</td>
                   <td className="text-right">$0.10/M</td>
                   <td className="text-right">$0.40/M</td>
-                  <td className="text-right font-medium text-green-600">Rs.3-5</td>
+                  <td className="text-right font-medium text-gain">Rs.3-5</td>
                   <td className="text-right">1-2 min</td>
                 </tr>
                 <tr>
                   <td className="py-2 font-medium text-foreground">Ollama (local models)</td>
                   <td className="text-right">Free</td>
                   <td className="text-right">Free</td>
-                  <td className="text-right font-medium text-green-600">Rs.0</td>
+                  <td className="text-right font-medium text-gain">Rs.0</td>
                   <td className="text-right">Varies (local GPU/CPU)</td>
                 </tr>
                 <tr>
@@ -266,7 +267,7 @@ export default function SettingsPage() {
             <div className={`p-3 rounded-lg ${statusColors.info}`}>
               <p className="text-xs font-medium">How to Switch Provider</p>
               <p className="text-xs mt-1 opacity-90">
-                Pick a provider in Models &amp; Keys at the top of this page, add its key and press Set as default. The choice is saved in the app&apos;s database and overrides <code className="bg-blue-100 dark:bg-blue-900/50 px-1 rounded">.env</code>.
+                Pick a provider in Models &amp; Keys at the top of this page, add its key and press Set as default. The choice is saved in the app&apos;s database and overrides <code className="bg-blue-500/10 px-1 rounded">.env</code>.
               </p>
             </div>
           </div>

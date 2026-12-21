@@ -5,6 +5,7 @@ import { getPaperPnl } from "@/lib/api";
 import { errorMessage } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Segmented } from "@/components/kit/Segmented";
 
 type Trade = { day: string; book: string; strategy: string; symbol: string; pnl: number };
 type Data = { trades: Trade[]; skipped: number };
@@ -24,8 +25,8 @@ const PERIODS = [
   { id: "year", label: "Year", plural: "years", limits: [10], steps: [25000, 100000, 250000] },
 ] as const;
 type PeriodId = (typeof PERIODS)[number]["id"];
-const GAIN = ["bg-green-100 dark:bg-green-950", "bg-green-200 dark:bg-green-900", "bg-green-300 dark:bg-green-800", "bg-green-400 dark:bg-green-700"];
-const LOSS = ["bg-red-100 dark:bg-red-950", "bg-red-200 dark:bg-red-900", "bg-red-300 dark:bg-red-800", "bg-red-400 dark:bg-red-700"];
+const GAIN = ["bg-green-500/10", "bg-green-200", "bg-green-300 dark:bg-green-800", "bg-green-400 dark:bg-green-700"];
+const LOSS = ["bg-red-500/10", "bg-red-200", "bg-red-300 dark:bg-red-800", "bg-red-400 dark:bg-red-700"];
 
 const amount = (n: number) => `${n < 0 ? "-" : n > 0 ? "+" : ""}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
 const shade = (n: number, steps: readonly number[]) => (Math.round(n) === 0 ? "bg-muted" : (n > 0 ? GAIN : LOSS)[steps.filter((x) => Math.abs(n) >= x).length]);
@@ -72,7 +73,7 @@ function PnlCell({ cell, label, steps, strong }: { cell?: Cell; label: string; s
   return (
     <td title={`${label}: Rs ${amount(cell.pnl)}, ${detail}`} className={`h-12 min-w-20 rounded px-2 text-center text-foreground tabular-nums ${shade(cell.pnl, steps)} ${strong ? "font-semibold" : ""}`}>
       <div className="text-sm leading-tight">{amount(cell.pnl)}</div>
-      <div className="text-[11px] leading-tight opacity-80">{cell.wins}/{cell.n} won</div>
+      <div className="text-xs leading-tight opacity-80">{cell.wins}/{cell.n} won</div>
     </td>
   );
 }
@@ -88,7 +89,7 @@ export function PnlHeatmap() {
     getPaperPnl().then((d) => setData(d as Data)).catch((e) => setError(errorMessage(e, "Could not load the paper trades")));
   }, []);
 
-  if (error) return <p className="p-6 text-red-700 dark:text-red-300">{error}</p>;
+  if (error) return <p className="p-6 text-loss">{error}</p>;
   if (!data) return <p className="p-6 text-muted-foreground">Loading...</p>;
 
   const period = PERIODS.find((p) => p.id === periodId) ?? PERIODS[0];
@@ -115,18 +116,14 @@ export function PnlHeatmap() {
             Net rupees after charges, counted when each trade closed (Indian time). Best row first. Open trades are not included.
           </CardDescription>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
-            <div className="flex items-center gap-1" role="group" aria-label="Period">
+            <div className="flex items-center gap-1" >
               <span className="mr-1 text-sm text-muted-foreground">Period</span>
-              {PERIODS.map((p) => (
-                <Button key={p.id} size="sm" variant={periodId === p.id ? "default" : "outline"} aria-pressed={periodId === p.id}
-                  onClick={() => { setPeriodId(p.id); setLimit(p.id === "day" ? 20 : p.limits[0]); }}>{p.label}</Button>
-              ))}
+              <Segmented label="Period" value={periodId} options={PERIODS.map((p) => ({ value: p.id, label: p.label }))}
+                onChange={(id) => { const p = PERIODS.find((x) => x.id === id) ?? PERIODS[0]; setPeriodId(p.id); setLimit(p.id === "day" ? 20 : p.limits[0]); }} />
             </div>
-            <div className="flex items-center gap-1" role="group" aria-label="Rows">
+            <div className="flex items-center gap-1" >
               <span className="mr-1 text-sm text-muted-foreground">Rows</span>
-              {VIEWS.map((v) => (
-                <Button key={v.id} size="sm" variant={view === v.id ? "default" : "outline"} aria-pressed={view === v.id} onClick={() => setView(v.id)}>{v.label}</Button>
-              ))}
+              <Segmented label="Rows" value={view} onChange={setView} options={VIEWS.map((v) => ({ value: v.id, label: v.label }))} />
             </div>
             {limits.length > 1 && allKeys.length > limits[0] && (
               <div className="flex items-center gap-1" role="group" aria-label={`Number of ${period.plural}`}>

@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Indian Market Trading Agent",
+    title="Tharasu",
     description="AI-powered short-term trading decisions for NSE/BSE",
     version="0.1.0",
     lifespan=lifespan,

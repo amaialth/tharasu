@@ -35,11 +35,12 @@ import {
   Send,
   TrendingDown,
   TrendingUp,
-  Wallet,
 } from "lucide-react";
 import { statusColors } from "@/lib/status-colors";
 import { HelpSection } from "@/components/HelpSection";
 import { formatIstDateTime } from "@/lib/ist";
+import { APP_NAME } from "@/lib/brand";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 const equityHelp = [
   {
@@ -159,7 +160,7 @@ function pct(value: number | null | undefined) {
 }
 
 function pnlClass(value: number | null | undefined) {
-  return Number(value || 0) >= 0 ? "text-green-600 dark:text-green-300" : "text-red-600 dark:text-red-300";
+  return Number(value || 0) >= 0 ? "text-gain" : "text-loss";
 }
 
 function SummaryCards({ review }: { review: Review }) {
@@ -194,7 +195,7 @@ function SummaryCards({ review }: { review: Review }) {
           <p className={`text-xs ${pnlClass(summary.day_pnl_pct)}`}>{pct(summary.day_pnl_pct)}</p>
         </CardContent>
       </Card>
-      <Card className={insights.portfolio_status === "REVIEW_NEEDED" ? "border-yellow-200 dark:border-yellow-800" : ""}>
+      <Card className={insights.portfolio_status === "REVIEW_NEEDED" ? "border-yellow-500/30" : ""}>
         <CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Status</p>
           <p className="text-lg font-semibold">{insights.portfolio_status || "NO REVIEW"}</p>
@@ -243,7 +244,7 @@ function HoldingsTable({ holdings }: { holdings: Holding[] }) {
                   <TableCell className="text-right">{Number(h.allocation_pct || 0).toFixed(1)}%</TableCell>
                   <TableCell className={`text-right ${pnlClass(h.pnl)}`}>
                     {money(h.pnl)}
-                    <div className="text-[10px]">{pct(h.pnl_pct)}</div>
+                    <div className="text-xs">{pct(h.pnl_pct)}</div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={actionStyles[h.action || "WATCH"] || statusColors.neutral}>
@@ -302,7 +303,7 @@ function RiskPanel({ review }: { review: Review }) {
             <p className="text-sm text-muted-foreground">No concentration warnings.</p>
           ) : (
             warnings.map((w: string) => (
-              <div key={w} className="rounded-lg border border-yellow-200 bg-yellow-50/40 p-3 text-sm dark:border-yellow-800 dark:bg-yellow-950/20">
+              <div key={w} className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm">
                 {w}
               </div>
             ))
@@ -430,7 +431,7 @@ function EquityPortfolioAnalysisContent() {
   const testTelegram = async () => {
     setSendingTelegram(true);
     try {
-      await sendTelegramTest("Trading Agent Telegram notifications are connected.");
+      await sendTelegramTest(`${APP_NAME}: Telegram notifications are connected.`);
       toast.success("Telegram test sent");
     } catch (e: unknown) {
       toast.error(errorMessage(e, "Failed to send Telegram test"));
@@ -469,12 +470,10 @@ function EquityPortfolioAnalysisContent() {
 }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Wallet className="h-6 w-6" /> Equity portfolio analysis
-          </h1>
+          <PageTitle>Equity portfolio analysis</PageTitle>
           <p className="text-sm text-muted-foreground">Read-only Kite holdings review with stored daily insights</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -514,7 +513,7 @@ function EquityPortfolioAnalysisContent() {
       )}
 
       {status?.configured && !status?.connected_today && (
-        <Card className="border-blue-100 dark:border-blue-800">
+        <Card className="border-blue-500/30">
           <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-medium">Kite login required for today</p>
@@ -530,10 +529,10 @@ function EquityPortfolioAnalysisContent() {
       )}
 
       {status?.connected_today && (
-        <Card className="border-green-100 dark:border-green-800">
+        <Card className="border-green-500/30">
           <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-green-600" />
+              <CheckCircle2 className="h-4 w-4 text-gain" />
               <div>
                 <p className="text-sm font-medium">Kite connected</p>
                 <p className="text-xs text-muted-foreground">

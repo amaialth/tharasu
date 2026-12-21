@@ -1,9 +1,4 @@
-"use client";
-
-import { useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
-import { infoSubtle, infoBorder } from "@/lib/status-colors";
+import { ChevronDown } from "lucide-react";
 
 interface HelpItem {
   question: string;
@@ -15,50 +10,22 @@ interface Props {
   items: HelpItem[];
 }
 
-export function HelpSection({ title = "Help & Guide", items }: Props) {
-  const [open, setOpen] = useState(false);
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-
+/** Questions and answers at the foot of a page. Native <details>, so it works from the keyboard and with find-in-page. */
+export function HelpSection({ title = "Help", items }: Props) {
   return (
-    <Card className={infoSubtle()}>
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between p-4 text-left"
-      >
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-4 w-4 text-blue-500" />
-          <span className="font-medium text-sm">{title}</span>
-        </div>
-        {open ? (
-          <ChevronUp className="h-4 w-4 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        )}
-      </button>
-      {open && (
-        <CardContent className="pt-0 pb-4 px-4 space-y-2">
-          {items.map((item, i) => (
-            <div key={i} className={`border ${infoBorder()} rounded-lg overflow-hidden`}>
-              <button
-                onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}
-                className="w-full text-left p-3 flex items-center justify-between hover:bg-blue-50/50 dark:hover:bg-blue-950/20 transition-colors"
-              >
-                <span className="text-sm font-medium">{item.question}</span>
-                {expandedIndex === i ? (
-                  <ChevronUp className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                )}
-              </button>
-              {expandedIndex === i && (
-                <div className="px-3 pb-3 text-sm text-muted-foreground whitespace-pre-line leading-relaxed">
-                  {item.answer}
-                </div>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      )}
-    </Card>
+    <section className="border-t pt-4">
+      <h2 className="mb-1 font-semibold">{title}</h2>
+      <div className="divide-y">
+        {items.map((item) => (
+          <details key={item.question} className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-2.5 hover:text-primary [&::-webkit-details-marker]:hidden">
+              {item.question}
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out-expo group-open:rotate-180" />
+            </summary>
+            <div className="unfold max-w-[72ch] pb-4 leading-relaxed whitespace-pre-line text-muted-foreground">{item.answer}</div>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }

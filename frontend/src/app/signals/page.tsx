@@ -27,10 +27,11 @@ import {
   AlertTriangle,
   Minus,
   Undo2,
-  Brain,
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { HowTo } from "@/components/kit/HowTo";
 
 type SignalRow = {
   signal_type: string;
@@ -100,10 +101,10 @@ type RegimePerf = {
 };
 
 const REGIME_COLORS: Record<string, string> = {
-  BULL: "text-green-700",
-  BEAR: "text-red-700",
-  SIDEWAYS: "text-amber-700",
-  HIGH_VOL: "text-purple-700",
+  BULL: "text-gain",
+  BEAR: "text-loss",
+  SIDEWAYS: "text-caution",
+  HIGH_VOL: "text-primary",
 };
 
 type RegimeSuggestion = {
@@ -270,20 +271,17 @@ export default function SignalsPage() {
   const overrideCount = Object.keys(overrides).length;
 
   return (
-    <div className="p-6 space-y-5 max-w-6xl">
+    <div className="space-y-5 p-4 md:p-6 max-w-6xl">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Brain className="h-6 w-6 text-purple-600" />
-            Signal Performance
-          </h1>
+          <PageTitle>Signal Performance</PageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Real win rate of each recommender signal — auto-tune the engine from your trade outcomes.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <select
-            className="border rounded-md px-2 py-1.5 text-sm"
+            aria-label="Period"
             value={windowDays}
             onChange={(e) => {
               setLoading(true);
@@ -304,25 +302,13 @@ export default function SignalsPage() {
       </div>
 
       {/* How to use this callout */}
-      <Card className="border-purple-200 bg-purple-50/30 dark:border-purple-800 dark:bg-purple-950/20">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-purple-100 flex-shrink-0">
-              <Brain className="h-5 w-5 text-purple-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-2">How to use this page</h3>
-              <ol className="text-sm text-muted-foreground space-y-1.5 list-decimal list-inside">
-                <li><span className="text-foreground font-medium">Wait for data:</span> Need ≥10 closed trades per signal. Track at least 30 paper trades from <a href="/recommendations" className="text-purple-700 underline">Top Picks</a> to get tunable signals.</li>
+      <HowTo>
+                <li><span className="text-foreground font-medium">Wait for data:</span> Need ≥10 closed trades per signal. Track at least 30 paper trades from <a href="/recommendations" className="text-primary underline">Top Picks</a> to get tunable signals.</li>
                 <li><span className="text-foreground font-medium">Read the table:</span> Look for signals with high <em>Honest WR</em> (≥55%) — these are reliably profitable. Low <em>Honest WR</em> (≤40%) signals are fooling you.</li>
-                <li><span className="text-foreground font-medium">Apply tuning:</span> Click <em>Apply Suggested Weights</em> when verdict shows <span className="text-green-700">Tune up</span> or <span className="text-red-700">Tune down</span>. Recommender uses new weights on next refresh.</li>
+                <li><span className="text-foreground font-medium">Apply tuning:</span> Click <em>Apply Suggested Weights</em> when verdict shows <span className="text-gain">Tune up</span> or <span className="text-loss">Tune down</span>. Recommender uses new weights on next refresh.</li>
                 <li><span className="text-foreground font-medium">Re-tune monthly:</span> Markets change. Come back every 30 days and apply again — weights drift toward what&apos;s currently working.</li>
                 <li><span className="text-foreground font-medium">Reset if regime shifts:</span> After a major market event (crash, rate cut), defaults may beat stale tuned weights. Reset and re-collect data.</li>
-              </ol>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+              </HowTo>
 
       {/* Summary card */}
       <Card>
@@ -342,8 +328,8 @@ export default function SignalsPage() {
             <div>
               <p className="text-xs text-muted-foreground">Suggested changes</p>
               <p className="text-2xl font-bold">
-                <span className="text-green-700">{tuneUpCount}↑</span>{" "}
-                <span className="text-red-700">{tuneDownCount}↓</span>
+                <span className="text-gain">{tuneUpCount}↑</span>{" "}
+                <span className="text-loss">{tuneDownCount}↓</span>
               </p>
             </div>
             <div>
@@ -355,7 +341,7 @@ export default function SignalsPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 mt-4 pt-4 border-t">
+          <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t">
             <Button onClick={apply} disabled={applying || tunable.length === 0} size="sm">
               {applying ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Sparkles className="h-3 w-3 mr-1" />}
               Apply Suggested Weights
@@ -365,7 +351,7 @@ export default function SignalsPage() {
               Reset to Defaults
             </Button>
             {data && data.total_closed_trades < 10 && (
-              <span className="text-xs text-amber-700 ml-auto">
+              <span className="text-xs text-caution ml-auto">
                 <AlertTriangle className="h-3 w-3 inline mr-1" />
                 Need more closed trades for reliable tuning ({data.total_closed_trades}/10)
               </span>
@@ -408,7 +394,7 @@ export default function SignalsPage() {
                       <td className="px-4 py-2 font-medium">
                         {s.signal_type}
                         {overridden && (
-                          <Badge variant="outline" className="ml-2 text-xs bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
+                          <Badge variant="outline" className="ml-2 text-xs bg-purple-500/10 text-primary border-purple-500/30">
                             tuned
                           </Badge>
                         )}
@@ -420,7 +406,7 @@ export default function SignalsPage() {
                       <td className="px-2 py-2 text-right tabular-nums text-muted-foreground">
                         {s.n > 0 ? `${(s.wilson_lower_80 * 100).toFixed(0)}%` : "—"}
                       </td>
-                      <td className={`px-2 py-2 text-right tabular-nums ${s.avg_return_5d_pct > 0 ? "text-green-700" : s.avg_return_5d_pct < 0 ? "text-red-700" : ""}`}>
+                      <td className={`px-2 py-2 text-right tabular-nums ${s.avg_return_5d_pct > 0 ? "text-gain" : s.avg_return_5d_pct < 0 ? "text-loss" : ""}`}>
                         {s.n > 0 ? `${s.avg_return_5d_pct > 0 ? "+" : ""}${s.avg_return_5d_pct.toFixed(2)}` : "—"}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums">
@@ -428,7 +414,7 @@ export default function SignalsPage() {
                           {s.current_weight > 0 ? "+" : ""}{s.current_weight.toFixed(1)}
                         </span>
                         {overridden && (
-                          <span className="ml-1 font-semibold text-purple-700">
+                          <span className="ml-1 font-semibold text-primary">
                             {liveWeight > 0 ? "+" : ""}{liveWeight.toFixed(1)}
                           </span>
                         )}
@@ -437,7 +423,7 @@ export default function SignalsPage() {
                         {s.verdict === "INSUFFICIENT_DATA" ? (
                           <span className="text-muted-foreground">—</span>
                         ) : (
-                          <span className={s.delta > 0 ? "text-green-700 font-semibold" : s.delta < 0 ? "text-red-700 font-semibold" : ""}>
+                          <span className={s.delta > 0 ? "text-gain font-semibold" : s.delta < 0 ? "text-loss font-semibold" : ""}>
                             {s.suggested_weight > 0 ? "+" : ""}{s.suggested_weight.toFixed(1)}
                             {s.delta !== 0 && (
                               <span className="text-xs ml-1">
@@ -449,17 +435,17 @@ export default function SignalsPage() {
                       </td>
                       <td className="px-4 py-2">
                         {s.verdict === "TUNE_UP" && (
-                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800 text-xs">
+                          <Badge variant="outline" className="bg-green-500/10 text-gain border-green-500/30 text-xs">
                             <TrendingUp className="h-3 w-3 mr-1" /> Tune up
                           </Badge>
                         )}
                         {s.verdict === "TUNE_DOWN" && (
-                          <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800 text-xs">
+                          <Badge variant="outline" className="bg-red-500/10 text-loss border-red-500/30 text-xs">
                             <TrendingDown className="h-3 w-3 mr-1" /> Tune down
                           </Badge>
                         )}
                         {s.verdict === "KEEP" && (
-                          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 text-xs">
+                          <Badge variant="outline" className="bg-blue-500/10 text-primary border-blue-500/30 text-xs">
                             <CheckCircle2 className="h-3 w-3 mr-1" /> Keep
                           </Badge>
                         )}
@@ -479,17 +465,17 @@ export default function SignalsPage() {
       </Card>
 
       {/* Regime-conditional how-to callout */}
-      <Card className="border-amber-200 bg-amber-50/30 dark:border-amber-800 dark:bg-amber-950/20">
+      <Card className="border-amber-500/30 bg-amber-500/10">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-amber-100 flex-shrink-0">
-              <span className="text-amber-700 text-lg leading-none">⚡</span>
+            <div className="p-1.5 rounded-lg bg-amber-500/10 flex-shrink-0">
+              <span className="text-caution text-lg leading-none">⚡</span>
             </div>
             <div className="flex-1 min-w-0">
               <h3 className="font-semibold text-sm mb-2">How to use the regime breakdown</h3>
               <ol className="text-sm text-muted-foreground space-y-1.5 list-decimal list-inside">
                 <li><span className="text-foreground font-medium">Watch today&apos;s regime:</span> The badge on the Dashboard shows the current regime. Most signals behave differently in HIGH_VOL vs BULL.</li>
-                <li><span className="text-foreground font-medium">Spot regime-dependent signals:</span> Any row flagged <span className="text-amber-700 font-medium">⚡ regime-dependent</span> works in some regimes but fails in others. The blanket weight in the main table is a misleading average.</li>
+                <li><span className="text-foreground font-medium">Spot regime-dependent signals:</span> Any row flagged <span className="text-caution font-medium">⚡ regime-dependent</span> works in some regimes but fails in others. The blanket weight in the main table is a misleading average.</li>
                 <li><span className="text-foreground font-medium">Read the spread:</span> A spread of 50% means the signal&apos;s win rate ranges by 50 percentage points across regimes — huge signal. Spread &lt;20% means it works consistently everywhere.</li>
                 <li><span className="text-foreground font-medium">Filter manually for now:</span> If &quot;Volume Spike Bullish&quot; wins 75% in BULL but 25% in BEAR, only act on it during BULL regimes (check the Dashboard badge before trading).</li>
                 <li><span className="text-foreground font-medium">Need data:</span> Spread is only computed when n≥5 in at least 2 regimes. Most users will start in one regime — accumulate trades, wait for the market to shift, then come back.</li>
@@ -546,7 +532,7 @@ export default function SignalsPage() {
                     <td className="px-4 py-2 font-medium">
                       {s.signal_type}
                       {s.is_regime_dependent && (
-                        <Badge variant="outline" className="ml-2 text-xs bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                        <Badge variant="outline" className="ml-2 text-xs bg-amber-500/10 text-caution border-amber-500/30">
                           ⚡ regime-dependent
                         </Badge>
                       )}
@@ -563,7 +549,7 @@ export default function SignalsPage() {
                       const wr = stats.win_rate ?? 0;
                       return (
                         <td key={regime} className="px-2 py-2 text-right tabular-nums">
-                          <span className={`${wr >= 0.55 ? "text-green-700 font-semibold" : wr <= 0.40 ? "text-red-700 font-semibold" : ""}`}>
+                          <span className={`${wr >= 0.55 ? "text-gain font-semibold" : wr <= 0.40 ? "text-loss font-semibold" : ""}`}>
                             {(wr * 100).toFixed(0)}%
                           </span>
                           <span className="text-xs text-muted-foreground ml-1">
@@ -574,7 +560,7 @@ export default function SignalsPage() {
                     })}
                     <td className="px-2 py-2 text-right tabular-nums">
                       {s.regime_spread != null ? (
-                        <span className={s.is_regime_dependent ? "text-amber-700 font-semibold" : "text-muted-foreground"}>
+                        <span className={s.is_regime_dependent ? "text-caution font-semibold" : "text-muted-foreground"}>
                           {(s.regime_spread * 100).toFixed(0)}%
                         </span>
                       ) : (
@@ -635,7 +621,7 @@ export default function SignalsPage() {
                   <div className="flex items-center justify-between mb-2">
                     <span className={`text-sm font-semibold ${REGIME_COLORS[regime]}`}>{regime}</span>
                     {activeCount > 0 && (
-                      <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
+                      <Badge variant="outline" className="text-xs bg-purple-500/10 text-primary border-purple-500/30">
                         {activeCount} active
                       </Badge>
                     )}
@@ -651,7 +637,7 @@ export default function SignalsPage() {
                           <span className="tabular-nums whitespace-nowrap">
                             <span className="text-muted-foreground">{info.current.toFixed(1)}</span>
                             {" → "}
-                            <span className={info.delta > 0 ? "text-green-700 font-semibold" : "text-red-700 font-semibold"}>
+                            <span className={info.delta > 0 ? "text-gain font-semibold" : "text-loss font-semibold"}>
                               {info.suggested.toFixed(1)}
                             </span>
                           </span>

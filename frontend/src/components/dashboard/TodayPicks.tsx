@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { getRecommendations, getWatchlist, openPaperTrade } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, TrendingUp, TrendingDown, Sparkles, RefreshCw, ArrowRight, Bell, Star, FlaskConical } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Bell, Check, ChevronDown, ChevronsUpDown, ArrowDown, ArrowUp, Loader2, RefreshCw, Star } from "lucide-react";
 import { toast } from "sonner";
-import { statusColors, splitStatusColor } from "@/lib/status-colors";
-import { errorMessage } from "@/lib/utils";
+import { getChartData, getRecommendations, getWatchlist, openPaperTrade } from "@/lib/api";
 import type { WatchlistItem } from "@/lib/types";
 import { formatIstTime } from "@/lib/ist";
+import { cn, errorMessage } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Change } from "@/components/kit/Change";
+import { Panel, PanelNote, SkeletonRows } from "@/components/kit/Panel";
+import { PriceLine, type PricePoint } from "@/components/kit/PriceLine";
+import { RangeBar } from "@/components/kit/RangeBar";
+import { Segmented } from "@/components/kit/Segmented";
 
 // One signal behind a pick (backend/recommender.py _analyze_stock, plus the
 // FII/DII, event and sector-concentration signals the _apply_* filters add).
@@ -64,19 +66,119 @@ type RecommendationsResponse = {
   strong_sells: Recommendation[];
 };
 
+type Side = "buy" | "sell";
+type SortKey = "score" | "ticker" | "change_pct" | "odds";
+
+const odds = (p: Recommendation) => p.calibrated_probability ?? p.success_probability;
+const price = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+
+/** The two heaviest signals that point the same way as the pick. */
+function why(p: Recommendation) {
+  const sign = Math.sign(p.score);
+  return p.signals
+    .filter((s) => Math.sign(s.weight) === sign)
+    .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
+    .slice(0, 2)
+    .map((s) => s.type)
+    .join(", ");
+}
+
+/** What pushed the score up or down, and the price between its levels. */
+function PickDetail({ pick }: { pick: Recommendation }) {
+  const [points, setPoints] = useState<PricePoint[] | null>(null);
+  const [tracking, setTracking] = useState<"idle" | "busy" | "done">("idle");
+
+  useEffect(() => {
+    let live = true;
+    getChartData(pick.ticker)
+      .then((d) => { if (live) setPoints((d as { data?: PricePoint[] }).data ?? []); })
+      .catch(() => { if (live) setPoints([]); });
+    return () => { live = false; };
+  }, [pick.ticker]);
+
+  const levels = useMemo(
+    () => [{ value: pick.near_support, label: "Support" }, { value: pick.near_resistance, label: "Resistance" }],
+    [pick.near_support, pick.near_resistance],
+  );
+  const signals = [...pick.signals].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
+  const heaviest = Math.max(...signals.map((s) => Math.abs(s.weight)), 1);
+
+  const track = async () => {
+    setTracking("busy");
+    try {
+      await openPaperTrade({
+        ticker: pick.ticker,
+        source: "recommendation",
+        strategy: "Recommendation Engine (combined signals)",
+        signal: pick.direction,
+        score: pick.score,
+        confidence: pick.confidence,
+        success_probability: pick.success_probability,
+        triggered_signals: pick.signals,
+      });
+      setTracking("done");
+      toast.success(`${pick.ticker} tracked at \u20B9${price(pick.price)}`, {
+        description: "Paper trade opened. Its result shows after 1, 3, 5 and 10 days.",
+        duration: 6000,
+        action: { label: "View paper trades", onClick: () => { window.location.href = "/paper"; } },
+      });
+    } catch (e) {
+      setTracking("idle");
+      toast.error(errorMessage(e, "Failed to track"));
+    }
+  };
+
+  return (
+    <div className="unfold grid gap-x-8 gap-y-5 bg-muted/60 px-4 py-4 whitespace-normal lg:grid-cols-2">
+      <div className="min-w-0">
+        <p className="mb-2 text-sm text-muted-foreground">
+          Score <strong className="text-foreground">{pick.score.toFixed(2)}</strong>, {pick.confidence.toLowerCase()} confidence{pick.rsi != null && <>, RSI {pick.rsi}</>}. {pick.calibrated_probability != null ? `Past picks like this won ${pick.calibrated_probability}% of the time.` : `Estimated chance ${pick.success_probability}%, not yet checked against results.`}
+        </p>
+        <ul className="space-y-1.5">
+          {signals.map((s, i) => (
+            <li key={`${s.type}-${i}`} className="grid grid-cols-[minmax(0,1fr)_7rem_3rem] items-center gap-2 text-sm" title={s.value}>
+              <span className="truncate">{s.type}</span>
+              <span className="relative h-2.5 border-l border-foreground/30" style={{ marginLeft: "50%" }}>
+                <span
+                  className={cn("grow-x absolute inset-y-0", s.weight >= 0 ? "left-0 origin-left rounded-r-sm bg-gain" : "right-full origin-right rounded-l-sm bg-loss")}
+                  style={{ width: `${(Math.abs(s.weight) / heaviest) * 100}%`, "--i": i } as React.CSSProperties}
+                />
+              </span>
+              <span className="text-right"><Change value={s.weight} suffix="" /></span>
+            </li>
+          ))}
+        </ul>
+        {(pick.event_warning || pick.concentration_warning) && (
+          <p className="mt-3 text-sm text-caution">{[pick.event_warning, pick.concentration_warning].filter(Boolean).join(" ")}</p>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col justify-between gap-4">
+        {points === null ? <div className="h-36 animate-pulse rounded bg-muted" /> : points.length > 1 ? (
+          <PriceLine className="text-primary" points={points} levels={levels} label={pick.ticker} height={120} />
+        ) : <p className="text-sm text-muted-foreground">No price history for {pick.ticker}.</p>}
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/analysis?ticker=${encodeURIComponent(pick.ticker)}`} className={buttonVariants()}>Analyze {pick.ticker}</Link>
+          <Button variant="outline" onClick={track} disabled={tracking !== "idle"} className={cn(tracking === "done" && "border-gain text-gain disabled:opacity-100")}>
+            {tracking === "busy" && <Loader2 className="animate-spin" />}
+            {tracking === "done" && <Check className="animate-in zoom-in-50 duration-300" />}
+            {tracking === "done" ? "Tracked" : "Track as paper trade"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [data, setData] = useState<RecommendationsResponse | null>(null);
   const [lastRun, setLastRun] = useState<Date | null>(null);
-  const [watchlistTickers, setWatchlistTickers] = useState<string[]>([]);
-
-  // Show the spinner again when the universe prop changes (adjusting state
-  // during render, so there's no extra render from an effect).
-  const [prevUniverse, setPrevUniverse] = useState(universe);
-  if (universe !== prevUniverse) {
-    setPrevUniverse(universe);
-    setLoading(true);
-  }
+  const [watched, setWatched] = useState<string[]>([]);
+  const [chosenSide, setSide] = useState<Side | null>(null);
+  const [openTicker, setOpenTicker] = useState<string | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "score", down: true });
 
   // Fetches picks; callers that need the spinner set `loading` first.
   const fetchData = useCallback(
@@ -87,22 +189,19 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
       ])
         .then(([result, watchlist]) => {
           setData(result);
+          setFailed(false);
           setLastRun(new Date());
-
-          const wlTickers: string[] = (watchlist || []).map((w) => w.ticker);
-          setWatchlistTickers(wlTickers);
-
-          // Alert for watchlist matches
-          const allPicks = [...(result.strong_buys || []), ...(result.buys || [])];
-          const matches = allPicks.filter((p) => wlTickers.includes(p.ticker));
+          const tickers = (watchlist || []).map((w) => w.ticker);
+          setWatched(tickers);
+          const matches = [...(result.strong_buys || []), ...(result.buys || [])].filter((p) => tickers.includes(p.ticker));
           if (matches.length > 0) {
-            toast.success(`${matches.length} watchlist stock${matches.length > 1 ? "s" : ""} in Top Picks: ${matches.map((m) => m.ticker).join(", ")}`, {
+            toast.success(`${matches.length} watchlist stock${matches.length > 1 ? "s" : ""} in today's picks: ${matches.map((m) => m.ticker).join(", ")}`, {
               duration: 6000,
               icon: <Bell className="h-4 w-4" />,
             });
           }
         })
-        .catch(() => {})
+        .catch(() => setFailed(true))
         .finally(() => setLoading(false)),
     [universe],
   );
@@ -116,184 +215,115 @@ export function TodayPicks({ universe = "nifty100" }: { universe?: string }) {
     fetchData();
   }, [fetchData]);
 
-  const topPicks = data
-    ? [...(data.strong_buys || []), ...(data.buys || [])].slice(0, 5)
-    : [];
-  const topSells = data
-    ? [...(data.strong_sells || []), ...(data.sells || [])].slice(0, 3)
-    : [];
+  const buys = useMemo(() => [...(data?.strong_buys ?? []), ...(data?.buys ?? [])], [data]);
+  const sells = useMemo(() => [...(data?.strong_sells ?? []), ...(data?.sells ?? [])], [data]);
+  const side: Side = chosenSide ?? (buys.length === 0 && sells.length > 0 ? "sell" : "buy");
+
+  const rows = useMemo(() => {
+    const value = (p: Recommendation) => (sort.key === "score" ? Math.abs(p.score) : sort.key === "odds" ? odds(p) : p[sort.key]);
+    return [...(side === "buy" ? buys : sells)].sort((a, b) => {
+      const [x, y] = [value(a), value(b)];
+      const order = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
+      return sort.down ? -order : order;
+    });
+  }, [buys, sells, side, sort]);
+
+  const heading = (key: SortKey, label: string, className?: string, title?: string) => {
+    const active = sort.key === key;
+    const Icon = !active ? ChevronsUpDown : sort.down ? ArrowDown : ArrowUp;
+    return (
+      <th className={cn("h-9 px-2 font-medium", className)} aria-sort={active ? (sort.down ? "descending" : "ascending") : undefined} title={title}>
+        <button type="button" onClick={() => setSort({ key, down: active ? !sort.down : key !== "ticker" })} className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground")}>
+          {label}<Icon className={cn("size-3.5", !active && "opacity-50")} aria-hidden />
+        </button>
+      </th>
+    );
+  };
 
   return (
-    <Card className="border-yellow-200 dark:border-yellow-800">
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/40">
-              <Sparkles className="h-5 w-5 text-yellow-600" />
-            </div>
-            <div>
-              <h2 className="font-semibold text-lg">Today&apos;s Top Picks</h2>
-              <p className="text-xs text-muted-foreground">
-                {lastRun ? `Updated ${formatIstTime(lastRun, { seconds: true })} IST` : "Loading..."} · {universe.toUpperCase()}
-                {data?.active_regime && (
-                  <>
-                    {" · "}
-                    <span title={data.regime_weight_overrides_active > 0
-                      ? `Recommender is using ${data.regime_weight_overrides_active} ${data.active_regime}-specific weight override(s)`
-                      : `${data.active_regime} regime active. Visit Signal Performance to apply regime-specific weight overrides.`}>
-                      <span className="font-medium">{data.active_regime}</span>
-                      {data.regime_weight_overrides_active > 0 && (
-                        <span className="text-purple-600 ml-1">⚡{data.regime_weight_overrides_active}</span>
-                      )}
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-              {loading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RefreshCw className="h-3 w-3 mr-1" />}
-              Refresh
-            </Button>
-            <Link href="/recommendations">
-              <Button size="sm" variant="ghost">
-                View all <ArrowRight className="h-3 w-3 ml-1" />
-              </Button>
-            </Link>
-          </div>
+    <Panel
+      title="Picks"
+      aside={
+        <>
+          <span className="hidden sm:inline">
+            {universe.toUpperCase().replace("NIFTY", "Nifty ")}{lastRun && `, updated ${formatIstTime(lastRun)} IST`}
+            {data && data.regime_weight_overrides_active > 0 && `, ${data.regime_weight_overrides_active} weights set for this trend`}
+          </span>
+          <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw className={cn(loading && "animate-spin")} /> Refresh
+          </Button>
+          <Link href="/discover" className={buttonVariants({ variant: "ghost", size: "sm" })}>All picks</Link>
+        </>
+      }
+    >
+      <div className="px-4 pb-3">
+        <Segmented<Side>
+          label="Which picks"
+          value={side}
+          onChange={(s) => { setSide(s); setOpenTicker(null); }}
+          options={[{ value: "buy", label: `Buy ${buys.length}` }, { value: "sell", label: `Avoid or exit ${sells.length}` }]}
+        />
+      </div>
+
+      {loading && !data ? <SkeletonRows rows={6} /> : failed && !data ? (
+        <PanelNote>Picks could not be loaded. Check that the backend is running, then press Refresh.</PanelNote>
+      ) : rows.length === 0 ? (
+        <PanelNote className="py-8 text-center">
+          {side === "buy" ? "No buy setups right now. Nothing to buy is not the same as a risky market." : "Nothing to avoid or exit right now."}
+        </PanelNote>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-t text-left text-muted-foreground">
+              <tr>
+                {heading("ticker", "Stock", "pl-4")}
+                {heading("score", "Signal", undefined, "Sorted by the strength of the score")}
+                <th className="px-2 text-right font-medium">Price</th>
+                {heading("change_pct", "Day", "text-right")}
+                <th className="hidden px-2 font-medium md:table-cell">Support to resistance</th>
+                <th className="hidden px-2 font-medium 2xl:table-cell">Why</th>
+                {heading("odds", "Won before", "hidden text-right sm:table-cell", "How often past picks like this won, from closed paper trades")}
+                <th className="w-10 pr-4"><span className="sr-only">Details</span></th>
+              </tr>
+            </thead>
+            <tbody key={side}>
+              {rows.map((p, i) => {
+                const open = openTicker === p.ticker;
+                const toggle = () => setOpenTicker(open ? null : p.ticker);
+                return (
+                  <Fragment key={p.ticker}>
+                    <tr onClick={toggle} style={{ "--i": i } as React.CSSProperties} className={cn("row-in cursor-pointer border-t transition-colors hover:bg-muted/60", open && "bg-muted/60")}>
+                      <td className="py-2 pr-2 pl-4 whitespace-nowrap">
+                        <span className="font-semibold">{p.ticker}</span>
+                        {watched.includes(p.ticker) && <Star className="ml-1.5 inline size-3.5 fill-caution text-caution" aria-label="On your watchlist" />}
+                      </td>
+                      <td className={cn("px-2 font-semibold whitespace-nowrap", side === "buy" ? "text-gain" : "text-loss")}>{sentence(p.direction)}</td>
+                      <td className="px-2 text-right">{price(p.price)}</td>
+                      <td className="px-2 text-right"><Change value={p.change_pct} /></td>
+                      <td className="hidden px-2 md:table-cell"><RangeBar low={p.near_support} value={p.price} high={p.near_resistance} lowLabel="Support" highLabel="resistance" /></td>
+                      <td className="hidden max-w-60 px-2 leading-tight font-stretch-[88%] text-muted-foreground 2xl:table-cell">{why(p)}</td>
+                      <td
+                        className="hidden px-2 text-right sm:table-cell"
+                        title={p.calibrated_probability != null
+                          ? `The engine's formula says ${p.success_probability}%. Past picks like this won ${p.calibrated_probability}% of the time (${p.calibration_trades ?? 0} closed paper trades).`
+                          : "Not yet checked against results: fewer than 20 closed paper trades."}
+                      >
+                        {odds(p)}%{p.calibrated_probability == null && <span className="text-muted-foreground"> unchecked</span>}
+                      </td>
+                      <td className="pr-4 text-right">
+                        <button type="button" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} details for ${p.ticker}`} onClick={(e) => { e.stopPropagation(); toggle(); }} className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted">
+                          <ChevronDown className={cn("size-4 transition-transform duration-300 ease-out-expo", open && "rotate-180")} aria-hidden />
+                        </button>
+                      </td>
+                    </tr>
+                    {open && <tr><td colSpan={8} className="p-0"><PickDetail pick={p} /></td></tr>}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-
-        {loading && !data && (
-          <div className="py-8 text-center">
-            <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-            <p className="text-xs text-muted-foreground mt-2">Scanning {universe.toUpperCase()} stocks for opportunities...</p>
-          </div>
-        )}
-
-        {data && topPicks.length === 0 && topSells.length === 0 && (
-          <div className="py-6 text-center">
-            <p className="text-sm text-muted-foreground">No strong signals in the market right now.</p>
-            <p className="text-xs text-muted-foreground mt-1">Try again later or check the Market Scan.</p>
-          </div>
-        )}
-
-        {data && topPicks.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-green-700 dark:text-green-300 mb-2">BUY OPPORTUNITIES</p>
-            {topPicks.map((pick, i: number) => (
-              <div
-                key={pick.ticker}
-                className="flex items-center justify-between p-3 rounded-lg bg-green-50/50 border border-green-100 hover:bg-green-50 dark:bg-green-950/20 dark:border-green-800/50 dark:hover:bg-green-950/40 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-sm font-semibold text-muted-foreground w-5">{i + 1}.</span>
-                  <TrendingUp className="h-4 w-4 text-green-600 flex-shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold">{pick.ticker}</span>
-                      {watchlistTickers.includes(pick.ticker) && (
-                        <Badge variant="outline" className={`${splitStatusColor(statusColors.caution).bg} ${splitStatusColor(statusColors.caution).text} border-yellow-300 dark:border-yellow-800 text-xs`}>
-                          <Star className="h-2.5 w-2.5 mr-0.5 fill-yellow-600" />
-                          Watchlist
-                        </Badge>
-                      )}
-                      <span className="text-sm text-muted-foreground">Rs.{pick.price}</span>
-                      <Badge variant="outline" className="bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800 text-xs">
-                        {pick.direction}
-                      </Badge>
-                      {pick.calibrated_probability != null ? (
-                        <Badge
-                          variant="outline"
-                          className="text-xs"
-                          title={`The engine's formula says ${pick.success_probability}%. Past picks like this won ${pick.calibrated_probability}% of the time (${pick.calibration_trades ?? 0} closed paper trades).`}
-                        >
-                          {pick.calibrated_probability}% won before
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs" title="Not yet checked against results: fewer than 20 closed paper trades.">
-                          {pick.success_probability}% (unchecked)
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {pick.bullish_signal_count} signals · RSI {pick.rsi || "—"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title="Open paper trade (simulated)"
-                    onClick={async () => {
-                      try {
-                        await openPaperTrade({
-                          ticker: pick.ticker,
-                          source: "recommendation",
-                          strategy: "Recommendation Engine (combined signals)",
-                          signal: pick.direction,
-                          score: pick.score,
-                          confidence: pick.confidence,
-                          success_probability: pick.success_probability,
-                          triggered_signals: pick.signals,
-                        });
-                        toast.success(`${pick.ticker} tracked at Rs.${pick.price}`, {
-                          description: "Paper trade opened. Check P&L at 1/3/5/10 days on the Simulation page.",
-                          duration: 6000,
-                          action: {
-                            label: "View Simulation",
-                            onClick: () => { window.location.href = "/simulation"; },
-                          },
-                        });
-                      } catch (e) {
-                        toast.error(errorMessage(e, "Failed to track"));
-                      }
-                    }}
-                  >
-                    <FlaskConical className="h-3 w-3 mr-1" /> Track
-                  </Button>
-                  <Link href={`/analysis?ticker=${pick.ticker}`}>
-                    <Button size="sm" variant="outline">
-                      Analyze <ArrowRight className="h-3 w-3 ml-1" />
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {data && topSells.length > 0 && (
-          <div className="space-y-2 mt-4">
-            <p className="text-xs font-medium text-red-700 dark:text-red-300 mb-2">AVOID / EXIT</p>
-            {topSells.map((pick) => (
-              <div
-                key={pick.ticker}
-                className="flex items-center justify-between p-3 rounded-lg bg-red-50/50 border border-red-100 dark:bg-red-950/20 dark:border-red-800/50"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <TrendingDown className="h-4 w-4 text-red-600 flex-shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold">{pick.ticker}</span>
-                      <span className="text-sm text-muted-foreground">Rs.{pick.price}</span>
-                      <Badge variant="outline" className="bg-red-100 text-red-800 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800 text-xs">
-                        {pick.direction}
-                      </Badge>
-                    </div>
-                  </div>
-                </div>
-                <Link href={`/analysis?ticker=${pick.ticker}`}>
-                  <Button size="sm" variant="outline">
-                    View
-                  </Button>
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </Panel>
   );
 }

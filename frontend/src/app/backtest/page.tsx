@@ -12,6 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2, Play, AlertTriangle } from "lucide-react";
 import { HelpSection } from "@/components/HelpSection";
 import { backtestHelp } from "@/lib/help-content";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 // POST /api/backtest/run → start_backtest() in backend/routers/backtest.py
 interface BacktestStartResponse {
@@ -107,9 +108,9 @@ export default function BacktestPage() {
   }, [ticker, startDate, endDate, intervalDays, capital, positionSize, enableLearning]);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Backtest</h1>
+        <PageTitle>Backtest</PageTitle>
         <p className="text-sm text-muted-foreground">
           Run the AI agent on historical dates and measure P&L accuracy
         </p>
@@ -170,7 +171,7 @@ export default function BacktestPage() {
 
       {error && (
         <Card className="border-red-500/30 bg-red-500/5">
-          <CardContent className="p-4 text-red-400 flex items-center gap-2">
+          <CardContent className="p-4 text-loss flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" /> {error}
           </CardContent>
         </Card>
@@ -182,7 +183,7 @@ export default function BacktestPage() {
           <Card className={summary.total_return_pct >= 0 ? "border-green-500/30" : "border-red-500/30"}>
             <CardContent className="p-4 text-center">
               <p className="text-xs text-muted-foreground">Total Return</p>
-              <p className={`text-2xl font-bold ${summary.total_return_pct >= 0 ? "text-green-400" : "text-red-400"}`}>
+              <p className={`text-2xl font-bold ${summary.total_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                 {summary.total_return_pct >= 0 ? "+" : ""}{summary.total_return_pct}%
               </p>
               <p className="text-xs text-muted-foreground">
@@ -202,7 +203,7 @@ export default function BacktestPage() {
           <Card>
             <CardContent className="p-4 text-center">
               <p className="text-xs text-muted-foreground">Max Drawdown</p>
-              <p className="text-2xl font-bold text-red-400">-{summary.max_drawdown_pct}%</p>
+              <p className="text-2xl font-bold text-loss">-{summary.max_drawdown_pct}%</p>
             </CardContent>
           </Card>
           <Card>
@@ -250,20 +251,20 @@ export default function BacktestPage() {
                           <TableCell>
                             <Badge variant="outline" className={
                               t.signal === "BUY" || t.signal === "OVERWEIGHT" || t.signal === "STRONG BUY"
-                                ? "bg-green-500/10 text-green-400"
+                                ? "bg-green-500/10 text-gain"
                                 : t.signal === "HOLD"
-                                ? "bg-yellow-500/10 text-yellow-400"
-                                : "bg-red-500/10 text-red-400"
+                                ? "bg-yellow-500/10 text-caution"
+                                : "bg-red-500/10 text-loss"
                             }>
                               {t.signal}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right font-sans text-sm">₹{t.entry_price}</TableCell>
                           <TableCell className="text-right font-sans text-sm">₹{t.exit_price}</TableCell>
-                          <TableCell className={`text-right font-sans text-sm ${t.pnl_pct >= 0 ? "text-green-400" : "text-red-400"}`}>
+                          <TableCell className={`text-right font-sans text-sm ${t.pnl_pct >= 0 ? "text-gain" : "text-loss"}`}>
                             {t.pnl_pct >= 0 ? "+" : ""}{t.pnl_pct}%
                           </TableCell>
-                          <TableCell className={`text-right font-sans text-sm ${t.cumulative_pnl >= 0 ? "text-green-400" : "text-red-400"}`}>
+                          <TableCell className={`text-right font-sans text-sm ${t.cumulative_pnl >= 0 ? "text-gain" : "text-loss"}`}>
                             ₹{t.cumulative_pnl.toLocaleString()}
                           </TableCell>
                           <TableCell className="text-right font-sans text-sm">₹{t.portfolio_value.toLocaleString()}</TableCell>

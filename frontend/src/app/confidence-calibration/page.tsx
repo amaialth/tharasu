@@ -9,7 +9,6 @@ import { HelpSection } from "@/components/HelpSection";
 import {
   Loader2,
   RefreshCw,
-  Gauge,
   TrendingUp,
   TrendingDown,
   CheckCircle2,
@@ -17,6 +16,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { HowTo } from "@/components/kit/HowTo";
 
 type Bin = {
   label: string;
@@ -72,19 +73,19 @@ const helpItems = [
 ];
 
 const QUALITY_STYLES: Record<string, string> = {
-  excellent: "bg-green-100 text-green-800 border-green-300",
-  good: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800",
-  fair: "bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-  poor: "bg-red-50 text-red-700 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+  excellent: "bg-green-500/10 text-gain border-green-500/30",
+  good: "bg-green-500/10 text-gain border-green-500/30",
+  fair: "bg-amber-500/10 text-caution border-amber-500/30",
+  poor: "bg-red-500/10 text-loss border-red-500/30",
   no_data: "bg-muted text-muted-foreground border",
   // Closed trades exist, but every stated probability was 0% or 100%, so none could be scored
   no_valid_data: "bg-muted text-muted-foreground border",
 };
 
 const VERDICT_STYLES: Record<string, { color: string; icon: LucideIcon; label: string }> = {
-  well_calibrated: { color: "text-green-700", icon: CheckCircle2, label: "Well-calibrated" },
-  overconfident: { color: "text-red-700", icon: TrendingDown, label: "Overconfident" },
-  underconfident: { color: "text-amber-700", icon: TrendingUp, label: "Underconfident" },
+  well_calibrated: { color: "text-gain", icon: CheckCircle2, label: "Well-calibrated" },
+  overconfident: { color: "text-loss", icon: TrendingDown, label: "Overconfident" },
+  underconfident: { color: "text-caution", icon: TrendingUp, label: "Underconfident" },
   no_data: { color: "text-muted-foreground", icon: AlertTriangle, label: "No data" },
 };
 
@@ -124,20 +125,17 @@ export default function ConfidenceCalibrationPage() {
   const activeBins = data?.bins.filter((b) => b.n > 0) ?? [];
 
   return (
-    <div className="p-6 space-y-5 max-w-6xl">
+    <div className="space-y-5 p-4 md:p-6 max-w-6xl">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Gauge className="h-6 w-6 text-cyan-600" />
-            Confidence Calibration
-          </h1>
+          <PageTitle>Confidence Calibration</PageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Is the recommender&apos;s stated probability honest? Brier score + reliability diagram from your closed trades.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <select
-            className="border rounded-md px-2 py-1.5 text-sm"
+            aria-label="Period"
             value={windowDays}
             onChange={(e) => {
               setLoading(true);
@@ -158,26 +156,14 @@ export default function ConfidenceCalibrationPage() {
       </div>
 
       {/* How to use callout */}
-      <Card className="border-cyan-200 bg-cyan-50/30 dark:border-cyan-800 dark:bg-cyan-950/20">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-cyan-100 dark:bg-cyan-950/40 flex-shrink-0">
-              <Gauge className="h-5 w-5 text-cyan-700 dark:text-cyan-300" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-2">How to use this page</h3>
-              <ol className="text-sm text-muted-foreground space-y-1.5 list-decimal list-inside">
+      <HowTo>
                 <li><span className="text-foreground font-medium">Read the verdict pill:</span> &quot;Overconfident&quot; means the recommender&apos;s % is inflated — derate it. &quot;Underconfident&quot; means trust the engine more on high-prob calls.</li>
                 <li><span className="text-foreground font-medium">Check Brier improvement:</span> 20%+ improvement over the 50% baseline means the engine has real signal. &lt;5% means you may as well guess.</li>
                 <li><span className="text-foreground font-medium">Scan the bin table:</span> Maybe 60-70% bin is honest but 80%+ is wildly overconfident — only trust the bucket where actual ≈ predicted.</li>
                 <li><span className="text-foreground font-medium">Adjust your sizing:</span> If the engine claims 70% but reality is 55%, treat displayed probabilities as `actual = stated × 0.79` for position sizing decisions.</li>
                 <li><span className="text-foreground font-medium">Re-check monthly:</span> Calibration drifts. Persistent overconfidence means the success_probability formula in backend/recommender.py needs retuning.</li>
                 <li><span className="text-foreground font-medium">Need data:</span> Stable picture after ~50 closed trades. Below 20 trades, the gap is mostly noise.</li>
-              </ol>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+              </HowTo>
 
       {/* Headline metrics */}
       <Card>
@@ -257,13 +243,13 @@ export default function ConfidenceCalibrationPage() {
                   <div key={bin.label}>
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="font-medium">{bin.label} <span className="text-muted-foreground">(n={bin.n})</span></span>
-                      <span className={gap < -0.05 ? "text-red-700" : gap > 0.05 ? "text-amber-700" : "text-muted-foreground"}>
+                      <span className={gap < -0.05 ? "text-loss" : gap > 0.05 ? "text-caution" : "text-muted-foreground"}>
                         gap {gap > 0 ? "+" : ""}{(gap * 100).toFixed(1)}%
                       </span>
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-blue-700 w-20 flex-shrink-0">predicted</span>
+                        <span className="text-xs text-primary w-20 flex-shrink-0">predicted</span>
                         <div className="flex-1 bg-muted rounded h-5 overflow-hidden relative">
                           <div className="bg-blue-500 h-full" style={{ width: `${predPct}%` }} />
                           <span className="absolute inset-0 flex items-center px-2 text-xs font-medium">
@@ -272,7 +258,7 @@ export default function ConfidenceCalibrationPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-amber-700 w-20 flex-shrink-0">actual</span>
+                        <span className="text-xs text-caution w-20 flex-shrink-0">actual</span>
                         <div className="flex-1 bg-muted rounded h-5 overflow-hidden relative">
                           <div className="bg-amber-500 h-full" style={{ width: `${actualPct}%` }} />
                           <span className="absolute inset-0 flex items-center px-2 text-xs font-medium">
@@ -317,7 +303,7 @@ export default function ConfidenceCalibrationPage() {
                       {bin.gap == null ? (
                         <span className="text-muted-foreground">—</span>
                       ) : (
-                        <span className={bin.gap < -0.05 ? "text-red-700 font-semibold" : bin.gap > 0.05 ? "text-amber-700 font-semibold" : "text-muted-foreground"}>
+                        <span className={bin.gap < -0.05 ? "text-loss font-semibold" : bin.gap > 0.05 ? "text-caution font-semibold" : "text-muted-foreground"}>
                           {bin.gap > 0 ? "+" : ""}{(bin.gap * 100).toFixed(1)}%
                         </span>
                       )}

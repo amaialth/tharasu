@@ -51,7 +51,7 @@ export function NautilusBacktests() {
                       <td className="py-1 pr-4 font-medium">{name}</td>
                       <td className="pr-4">{r.trades}</td>
                       <td className="pr-4">{r.win_rate != null ? `${r.win_rate}%` : "-"}</td>
-                      <td className={`pr-4 ${(r.net ?? 0) < 0 ? "text-red-500" : "text-green-500"}`}>{rs(r.net)}</td>
+                      <td className={`pr-4 ${(r.net ?? 0) < 0 ? "text-loss" : "text-gain"}`}>{rs(r.net)}</td>
                       <td className="pr-4">{r.profit_factor ?? "-"}</td>
                       <td className="pr-4">{drawdown(r.max_drawdown)}</td>
                     </tr>

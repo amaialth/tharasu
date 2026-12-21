@@ -12,6 +12,8 @@ import { HelpSection } from "@/components/HelpSection";
 import { strategiesHelp } from "@/lib/help-content";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { Segmented } from "@/components/kit/Segmented";
 
 // Response shapes from backend/routers/strategies.py. Both endpoints return
 // `{ error }` alone when yfinance has too little history.
@@ -111,16 +113,16 @@ export default function StrategiesPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Strategies</h1>
-        <p className="text-sm text-muted-foreground">Support/Resistance levels, Pivot Points, and trading strategies</p>
+        <PageTitle>Support and resistance</PageTitle>
+        <p className="text-sm text-muted-foreground">Price levels where a stock has turned before, daily pivot points, and how to trade them</p>
       </div>
 
       {/* Input */}
       <Card className="overflow-visible">
         <CardContent className="p-4 overflow-visible">
-          <div className="flex gap-3 items-end">
+          <div className="flex flex-wrap items-end gap-3">
             <div className="w-64">
               <label className="text-xs text-muted-foreground mb-1 block">Ticker Symbol</label>
               <TickerSearch
@@ -129,23 +131,17 @@ export default function StrategiesPage() {
                 placeholder="Search stock (e.g., Infosys)"
               />
             </div>
-            <div className="flex gap-1">
-              {periods.map((p) => (
-                <Button
-                  key={p.value}
-                  variant={period === p.value ? "default" : "outline"}
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => {
-                    setPeriod(p.value);
-                    // If results are already shown, refetch immediately for the new period.
-                    if (srData) handleCalculate(p.value);
-                  }}
-                >
-                  {p.label}
-                </Button>
-              ))}
-            </div>
+            <Segmented
+              label="Period"
+              value={period}
+              disabled={loading}
+              onChange={(p) => {
+                setPeriod(p);
+                // If results are already shown, refetch immediately for the new period.
+                if (srData) handleCalculate(p);
+              }}
+              options={periods.map((p) => ({ value: p.value, label: p.label }))}
+            />
             <Button onClick={() => handleCalculate()} disabled={loading || !ticker.trim()}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Target className="h-4 w-4 mr-2" />}
               Calculate Levels
@@ -180,21 +176,21 @@ export default function StrategiesPage() {
             <CardContent className="space-y-4">
               {/* Resistance Levels */}
               <div>
-                <h3 className="text-sm font-semibold text-red-600 mb-2 flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-loss mb-2 flex items-center gap-1">
                   <ArrowUp className="h-4 w-4" /> Resistance Levels
                 </h3>
                 <div className="space-y-2">
                   {srData.support_resistance.resistances.length > 0 ? (
                     srData.support_resistance.resistances.map((r, i: number) => (
-                      <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-red-50 border border-red-100 dark:bg-red-950/40 dark:border-red-800">
+                      <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-red-500/10 border border-red-500/30">
                         <div className="flex items-center gap-3">
-                          <Badge variant="outline" className="bg-red-100 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800">
+                          <Badge variant="outline" className="bg-red-500/10 text-loss border-red-500/30">
                             R{i + 1}
                           </Badge>
                           <span className="font-sans font-semibold text-lg">₹{r.level}</span>
                         </div>
                         <div className="text-right">
-                          <span className="text-sm text-red-600">
+                          <span className="text-sm text-loss">
                             +{((r.level - srData.current_price) / srData.current_price * 100).toFixed(2)}% away
                           </span>
                           <span className="text-xs text-muted-foreground block">Strength: {r.strength}x touched</span>
@@ -219,21 +215,21 @@ export default function StrategiesPage() {
 
               {/* Support Levels */}
               <div>
-                <h3 className="text-sm font-semibold text-green-600 mb-2 flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-gain mb-2 flex items-center gap-1">
                   <ArrowDown className="h-4 w-4" /> Support Levels
                 </h3>
                 <div className="space-y-2">
                   {srData.support_resistance.supports.length > 0 ? (
                     srData.support_resistance.supports.map((s, i: number) => (
-                      <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-green-50 border border-green-100 dark:bg-green-950/40 dark:border-green-800">
+                      <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-green-500/10 border border-green-500/30">
                         <div className="flex items-center gap-3">
-                          <Badge variant="outline" className="bg-green-100 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800">
+                          <Badge variant="outline" className="bg-green-500/10 text-gain border-green-500/30">
                             S{i + 1}
                           </Badge>
                           <span className="font-sans font-semibold text-lg">₹{s.level}</span>
                         </div>
                         <div className="text-right">
-                          <span className="text-sm text-green-600">
+                          <span className="text-sm text-gain">
                             -{((srData.current_price - s.level) / srData.current_price * 100).toFixed(2)}% away
                           </span>
                           <span className="text-xs text-muted-foreground block">Strength: {s.strength}x touched</span>
@@ -269,27 +265,27 @@ export default function StrategiesPage() {
                 <CardTitle className="text-lg flex items-center justify-between gap-2">
                   <span>
                     Daily Pivot Points
-                    <span className="ml-2 text-sm font-normal text-amber-700">· Intraday (same all day)</span>
+                    <span className="ml-2 text-sm font-normal text-caution">· Intraday (same all day)</span>
                   </span>
                   <Badge variant="outline" className="whitespace-nowrap">Based on {pivotData.based_on.date}</Badge>
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">
                   Previous session: H ₹{pivotData.based_on.high} | L ₹{pivotData.based_on.low} | C ₹{pivotData.based_on.close}
                 </p>
-                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800 rounded px-2 py-1 mt-1.5">
+                <p className="text-xs text-caution bg-amber-500/10 border border-amber-500/30 rounded px-2 py-1 mt-1.5">
                   ⓘ <b>Intraday</b> levels (labelled PR/PS), computed from the last session and reset each day — they do <b>not</b> change with the 1M/3M/6M/1Y selector (that only drives the Support &amp; Resistance card).
                 </p>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
                   {[
-                    { label: "PR3", value: pivotData.pivot_points.r3, color: "bg-red-100 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800" },
-                    { label: "PR2", value: pivotData.pivot_points.r2, color: "bg-red-50 text-red-600 border-red-100 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800" },
-                    { label: "PR1", value: pivotData.pivot_points.r1, color: "bg-red-50/50 text-red-500 border-red-100/50 dark:bg-red-950/20 dark:text-red-400 dark:border-red-800/50" },
-                    { label: "PP", value: pivotData.pivot_points.pivot, color: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800" },
-                    { label: "PS1", value: pivotData.pivot_points.s1, color: "bg-green-50/50 text-green-500 border-green-100/50 dark:bg-green-950/20 dark:text-green-400 dark:border-green-800/50" },
-                    { label: "PS2", value: pivotData.pivot_points.s2, color: "bg-green-50 text-green-600 border-green-100 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800" },
-                    { label: "PS3", value: pivotData.pivot_points.s3, color: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800" },
+                    { label: "PR3", value: pivotData.pivot_points.r3, color: "bg-red-500/10 text-loss border-red-500/30" },
+                    { label: "PR2", value: pivotData.pivot_points.r2, color: "bg-red-500/10 text-loss border-red-500/30" },
+                    { label: "PR1", value: pivotData.pivot_points.r1, color: "bg-red-500/10 text-loss border-red-500/30" },
+                    { label: "PP", value: pivotData.pivot_points.pivot, color: "bg-blue-500/10 text-primary border-blue-500/30" },
+                    { label: "PS1", value: pivotData.pivot_points.s1, color: "bg-green-500/10 text-gain border-green-500/30" },
+                    { label: "PS2", value: pivotData.pivot_points.s2, color: "bg-green-500/10 text-gain border-green-500/30" },
+                    { label: "PS3", value: pivotData.pivot_points.s3, color: "bg-green-500/10 text-gain border-green-500/30" },
                   ].map((item) => {
                     const diff = ((item.value - pivotData.current_price) / pivotData.current_price * 100);
                     const isCurrentNear = Math.abs(diff) < 0.5;
@@ -304,7 +300,7 @@ export default function StrategiesPage() {
                           </Badge>
                           <span className="font-sans font-semibold">₹{item.value}</span>
                         </div>
-                        <span className={`text-sm ${diff >= 0 ? "text-red-500" : "text-green-500"}`}>
+                        <span className={`text-sm ${diff >= 0 ? "text-loss" : "text-gain"}`}>
                           {diff >= 0 ? "+" : ""}{diff.toFixed(2)}%
                         </span>
                       </div>
@@ -329,8 +325,8 @@ export default function StrategiesPage() {
       )}
 
       {srData?.error && (
-        <Card className="border-red-200">
-          <CardContent className="p-4 text-red-600">{srData.error}</CardContent>
+        <Card className="border-red-500/30">
+          <CardContent className="p-4 text-loss">{srData.error}</CardContent>
         </Card>
       )}
 

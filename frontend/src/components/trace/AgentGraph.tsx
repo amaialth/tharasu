@@ -182,13 +182,13 @@ function AgentGraphView({ runId }: Props) {
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[3fr_1fr] gap-4">
-      <Card className="bg-[#090D16] ring-white/10">
+      <Card className="bg-[#090D16] border-white/10">
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle className="text-sm text-slate-200">Agent network</CardTitle>
           <div className="flex items-center gap-2">
             <Badge
               className={cn(
-                "text-[10px]",
+                "text-xs",
                 mode === "LIVE"
                   ? "bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40"
                   : "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/40",
@@ -196,7 +196,7 @@ function AgentGraphView({ runId }: Props) {
             >
               {mode} MODE
             </Badge>
-            <span className={cn("flex items-center gap-1 text-[10px]", connected ? "text-emerald-400" : "text-slate-500")}>
+            <span className={cn("flex items-center gap-1 text-xs", connected ? "text-emerald-400" : "text-slate-500")}>
               <Radio className="h-3 w-3" /> {connected ? "live" : runId ? "connecting" : "no run"}
             </span>
           </div>
@@ -253,7 +253,7 @@ function AgentGraphView({ runId }: Props) {
                   key={n.id}
                   onClick={() => setSelected(n.id)}
                   className={cn(
-                    "absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-[9px] leading-tight transition-all duration-200",
+                    "absolute -translate-x-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs leading-tight transition-all duration-200",
                     "bg-[#111827]/90 ring-1 backdrop-blur",
                     st === "idle" ? "ring-slate-600/50 opacity-60" : `${style.ring} ${style.glow}`,
                     st === "active" && "animate-pulse",
@@ -288,7 +288,7 @@ function AgentGraphView({ runId }: Props) {
               onClick={() => setScrub(null)}>
               {scrub === null ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
             </Button>
-            <span className="text-[10px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {scrub === null ? `${events.length} events` : `step ${scrub + 1} of ${events.length}`}
             </span>
           </div>
@@ -296,7 +296,7 @@ function AgentGraphView({ runId }: Props) {
       </Card>
 
       {/* Inspector */}
-      <Card className="bg-[#111827] ring-white/10">
+      <Card className="bg-[#111827] border-white/10">
         <CardHeader>
           <CardTitle className="text-sm text-slate-200">Inspector</CardTitle>
         </CardHeader>
@@ -306,16 +306,16 @@ function AgentGraphView({ runId }: Props) {
             <>
               <div>
                 <div className="font-semibold text-slate-100">{nodeById[selected]?.label ?? selected}</div>
-                <div className="text-[10px] text-slate-500">
+                <div className="text-xs text-slate-500">
                   {nodeById[selected]?.kind === "llm" ? "LLM agent (non-deterministic)" : "Scripted module (deterministic)"}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-slate-500">Status</span>
-                <Badge className="text-[10px] bg-slate-700/60 text-slate-200">{viewStatuses[selected] ?? "idle"}</Badge>
+                <span className="text-xs text-slate-500">Status</span>
+                <Badge className="text-xs bg-slate-700/60 text-slate-200">{viewStatuses[selected] ?? "idle"}</Badge>
               </div>
               {selectedEvent?.metrics && (
-                <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-400">
+                <div className="grid grid-cols-2 gap-1 text-xs text-slate-400">
                   {selectedEvent.metrics.latency_ms != null && <span>latency {selectedEvent.metrics.latency_ms} ms</span>}
                   {selectedEvent.metrics.tokens_used != null && <span>tokens {selectedEvent.metrics.tokens_used}</span>}
                   {selectedEvent.metrics.confidence != null && <span>confidence {selectedEvent.metrics.confidence}</span>}
@@ -323,8 +323,8 @@ function AgentGraphView({ runId }: Props) {
               )}
               {selectedEvent?.payload_summary && (
                 <div>
-                  <div className="text-[10px] text-slate-500 mb-1">Last output</div>
-                  <p className="text-[11px] leading-relaxed text-slate-300">{selectedEvent.payload_summary}</p>
+                  <div className="text-xs text-slate-500 mb-1">Last output</div>
+                  <p className="text-xs leading-relaxed text-slate-300">{selectedEvent.payload_summary}</p>
                 </div>
               )}
             </>
@@ -333,9 +333,9 @@ function AgentGraphView({ runId }: Props) {
       </Card>
 
       {/* Event ticker */}
-      <Card className="xl:col-span-2 bg-[#0B1220] ring-white/10">
+      <Card className="xl:col-span-2 bg-[#0B1220] border-white/10">
         <CardContent className="p-3">
-          <div className="max-h-40 overflow-auto font-mono text-[10px] space-y-0.5">
+          <div className="max-h-40 overflow-auto font-mono text-xs space-y-0.5">
             {shown.length === 0 && <p className="text-slate-500">No events yet.</p>}
             {shown.slice(-200).map((e, i) => (
               <div key={i} className="flex gap-2">

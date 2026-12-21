@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { HelpSection } from "@/components/HelpSection";
 import { chartsHelp } from "@/lib/help-content";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { Segmented } from "@/components/kit/Segmented";
 
 const periods = ["1mo", "3mo", "6mo", "1y", "2y"];
 
@@ -174,13 +176,13 @@ export default function ChartsPage() {
   }, [data, resolvedTheme]);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Charts</h1>
+        <PageTitle>Charts</PageTitle>
         <p className="text-sm text-muted-foreground">Interactive candlestick charts for NSE stocks</p>
       </div>
 
-      <div className="flex gap-3 items-end">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="w-64">
           <Input
             placeholder="Enter ticker (e.g., RELIANCE)"
@@ -193,18 +195,7 @@ export default function ChartsPage() {
         <Button onClick={() => loadChart()} disabled={loading}>
           {loading ? "Loading..." : "Load"}
         </Button>
-        <div className="flex gap-1 ml-4">
-          {periods.map((p) => (
-            <Button
-              key={p}
-              variant={period === p ? "default" : "outline"}
-              size="sm"
-              onClick={() => setPeriod(p)}
-            >
-              {p}
-            </Button>
-          ))}
-        </div>
+        <Segmented label="Period" value={period} onChange={setPeriod} options={periods.map((p) => ({ value: p, label: p }))} />
       </div>
 
       <Card>

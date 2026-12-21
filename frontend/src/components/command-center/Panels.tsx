@@ -89,7 +89,7 @@ export function InspectorPane({
           Object.entries(bootstrap.skills).map(([id, entry]) => (
             <div
               key={id}
-              className={`flex items-center gap-2 px-2 py-1 font-mono text-[10px] ${
+              className={`flex items-center gap-2 px-2 py-1 font-mono text-[11px] ${
                 selected === id ? "bg-[#111A29] text-[#E2E8F0]" : "text-[#64748B]"
               }`}
             >
@@ -114,34 +114,34 @@ export function InspectorPane({
         ) : (
           <div className="space-y-3 p-3">
             <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
                 node
               </div>
               <div className="font-mono text-[11px] text-[#E2E8F0]">{skill.label}</div>
             </div>
 
             <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
                 system prompt
               </div>
-              <pre className="mt-1 whitespace-pre-wrap rounded-sm border border-[#1E293B] bg-[#080C14] p-2 font-mono text-[10px] leading-relaxed text-[#94A3B8]">
+              <pre className="mt-1 whitespace-pre-wrap rounded-sm border border-[#1E293B] bg-[#080C14] p-2 font-mono text-[11px] leading-relaxed text-[#94A3B8]">
                 {skill.prompt}
               </pre>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
+            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
               <div>
-                <div className="text-[9px] uppercase tracking-[0.16em] text-[#475569]">state</div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569]">state</div>
                 <div className="text-[#F59E0B]">{stats?.state ?? "IDLE"}</div>
               </div>
               <div>
-                <div className="text-[9px] uppercase tracking-[0.16em] text-[#475569]">latency</div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569]">latency</div>
                 <div className="text-[#CBD5E1]">
                   {stats?.latency != null ? `${stats.latency} ms` : "—"}
                 </div>
               </div>
               <div>
-                <div className="text-[9px] uppercase tracking-[0.16em] text-[#475569]">confidence</div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569]">confidence</div>
                 <div className="text-[#CBD5E1]">
                   {stats?.confidence != null
                     ? `${Math.round(stats.confidence * 100)}%`
@@ -151,13 +151,13 @@ export function InspectorPane({
                 </div>
               </div>
               <div>
-                <div className="text-[9px] uppercase tracking-[0.16em] text-[#475569]">tokens</div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569]">tokens</div>
                 <div className="text-[#CBD5E1]">{stats?.tokens ? stats.tokens : "—"}</div>
               </div>
             </div>
 
             <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
                 outputs
               </div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -168,13 +168,13 @@ export function InspectorPane({
                     </Tag>
                   ))
                 ) : (
-                  <span className="font-mono text-[10px] text-[#475569]">none declared</span>
+                  <span className="font-mono text-[11px] text-[#475569]">none declared</span>
                 )}
               </div>
             </div>
 
             <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+              <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
                 last frames
               </div>
               {raw.length ? (
@@ -182,7 +182,7 @@ export function InspectorPane({
                   {raw.map((event) => (
                     <li
                       key={event.seq}
-                      className="rounded-sm border border-[#1E293B] bg-[#080C14] p-1.5 font-mono text-[9px] leading-relaxed text-[#64748B]"
+                      className="rounded-sm border border-[#1E293B] bg-[#080C14] p-1.5 font-mono text-[11px] leading-relaxed text-[#64748B]"
                     >
                       <span className="text-[#F59E0B]">{clock(event.timestamp)}</span>{" "}
                       <span className="text-[#38BDF8]">{event.type}</span> —{" "}
@@ -191,7 +191,7 @@ export function InspectorPane({
                   ))}
                 </ol>
               ) : (
-                <div className="mt-1 font-mono text-[10px] text-[#475569]">
+                <div className="mt-1 font-mono text-[11px] text-[#475569]">
                   nothing yet this session
                 </div>
               )}
@@ -234,7 +234,7 @@ export function RosterPane({
       <div className="space-y-2 p-2">
         {ROSTER_GROUPS.map((group) => (
           <div key={group.title}>
-            <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+            <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
               {group.title}
             </div>
             <div className="space-y-1">
@@ -263,8 +263,8 @@ export function RosterPane({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[10px] text-[#CBD5E1]">{id}</span>
-                      <span className="shrink-0 font-mono text-[9px]" style={{ color: tone }}>
+                      <span className="truncate font-mono text-[11px] text-[#CBD5E1]">{id}</span>
+                      <span className="shrink-0 font-mono text-[11px]" style={{ color: tone }}>
                         {state}
                       </span>
                     </div>
@@ -278,7 +278,7 @@ export function RosterPane({
                           }}
                         />
                       </div>
-                      <span className="w-16 shrink-0 text-right font-mono text-[9px] text-[#64748B]">
+                      <span className="w-16 shrink-0 text-right font-mono text-[11px] text-[#64748B]">
                         {confidence != null
                           ? `${Math.round(confidence * 100)}%`
                           : stat?.latency != null
@@ -323,7 +323,7 @@ export function DebatePane({ events }: { events: SwarmEvent[] }) {
       ) : (
         <ul className="space-y-1 p-2">
           {feed.map((event) => (
-            <li key={event.seq} className="font-mono text-[10px] leading-relaxed">
+            <li key={event.seq} className="font-mono text-[11px] leading-relaxed">
               <span className="text-[#475569]">[{clock(event.timestamp)}]</span>{" "}
               <span style={{ color: event.type === "EDGE_HANDOFF" ? CYAN : VIOLET }}>
                 {(event.source ?? "unknown").toUpperCase()}
@@ -382,18 +382,18 @@ export function RiskPane({
             return (
               <div key={rule.id} className="rounded-sm border border-[#1E293B] px-2 py-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] text-[#CBD5E1]">
+                  <span className="font-mono text-[11px] text-[#CBD5E1]">
                     <span style={{ color: colour }}>[{mark}]</span> {rule.label}
                   </span>
-                  <span className="shrink-0 font-mono text-[9px]" style={{ color: colour }}>
+                  <span className="shrink-0 font-mono text-[11px]" style={{ color: colour }}>
                     {state}
                   </span>
                 </div>
-                <div className="mt-0.5 font-mono text-[9px] text-[#475569]">
+                <div className="mt-0.5 font-mono text-[11px] text-[#475569]">
                   {rule.limit} · {rule.source}
                 </div>
                 {verdict?.summary ? (
-                  <div className="mt-0.5 font-mono text-[9px] text-[#64748B]">{verdict.summary}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[#64748B]">{verdict.summary}</div>
                 ) : null}
               </div>
             );
@@ -402,12 +402,12 @@ export function RiskPane({
 
         {bootstrap?.risk.not_applicable.length ? (
           <div>
-            <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+            <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
               not applicable here
             </div>
             <ul className="space-y-1">
               {bootstrap.risk.not_applicable.map((item) => (
-                <li key={item.id} className="font-mono text-[9px] leading-relaxed text-[#475569]">
+                <li key={item.id} className="font-mono text-[11px] leading-relaxed text-[#475569]">
                   <span className="text-[#64748B]">[–] {item.label}</span> — {item.why}
                 </li>
               ))}
@@ -416,15 +416,15 @@ export function RiskPane({
         ) : null}
 
         <div>
-          <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+          <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
             trade gate verdicts
           </div>
           {gateChecks.length === 0 ? (
-            <div className="font-mono text-[9px] text-[#475569]">no picks evaluated yet</div>
+            <div className="font-mono text-[11px] text-[#475569]">no picks evaluated yet</div>
           ) : (
             <ul className="space-y-0.5">
               {gateChecks.map((event) => (
-                <li key={event.seq} className="font-mono text-[9px] text-[#64748B]">
+                <li key={event.seq} className="font-mono text-[11px] text-[#64748B]">
                   <span style={{ color: statusOf(event) === "REJECTED" ? CRIMSON : EMERALD }}>
                     {statusOf(event) === "REJECTED" ? "✗" : "✓"}
                   </span>{" "}
@@ -486,9 +486,9 @@ export function ConvictionPane({
         </svg>
         <div className="-mt-6 font-mono text-2xl text-[#F59E0B]">
           {score != null ? score : "--"}
-          <span className="text-[10px] text-[#475569]"> / 100</span>
+          <span className="text-[11px] text-[#475569]"> / 100</span>
         </div>
-        <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
           {score != null ? "reported confidence" : "no confidence reported yet"}
         </div>
       </div>
@@ -522,7 +522,7 @@ export function PnlPane({ positions }: { positions: OpenPosition[] }) {
       <div className="flex h-full flex-col justify-between p-2">
         <div className="flex items-baseline justify-between">
           <div>
-            <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#475569]">
+            <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
               open book, net of costs
             </div>
             <div
@@ -532,7 +532,7 @@ export function PnlPane({ positions }: { positions: OpenPosition[] }) {
               {money(total)}
             </div>
           </div>
-          <span className="font-mono text-[9px] text-[#475569]">{positions.length} open</span>
+          <span className="font-mono text-[11px] text-[#475569]">{positions.length} open</span>
         </div>
 
         <svg viewBox="0 0 100 34" preserveAspectRatio="none" className="h-10 w-full">
@@ -541,7 +541,7 @@ export function PnlPane({ positions }: { positions: OpenPosition[] }) {
 
         <ul className="space-y-0.5">
           {positions.slice(0, 4).map((p) => (
-            <li key={p.ticker} className="flex justify-between font-mono text-[9px]">
+            <li key={p.ticker} className="flex justify-between font-mono text-[11px]">
               <span className="text-[#94A3B8]">{p.ticker}</span>
               <span style={{ color: (p.unrealized_pnl ?? 0) >= 0 ? EMERALD : CRIMSON }}>
                 {p.unrealized_pnl_pct != null ? `${p.unrealized_pnl_pct.toFixed(2)}%` : "—"}
@@ -549,7 +549,7 @@ export function PnlPane({ positions }: { positions: OpenPosition[] }) {
             </li>
           ))}
           {positions.length === 0 ? (
-            <li className="font-mono text-[9px] text-[#475569]">no open paper trades</li>
+            <li className="font-mono text-[11px] text-[#475569]">no open paper trades</li>
           ) : null}
         </ul>
       </div>
@@ -578,7 +578,7 @@ export function OrdersPane({ events }: { events: SwarmEvent[] }) {
         </Empty>
       ) : (
         <div className="h-full overflow-y-auto">
-          <table className="w-full font-mono text-[9px]">
+          <table className="w-full font-mono text-[11px]">
             <thead className="sticky top-0 bg-[#0C111C] text-[#475569]">
               <tr className="text-left uppercase tracking-wider">
                 <th className="px-2 py-1 font-normal">time</th>

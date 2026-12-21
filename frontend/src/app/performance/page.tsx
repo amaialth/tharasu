@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { NextStep } from "@/components/NextStep";
 import { iconBadge, cautionSubtle } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { Segmented } from "@/components/kit/Segmented";
 
 // Shapes returned by measure_all_strategies() in backend/performance.py
 // (GET /api/performance/all).
@@ -95,10 +97,10 @@ const strategyIcons: Record<string, LucideIcon> = {
 };
 
 const strategyColors: Record<string, string> = {
-  gap: iconBadge("orange") + " border border-orange-200 dark:border-orange-800",
-  volume: iconBadge("info") + " border border-blue-200 dark:border-blue-800",
-  breakout: iconBadge("bullish") + " border border-green-200 dark:border-green-800",
-  sr_bounce: iconBadge("purple") + " border border-purple-200 dark:border-purple-800",
+  gap: iconBadge("orange") + " border border-orange-500/30",
+  volume: iconBadge("info") + " border border-blue-500/30",
+  breakout: iconBadge("bullish") + " border border-green-500/30",
+  sr_bounce: iconBadge("purple") + " border border-purple-500/30",
 };
 
 const strategyNames: Record<string, string> = {
@@ -109,11 +111,11 @@ const strategyNames: Record<string, string> = {
 };
 
 function getRatingLabel(winRate: number, avgReturn: number): { label: string; color: string } {
-  if (winRate >= 60 && avgReturn > 1) return { label: "EXCELLENT", color: "bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800" };
-  if (winRate >= 55 && avgReturn > 0.5) return { label: "GOOD", color: "bg-green-50 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800" };
-  if (winRate >= 50 && avgReturn > 0) return { label: "MARGINAL", color: "bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-800" };
-  if (winRate < 45 || avgReturn < -0.5) return { label: "AVOID", color: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800" };
-  return { label: "WEAK", color: "bg-gray-50 text-gray-600 border-gray-200 dark:bg-muted dark:text-muted-foreground dark:border-border" };
+  if (winRate >= 60 && avgReturn > 1) return { label: "EXCELLENT", color: "bg-green-500/10 text-gain border-green-500/30" };
+  if (winRate >= 55 && avgReturn > 0.5) return { label: "GOOD", color: "bg-green-500/10 text-gain border-green-500/30" };
+  if (winRate >= 50 && avgReturn > 0) return { label: "MARGINAL", color: "bg-yellow-500/10 text-caution border-yellow-500/30" };
+  if (winRate < 45 || avgReturn < -0.5) return { label: "AVOID", color: "bg-red-500/10 text-loss border-red-500/30" };
+  return { label: "WEAK", color: "bg-muted text-muted-foreground border-border dark:bg-muted dark:text-muted-foreground dark:border-border" };
 }
 
 export default function PerformancePage() {
@@ -148,9 +150,9 @@ export default function PerformancePage() {
     : null;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Strategy Performance</h1>
+        <PageTitle>Strategy Performance</PageTitle>
         <p className="text-sm text-muted-foreground">
           Measure historical success rate of each strategy. Completely FREE — no AI API cost.
         </p>
@@ -161,40 +163,18 @@ export default function PerformancePage() {
         <CardContent className="p-4">
           <div className="flex gap-3 items-end flex-wrap">
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Universe</label>
-              <div className="flex gap-1">
-                {[
-                  { value: "nifty50", label: "NIFTY 50" },
-                  { value: "nifty100", label: "NIFTY 100" },
-                  { value: "bse250", label: "BSE 250" },
-                ].map((u) => (
-                  <Button
-                    key={u.value}
-                    variant={universe === u.value ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setUniverse(u.value)}
-                    disabled={status === "running"}
-                  >
-                    {u.label}
-                  </Button>
-                ))}
-              </div>
+              <p className="mb-1 text-sm text-muted-foreground">Universe</p>
+              <Segmented
+                label="Universe"
+                value={universe}
+                onChange={setUniverse}
+                disabled={status === "running"}
+                options={[{ value: "nifty50", label: "Nifty 50" }, { value: "nifty100", label: "Nifty 100" }, { value: "bse250", label: "BSE 250" }]}
+              />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Lookback Period</label>
-              <div className="flex gap-1">
-                {[30, 60, 90].map((d) => (
-                  <Button
-                    key={d}
-                    variant={lookbackDays === d ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setLookbackDays(d)}
-                    disabled={status === "running"}
-                  >
-                    {d} days
-                  </Button>
-                ))}
-              </div>
+              <p className="mb-1 text-sm text-muted-foreground">Look back</p>
+              <Segmented label="Look back" value={lookbackDays} onChange={setLookbackDays} disabled={status === "running"} options={[30, 60, 90].map((d) => ({ value: d, label: `${d} days` }))} />
             </div>
             <Button onClick={handleRun} disabled={status === "running"}>
               {status === "running" ? (
@@ -217,7 +197,7 @@ export default function PerformancePage() {
         <Card className={cautionSubtle()}>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <Award className="h-6 w-6 text-yellow-600" />
+              <Award className="h-6 w-6 text-caution" />
               <div>
                 <p className="text-xs text-muted-foreground">Best performing strategy (3-day hold)</p>
                 <p className="text-lg font-bold">{bestStrategy.name}</p>
@@ -272,14 +252,14 @@ export default function PerformancePage() {
                           {Object.entries(data.hold_periods).map(([periodKey, stats]) => (
                             <TableRow key={periodKey}>
                               <TableCell className="text-sm font-medium">{stats.hold_days} day{stats.hold_days > 1 ? "s" : ""}</TableCell>
-                              <TableCell className={`text-right font-semibold ${stats.win_rate >= 55 ? "text-green-600" : stats.win_rate < 45 ? "text-red-600" : ""}`}>
+                              <TableCell className={`text-right font-semibold ${stats.win_rate >= 55 ? "text-gain" : stats.win_rate < 45 ? "text-loss" : ""}`}>
                                 {stats.win_rate}%
                               </TableCell>
-                              <TableCell className={`text-right ${stats.avg_return > 0 ? "text-green-600" : "text-red-600"}`}>
+                              <TableCell className={`text-right ${stats.avg_return > 0 ? "text-gain" : "text-loss"}`}>
                                 {stats.avg_return >= 0 ? "+" : ""}{stats.avg_return}%
                               </TableCell>
-                              <TableCell className="text-right text-green-600 text-xs">+{stats.best_trade}%</TableCell>
-                              <TableCell className="text-right text-red-600 text-xs">{stats.worst_trade}%</TableCell>
+                              <TableCell className="text-right text-gain text-xs">+{stats.best_trade}%</TableCell>
+                              <TableCell className="text-right text-loss text-xs">{stats.worst_trade}%</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -338,7 +318,7 @@ export default function PerformancePage() {
                               const r = t.returns?.[`day_${d}`];
                               if (r === undefined) return <TableCell key={d} className="text-right text-muted-foreground">-</TableCell>;
                               return (
-                                <TableCell key={d} className={`text-right ${r > 0 ? "text-green-600" : "text-red-600"}`}>
+                                <TableCell key={d} className={`text-right ${r > 0 ? "text-gain" : "text-loss"}`}>
                                   {r >= 0 ? "+" : ""}{r}%
                                 </TableCell>
                               );

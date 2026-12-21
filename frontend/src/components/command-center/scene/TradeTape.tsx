@@ -63,7 +63,7 @@ function SideBadge({ side }: { side: string }) {
   const sell = side === "SHORT";
   return (
     <span
-      className="rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider"
+      className="rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wider"
       style={{ background: sell ? "rgba(244,63,94,0.18)" : "rgba(16,185,129,0.18)", color: sell ? "#F43F5E" : "#10B981" }}
     >
       {buySell(side)}
@@ -81,7 +81,7 @@ function PopCard({ pop }: { pop: Pop }) {
       style={{ borderColor: `${colour}88`, boxShadow: `0 0 32px ${colour}44` }}
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-[0.2em] text-[#64748B]">
+        <span className="text-[11px] uppercase tracking-[0.2em] text-[#64748B]">
           {closing ? "position closed" : "new position"} · {BOOK[r.book] ?? r.book}
         </span>
         <SideBadge side={r.side} />
@@ -100,7 +100,7 @@ function PopCard({ pop }: { pop: Pop }) {
           <div><div className="text-[#64748B]">Target</div><div className="text-[#10B981]">{px(r.target)}</div></div>
         </div>
       )}
-      <div className="mt-2 text-[10px] text-[#475569]">{r.units} units · paper</div>
+      <div className="mt-2 text-[11px] text-[#475569]">{r.units} units · paper</div>
     </div>
   );
 }
@@ -191,7 +191,7 @@ export function TradeTape({ onTotals }: { onTotals?: (open: number, closed: numb
 
       {/* The live table: open positions, then today's closed trades. */}
       <div className="absolute bottom-16 right-4 z-10 w-[min(760px,58vw)] rounded-xl border border-white/5 bg-[#060A12]/70 p-3 backdrop-blur-md">
-        <div className="mb-2 flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#64748B]">
+        <div className="mb-2 flex items-center justify-between text-[11px] uppercase tracking-[0.2em] text-[#64748B]">
           <span>paper positions {feed && !feed.live ? "· node down, prices stale" : ""}</span>
           <span>
             open <b className={tone(feed?.unrealized_total)}>{rs(feed?.unrealized_total)}</b> · closed today{" "}
@@ -229,7 +229,7 @@ export function TradeTape({ onTotals }: { onTotals?: (open: number, closed: numb
                       <td className="pr-2 text-right">{px(r.mark)}</td>
                       <td className="pr-2 text-right text-[#F43F5E]">
                         {px(r.stop)}
-                        {trailed ? <span className="ml-1 text-[9px] text-[#38BDF8]" title={`first stop ${px(r.first_stop)}`}>trailed from {px(r.first_stop)}</span> : null}
+                        {trailed ? <span className="ml-1 text-[11px] text-[#38BDF8]" title={`first stop ${px(r.first_stop)}`}>trailed from {px(r.first_stop)}</span> : null}
                       </td>
                       <td className="pr-2 text-right text-[#10B981]">{px(r.target)}</td>
                       <td className={`pr-2 text-right ${tone(r.unrealized)}`}>{rs(r.unrealized)}</td>
@@ -249,7 +249,7 @@ export function TradeTape({ onTotals }: { onTotals?: (open: number, closed: numb
                       <td className="pr-2 text-right text-[#64748B]">{px(r.stop)}</td>
                       <td className="pr-2 text-right text-[#64748B]">
                         {px(r.target)}
-                        {r.extensions ? <span className="ml-1 text-[9px] text-[#38BDF8]">moved {r.extensions}x</span> : null}
+                        {r.extensions ? <span className="ml-1 text-[11px] text-[#38BDF8]">moved {r.extensions}x</span> : null}
                       </td>
                       <td className={`pr-2 text-right ${tone(r.pnl)}`}>{rs(r.pnl)}</td>
                       <td>

@@ -104,3 +104,19 @@ export const chartsHelp = [
     answer: "Best workflow:\n  1. Run Analysis on a stock \u2192 get Buy/Sell signal with entry/SL/target\n  2. Open Charts for the same stock\n  3. Visually verify:\n     \u2022 Is the entry price near a support level? (good)\n     \u2022 Is the SL below a clear support? (good)\n     \u2022 Is the target near a resistance level? (realistic)\n  4. Check the volume \u2014 is there buying interest?\n  5. Check the trend \u2014 is the stock in an uptrend? (better for Buy signals)\n\nIf the chart confirms the AI's analysis \u2192 stronger signal, take the trade.\nIf the chart contradicts \u2192 be cautious, reduce position size or skip.",
   },
 ];
+
+/** The daily routine on Today. `cost` is the measured price of an analysis, when there is one. */
+export const dailyWorkflowHelp = (cost: string | null | undefined) => [
+  {
+    question: "1. Find opportunities (free)",
+    answer: "Picks combines every signal into ranked trade ideas. Open a row to see what drove its score and where the price sits between support and resistance.",
+  },
+  {
+    question: `2. Analyze the best two or three (${cost || "paid"})`,
+    answer: "Open a pick and press Analyze. The AI agents return an entry, a stop loss and a target.",
+  },
+  {
+    question: "3. Track your trades (free)",
+    answer: "After a trade closes, log its profit or loss under Portfolio > My Trades to see your actual win rate over time.",
+  },
+];

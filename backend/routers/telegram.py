@@ -47,7 +47,7 @@ def delete_settings():
 @router.post("/test")
 def test_message(data: TelegramTestMessage | None = None):
     try:
-        result = send_message(data.text if data and data.text else "Trading Agent Telegram notifications are connected.")
+        result = send_message(data.text if data and data.text else "Tharasu: Telegram notifications are connected.")
         return {"status": "sent", "message_id": result.get("result", {}).get("message_id")}
     except Exception as exc:
         raise _error(exc)

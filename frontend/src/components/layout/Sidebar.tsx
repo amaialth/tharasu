@@ -2,79 +2,19 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { logout } from "@/lib/api";
+import { LogOut } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Home,
-  Sparkles,
-  Radar,
-  Target,
-  Search,
-  CandlestickChart,
-  Award,
-  FlaskConical,
-  History,
-  Settings,
-  TrendingUp,
-  Newspaper,
-  Brain,
-  PieChart,
-  LogOut,
-  type LucideIcon,
-  Activity,
-  LayoutDashboard,
-} from "lucide-react";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { NAV, isCurrent } from "@/components/layout/nav";
+import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
+import { logout } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-type NavItem = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  hint?: string;
-};
-
-type NavGroup = {
-  title?: string;
-  items: NavItem[];
-};
-
-const navGroups: NavGroup[] = [
-  {
-    items: [
-      { href: "/", label: "Today", icon: Home, hint: "Your daily workflow" },
-    ],
-  },
-  {
-    title: "RESEARCH",
-    items: [
-      { href: "/discover", label: "Discover", icon: Sparkles, hint: "Top picks, scan, strategies, news" },
-      { href: "/analyze", label: "Analyze", icon: Search, hint: "Deep analysis (paid) and charts" },
-    ],
-  },
-  {
-    title: "TRADE",
-    items: [
-      { href: "/portfolio", label: "Portfolio", icon: PieChart, hint: "Holdings review and my trades" },
-      { href: "/paper", label: "Paper Trading", icon: FlaskConical, hint: "Stocks, futures, options, backtests" },
-    ],
-  },
-  {
-    title: "REVIEW",
-    items: [
-      { href: "/scorecard", label: "Scorecard", icon: Award, hint: "Signals, verdicts, calibration" },
-      { href: "/agents", label: "Agents", icon: Activity, hint: "Trace, mission control, memory" },
-    ],
-  },
-  {
-    items: [
-      { href: "/settings", label: "Settings", icon: Settings },
-    ],
-  },
-];
-
-export function Sidebar() {
+/** The menu itself, shared by the desktop rail and the phone's slide-over panel. */
+export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
+  const at = NAV.findIndex((item) => isCurrent(item, pathname));
 
   const signOut = async () => {
     try {
@@ -87,72 +27,53 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-64 bg-card border-r border-border flex flex-col z-50">
-      <div className="p-6 border-b border-border">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="h-6 w-6 text-green-500" />
-          <div>
-            <h1 className="font-bold text-lg">Trading Agent</h1>
-            <p className="text-xs text-muted-foreground">NSE/BSE - Indian Market</p>
-          </div>
-        </div>
-      </div>
+    <div className="flex h-full flex-col bg-rail px-2.5 py-4 text-rail-foreground">
+      <Link href="/" onClick={onNavigate} className="mb-5 block px-2.5 text-white">
+        <span className="block text-[1.7rem] leading-none font-extrabold font-stretch-[125%]">{APP_NAME}</span>
+        <span className="mt-1.5 block text-xs text-rail-foreground">{APP_TAGLINE}</span>
+      </Link>
 
-      <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
-        {navGroups.map((group, gi) => (
-          <div key={gi}>
-            {group.title && (
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-1.5">
-                {group.title}
-              </p>
-            )}
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm group ${
-                      isActive
-                        ? "bg-accent text-accent-foreground font-medium"
-                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div>{item.label}</div>
-                      {item.hint && !isActive && (
-                        <div className="text-[10px] text-muted-foreground/70 group-hover:text-muted-foreground truncate">
-                          {item.hint}
-                        </div>
-                      )}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+      <nav aria-label="Main" className="relative">
+        {/* One marker that slides between items, rather than a background on each. */}
+        <span
+          aria-hidden
+          className={cn("absolute inset-x-0 top-0 h-10 rounded-md bg-rail-active transition-[translate,opacity] duration-400 ease-out-expo", at < 0 && "opacity-0")}
+          style={{ translate: `0 ${Math.max(at, 0) * 42}px` }}
+        />
+        <ul className="relative space-y-0.5">
+          {NAV.map((item, i) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={i === at ? "page" : undefined}
+                className={cn(
+                  "flex h-10 items-center gap-2.5 rounded-md px-2.5 transition-[color,font-stretch] duration-300 ease-out-expo hover:text-white hover:font-stretch-[108%]",
+                  i === at && "font-semibold text-white font-stretch-[108%]"
+                )}
+              >
+                <item.icon className="size-4 shrink-0" aria-hidden />
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
 
-      <div className="p-4 border-t border-border space-y-3">
-        <div>
-          <p className="text-[10px] text-muted-foreground mb-1.5">Appearance</p>
-          <ThemeToggle />
-        </div>
-        <button
-          type="button"
-          onClick={signOut}
-          className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <LogOut className="h-3.5 w-3.5" /> Sign out
+      <div className="mt-auto space-y-2 pt-6">
+        <ThemeToggle onRail />
+        <button type="button" onClick={signOut} className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-sm hover:text-white">
+          <LogOut className="size-4" aria-hidden /> Sign out
         </button>
-        <div className="text-[10px] text-muted-foreground">
-          <p>Powered by Claude + LangGraph</p>
-          <p className="mt-0.5">Data: yfinance (NSE)</p>
-        </div>
       </div>
+    </div>
+  );
+}
+
+export function Sidebar() {
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-47 shrink-0 overflow-y-auto bg-rail lg:block">
+      <SidebarContent />
     </aside>
   );
 }

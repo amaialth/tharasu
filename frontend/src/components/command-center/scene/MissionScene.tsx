@@ -15,6 +15,7 @@
  * as they happen. There's no simulate button and no replay.
  */
 
+import { APP_NAME } from "@/lib/brand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
 import { InspectorPane } from "@/components/command-center/Panels";
@@ -139,8 +140,8 @@ export function MissionScene({
       </div>
 
       {/* Top line: no boxes, just text on the dark. */}
-      <div className="absolute left-0 right-0 top-0 z-20 flex flex-wrap items-center gap-x-5 gap-y-2 bg-gradient-to-b from-[#05080F] via-[#05080F]/70 to-transparent px-5 pb-6 pt-3 text-[10px] uppercase tracking-[0.18em]">
-        <span className="text-[12px] font-semibold tracking-[0.24em] text-[#E2E8F0]">{bootstrap?.system.name ?? "INDIA-TRADING-AGENT"}</span>
+      <div className="absolute left-0 right-0 top-0 z-20 flex flex-wrap items-center gap-x-5 gap-y-2 bg-gradient-to-b from-[#05080F] via-[#05080F]/70 to-transparent px-5 pb-6 pt-3 text-[11px] uppercase tracking-[0.18em]">
+        <span className="text-[12px] font-semibold tracking-[0.24em] text-[#E2E8F0]">{APP_NAME}</span>
         <span className={live ? "text-[#F43F5E]" : "text-[#475569]"}>
           {live ? `● live · ${live.ticker || "run"} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` : `○ idle · feed ${connection}`}
         </span>
@@ -174,7 +175,7 @@ export function MissionScene({
             className="animate-in fade-in-0 zoom-in-75 duration-700 rounded-2xl border bg-[#05080F]/80 px-12 py-8 text-center backdrop-blur-md"
             style={{ borderColor: `${DECISION_COLOUR[decision.signal] ?? "#94A3B8"}99`, boxShadow: `0 0 80px ${DECISION_COLOUR[decision.signal] ?? "#94A3B8"}55` }}
           >
-            <div className="text-[10px] uppercase tracking-[0.3em] text-[#64748B]">paper decision{decision.ticker ? ` · ${decision.ticker}` : ""}</div>
+            <div className="text-[11px] uppercase tracking-[0.3em] text-[#64748B]">paper decision{decision.ticker ? ` · ${decision.ticker}` : ""}</div>
             <div className="mt-2 text-6xl font-bold tracking-[0.12em]" style={{ color: DECISION_COLOUR[decision.signal] ?? "#E2E8F0" }}>
               {decision.signal}
             </div>
@@ -186,7 +187,7 @@ export function MissionScene({
       ) : null}
 
       {/* Bottom: stage strip and corner chips. */}
-      <div className="absolute bottom-0 left-0 right-0 z-20 flex items-center gap-4 bg-gradient-to-t from-[#05080F] to-transparent px-5 pb-3 pt-8 text-[10px] uppercase tracking-[0.18em]">
+      <div className="absolute bottom-0 left-0 right-0 z-20 flex items-center gap-4 bg-gradient-to-t from-[#05080F] to-transparent px-5 pb-3 pt-8 text-[11px] uppercase tracking-[0.18em]">
         <div className="flex items-center gap-1">
           {stages.map((s, i) => (
             <span key={s.label} className="flex items-center gap-1">

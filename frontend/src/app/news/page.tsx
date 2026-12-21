@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Newspaper, Rss, ExternalLink, RefreshCw, Settings2, Plus, Trash2 } from "lucide-react";
+import { Loader2, ExternalLink, RefreshCw, Settings2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 interface Article {
   source: string;
@@ -146,12 +147,10 @@ export default function NewsPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Newspaper className="h-6 w-6" /> News Feed
-          </h1>
+          <PageTitle>News Feed</PageTitle>
           <p className="text-sm text-muted-foreground">Aggregated Indian market news from RSS feeds + yfinance</p>
         </div>
         <Button variant="outline" size="sm" onClick={loadNews} disabled={loading}>
@@ -182,39 +181,20 @@ export default function NewsPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-2">
+            <ul className="divide-y rounded-lg border bg-card">
               {articles.map((a, i) => (
-                <Card key={i} className="hover:shadow-sm transition-shadow">
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <Badge variant="outline" className={a.source_type === "rss" ? "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800 text-xs" : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 text-xs"}>
-                            <Rss className="h-2.5 w-2.5 mr-1" />
-                            {a.source}
-                          </Badge>
-                          {a.published_at && (
-                            <span className="text-xs text-muted-foreground">{a.published_at}</span>
-                          )}
-                        </div>
-                        <a
-                          href={safeExternalUrl(a.url)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-medium text-sm hover:text-primary transition-colors group flex items-start gap-1"
-                        >
-                          {a.title}
-                          <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 mt-0.5" />
-                        </a>
-                        {a.summary && (
-                          <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{a.summary}</p>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                <li key={i} className="row-in" style={{ "--i": i } as React.CSSProperties}>
+                  <a href={safeExternalUrl(a.url)} target="_blank" rel="noopener noreferrer" className="group block px-4 py-3 hover:bg-muted/60">
+                    <span className="flex items-start gap-1.5 font-semibold group-hover:text-primary">
+                      {a.title}
+                      <ExternalLink className="mt-1 size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+                    </span>
+                    {a.summary && <span className="mt-0.5 line-clamp-2 max-w-[90ch] text-sm text-muted-foreground">{a.summary}</span>}
+                    <span className="mt-1 block text-sm text-muted-foreground">{a.source}{a.published_at && `, ${a.published_at}`}</span>
+                  </a>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </TabsContent>
 
@@ -259,7 +239,7 @@ export default function NewsPage() {
                           <p className="text-xs text-muted-foreground truncate font-mono">{info.url}</p>
                         </div>
                       </div>
-                      <Button size="sm" variant="ghost" onClick={() => removeRssFeed(key)} className="text-red-600 hover:text-red-700">
+                      <Button size="sm" variant="ghost" onClick={() => removeRssFeed(key)} className="text-loss hover:underline">
                         <Trash2 className="h-3 w-3" />
                       </Button>
                     </div>
@@ -289,7 +269,7 @@ export default function NewsPage() {
                     {(sources.yf_queries || []).map((q: string, i: number) => (
                       <Badge key={i} variant="outline" className="text-xs">
                         {q}
-                        <button onClick={() => removeYfQuery(i)} className="ml-2 hover:text-red-600">
+                        <button onClick={() => removeYfQuery(i)} className="ml-2 hover:underline">
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </Badge>

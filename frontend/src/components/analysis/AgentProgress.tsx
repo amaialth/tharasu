@@ -62,8 +62,8 @@ export function AgentProgress({ reports, debates, status }: Props) {
 
   const statusIcon = (s: string) => {
     switch (s) {
-      case "completed": return <CheckCircle2 className="h-4 w-4 text-green-400" />;
-      case "running": return <Loader2 className="h-4 w-4 text-blue-400 animate-spin" />;
+      case "completed": return <CheckCircle2 className="h-4 w-4 text-gain" />;
+      case "running": return <Loader2 className="h-4 w-4 text-primary animate-spin" />;
       default: return <Circle className="h-4 w-4 text-muted-foreground/30" />;
     }
   };
@@ -79,7 +79,7 @@ export function AgentProgress({ reports, debates, status }: Props) {
             {statusIcon(agent.status)}
             <span className={`text-sm ${
               agent.status === "completed" ? "text-foreground" :
-              agent.status === "running" ? "text-blue-400 font-medium" :
+              agent.status === "running" ? "text-primary font-medium" :
               "text-muted-foreground"
             }`}>
               {agent.name}

@@ -9,6 +9,7 @@
  * from the thing you are watching.
  */
 
+import { APP_NAME } from "@/lib/brand";
 import { useState } from "react";
 import { NeuralNetwork } from "@/components/command-center/NeuralNetwork";
 import { MissionScene } from "@/components/command-center/scene/MissionScene";
@@ -69,9 +70,9 @@ export function CommandCenter() {
       <header className="flex h-12 shrink-0 items-center gap-3 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3">
         <div className="flex items-baseline gap-2">
           <span className="text-[11px] font-semibold tracking-[0.2em] text-[#E2E8F0]">
-            {bootstrap?.system.name ?? "INDIA-TRADING-AGENT"}
+            {APP_NAME}
           </span>
-          <span className="text-[10px] tracking-[0.16em] text-[#38BDF8]">
+          <span className="text-[11px] tracking-[0.16em] text-[#38BDF8]">
             {"// "}{bootstrap?.system.title ?? "SWARM COMMAND"}
           </span>
         </div>
@@ -84,19 +85,19 @@ export function CommandCenter() {
                 connection === "live" ? "#10B981" : connection === "offline" ? "#F43F5E" : "#F59E0B",
             }}
           />
-          <span className="text-[9px] uppercase tracking-[0.16em] text-[#64748B]">
+          <span className="text-[11px] uppercase tracking-[0.16em] text-[#64748B]">
             SSE {connection}
           </span>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          <span className="text-[9px] uppercase tracking-[0.16em] text-[#64748B]">
+          <span className="text-[11px] uppercase tracking-[0.16em] text-[#64748B]">
             tokens {tokenLabel}
           </span>
-          <span className="text-[9px] uppercase tracking-[0.16em] text-[#64748B]">
+          <span className="text-[11px] uppercase tracking-[0.16em] text-[#64748B]">
             runs {session?.runs ?? 0}
           </span>
-          <span className="text-[9px] uppercase tracking-[0.16em] text-[#64748B]">
+          <span className="text-[11px] uppercase tracking-[0.16em] text-[#64748B]">
             cost {bootstrap?.session.cost_usd != null ? `$${bootstrap.session.cost_usd}` : "—"}
           </span>
           <button
@@ -109,19 +110,19 @@ export function CommandCenter() {
                 setNotice(`reset failed: ${(e as Error).message}`);
               }
             }}
-            className="rounded-sm border border-[#1E293B] px-2 py-1 text-[9px] uppercase tracking-wider text-[#64748B] hover:text-[#94A3B8]"
+            className="rounded-sm border border-[#1E293B] px-2 py-1 text-[11px] uppercase tracking-wider text-[#64748B] hover:text-[#94A3B8]"
           >
             new session
           </button>
           <button
             onClick={() => setView("scene")}
-            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[9px] uppercase tracking-wider text-[#38BDF8]"
+            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[11px] uppercase tracking-wider text-[#38BDF8]"
           >
             scene
           </button>
           <button
             onClick={() => setView("terminal")}
-            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[9px] uppercase tracking-wider text-[#38BDF8]"
+            className="rounded-sm border border-[#38BDF8]/40 px-2 py-1 text-[11px] uppercase tracking-wider text-[#38BDF8]"
           >
             terminal
           </button>
@@ -131,12 +132,12 @@ export function CommandCenter() {
       </header>
 
       {notice ? (
-        <div className="shrink-0 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3 py-1 text-[10px] text-[#94A3B8]">
+        <div className="shrink-0 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3 py-1 text-[11px] text-[#94A3B8]">
           {notice}
         </div>
       ) : null}
       {error ? (
-        <div className="shrink-0 rounded-sm border border-[#F43F5E]/40 bg-[#0C111C] px-3 py-1 text-[10px] text-[#F43F5E]">
+        <div className="shrink-0 rounded-sm border border-[#F43F5E]/40 bg-[#0C111C] px-3 py-1 text-[11px] text-[#F43F5E]">
           feed error: {error}
         </div>
       ) : null}
@@ -165,11 +166,11 @@ export function CommandCenter() {
               onSelect={setSelected}
             />
           ) : (
-            <div className="flex h-full items-center justify-center text-[10px] text-[#475569]">
+            <div className="flex h-full items-center justify-center text-[11px] text-[#475569]">
               loading topology…
             </div>
           )}
-          <div className="pointer-events-none absolute bottom-1 left-2 text-[9px] text-[#475569]">
+          <div className="pointer-events-none absolute bottom-1 left-2 text-[11px] text-[#475569]">
             click a neuron to inspect it · amber bursts and flares = a real run · faint slate drift = idle
           </div>
         </Pane>
@@ -206,7 +207,7 @@ export function CommandCenter() {
         </div>
       </div>
 
-      <footer className="shrink-0 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3 py-1 text-[9px] leading-relaxed text-[#475569]">
+      <footer className="shrink-0 rounded-sm border border-[#1E293B] bg-[#0C111C] px-3 py-1 text-[11px] leading-relaxed text-[#475569]">
         Paper trading only: no order method exists in this app, so every routed
         order reads PAPER. “Not applicable” risk checks are listed rather than
         ticked — a green tick for a check that never runs would be a lie.

@@ -64,23 +64,23 @@ const LIMITS: [string, string][] = [
 const MODES: [string, string][] = [["paper", "Paper"], ["shadow", "Shadow"], ["sandbox", "Sandbox"], ["live", "Live"]];
 const LIVE: Record<string, { label: string; tone: string }> = {
   queued: { label: "sending", tone: "text-muted-foreground" },
-  filled: { label: "filled", tone: "text-green-500" },
-  placed: { label: "placed", tone: "text-green-500" },
-  rejected: { label: "rejected", tone: "text-red-500" },
-  error: { label: "error", tone: "text-amber-500" },
+  filled: { label: "filled", tone: "text-gain" },
+  placed: { label: "placed", tone: "text-gain" },
+  rejected: { label: "rejected", tone: "text-loss" },
+  error: { label: "error", tone: "text-caution" },
   not_sent: { label: "not sent", tone: "text-muted-foreground" },
 };
 const SANDBOX: Record<string, { label: string; tone: string }> = {
   queued: { label: "sending", tone: "text-muted-foreground" },
-  accepted: { label: "accepted", tone: "text-green-500" },
-  rejected: { label: "rejected", tone: "text-red-500" },
-  error: { label: "error", tone: "text-amber-500" },
+  accepted: { label: "accepted", tone: "text-gain" },
+  rejected: { label: "rejected", tone: "text-loss" },
+  error: { label: "error", tone: "text-caution" },
   not_sent: { label: "not sent", tone: "text-muted-foreground" },
 };
 const STATUS: Record<string, { label: string; tone: string }> = {
-  would_place: { label: "would place", tone: "text-green-500" },
-  blocked: { label: "blocked by a limit", tone: "text-amber-500" },
-  unmapped: { label: "no broker symbol", tone: "text-red-500" },
+  would_place: { label: "would place", tone: "text-gain" },
+  blocked: { label: "blocked by a limit", tone: "text-caution" },
+  unmapped: { label: "no broker symbol", tone: "text-loss" },
 };
 
 export function ShadowExecution() {
@@ -148,12 +148,12 @@ export function ShadowExecution() {
                 ))}
               </div>
               {status.modes[book] === "sandbox" && status.brokers[book] !== "upstox" ? (
-                <div className="text-xs text-amber-500">Kite has no sandbox: this book records shadow orders only.</div>
+                <div className="text-xs text-caution">Kite has no sandbox: this book records shadow orders only.</div>
               ) : null}
               {status.modes[book] === "live" ? (
                 status.live?.armed[book] ? (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-medium text-red-500">Armed for today: real Kite orders</span>
+                    <span className="font-medium text-loss">Armed for today: real Kite orders</span>
                     <Button size="sm" variant="outline" className="h-7" onClick={() => act(() => disarmLive(book))}>Disarm</Button>
                   </div>
                 ) : (
@@ -176,13 +176,13 @@ export function ShadowExecution() {
         {status.live ? (
           <div className="rounded-md border border-border p-3 space-y-2 text-xs">
             <div className="font-medium">Live checks</div>
-            <div className={status.live.kite_logged_in_today ? "text-green-500" : "text-red-500"}>
+            <div className={status.live.kite_logged_in_today ? "text-gain" : "text-loss"}>
               {status.live.kite_logged_in_today ? "Kite is logged in for today." : "Kite isn't logged in for today. Log in before arming: "}
               {!status.live.kite_logged_in_today ? <Link className="underline" href="/equity-portfolio-analysis">Connect Kite for Today</Link> : null}
             </div>
             <div className="text-muted-foreground">{status.live.static_ip_note}</div>
-            {status.live.killed_today ? <div className="text-red-500">The kill switch was used today: live orders stay off until tomorrow.</div> : null}
-            {status.live.halt ? <div className="font-medium text-red-500">Halted: {status.live.halt.reason}</div> : null}
+            {status.live.killed_today ? <div className="text-loss">The kill switch was used today: live orders stay off until tomorrow.</div> : null}
+            {status.live.halt ? <div className="font-medium text-loss">Halted: {status.live.halt.reason}</div> : null}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">
                 Position check (every minute while live):{" "}
@@ -221,7 +221,7 @@ export function ShadowExecution() {
                 saved {status.sandbox_token.masked ?? ""}
                 {status.sandbox_token.expires ? `, expires ${status.sandbox_token.expires}` : ""}
               </span>
-              {status.sandbox_token.expired ? <span className="text-red-500">expired: save a new one</span> : null}
+              {status.sandbox_token.expired ? <span className="text-loss">expired: save a new one</span> : null}
               <Button size="sm" variant="ghost" className="h-7" onClick={() => act(clearSandboxToken)}>Remove</Button>
             </>
           ) : (
@@ -306,7 +306,7 @@ export function ShadowExecution() {
                     {open === o.id ? (
                       <tr>
                         <td colSpan={13} className="pb-2">
-                          <pre className="overflow-x-auto rounded bg-muted p-2 text-[11px]">{JSON.stringify(o.payload, null, 2)}</pre>
+                          <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">{JSON.stringify(o.payload, null, 2)}</pre>
                           {o.note ? <div className="text-muted-foreground">{o.note}</div> : null}
                           {o.sandbox_message ? (
                             <div className="text-muted-foreground">

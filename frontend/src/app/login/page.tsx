@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
+import { APP_NAME } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -34,7 +35,9 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-background">
-      <Card className="w-full max-w-md">
+      <div className="w-full max-w-md">
+        <h1 className="mb-5 text-5xl leading-none font-extrabold font-stretch-[125%]">{APP_NAME}</h1>
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <LockKeyhole className="h-5 w-5" /> Sign in
@@ -69,6 +72,7 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

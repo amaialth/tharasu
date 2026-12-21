@@ -15,6 +15,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { statusColors, splitStatusColor } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 // Response shapes from backend/cyclical.py. The stock endpoints return
 // `{ error }` alone when yfinance has too little history.
@@ -324,8 +325,8 @@ const signalColors: Record<string, string> = {
   BULLISH: statusColors.bullish,
   BEARISH: statusColors.bearish,
   NEUTRAL: statusColors.neutral,
-  STRONG: "bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800",
-  WEAK: "bg-red-100 text-red-800 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+  STRONG: "bg-green-500/10 text-gain border-green-500/30",
+  WEAK: "bg-red-500/10 text-loss border-red-500/30",
 };
 
 const cyclicalHelp = [
@@ -411,13 +412,13 @@ export default function CyclicalPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
         <Link href="/strategies">
           <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4 mr-1" /> Strategies</Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold">Cyclical Patterns</h1>
+          <PageTitle>Cyclical Patterns</PageTitle>
           <p className="text-sm text-muted-foreground">Monthly seasonality, day-of-week patterns, and sector rotation. All FREE.</p>
         </div>
       </div>
@@ -471,7 +472,7 @@ export default function CyclicalPage() {
                           />
                         </div>
                         <span className="text-xs mt-1 font-medium">{m.month_name}</span>
-                        <span className={`text-xs ${isPositive ? "text-green-600" : "text-red-600"}`}>
+                        <span className={`text-xs ${isPositive ? "text-gain" : "text-loss"}`}>
                           {isPositive ? "+" : ""}{m.avg_return_pct}%
                         </span>
                       </div>
@@ -482,11 +483,11 @@ export default function CyclicalPage() {
                 {/* Insight */}
                 {generateInsight(monthlyData) && (
                   <div className={`p-4 rounded-lg ${statusColors.info} space-y-2`}>
-                    <p className="text-sm font-semibold text-blue-800 flex items-center gap-2">
+                    <p className="text-sm font-semibold text-primary flex items-center gap-2">
                       <BarChart3 className="h-4 w-4" /> Pattern Insight
                     </p>
                     {generateInsight(monthlyData).split("\n\n").map((line, i) => (
-                      <p key={i} className="text-sm text-blue-700 leading-relaxed">{line}</p>
+                      <p key={i} className="text-sm text-primary leading-relaxed">{line}</p>
                     ))}
                   </div>
                 )}
@@ -495,15 +496,15 @@ export default function CyclicalPage() {
                 {(() => {
                   const analysis = generateEntryExitWindows(monthlyData, currentMonth);
                   if (!analysis) return null;
-                  const confColors = { High: "bg-green-100 text-green-800", Medium: "bg-yellow-100 text-yellow-800", Low: "bg-gray-100 text-gray-600" };
+                  const confColors = { High: "bg-green-500/10 text-gain", Medium: "bg-yellow-500/10 text-caution", Low: "bg-muted text-muted-foreground" };
                   return (
                     <div className="space-y-3">
                       {/* Current Action */}
                       {analysis.summary && (
                         <div className={`p-4 rounded-lg ${statusColors.amber}`}>
-                          <p className="text-sm font-semibold text-amber-800 mb-2">What To Do Now</p>
+                          <p className="text-sm font-semibold text-caution mb-2">What To Do Now</p>
                           {analysis.summary.split("\n\n").map((line, i) => (
-                            <p key={i} className="text-sm text-amber-700 leading-relaxed">{line}</p>
+                            <p key={i} className="text-sm text-caution leading-relaxed">{line}</p>
                           ))}
                         </div>
                       )}
@@ -514,8 +515,8 @@ export default function CyclicalPage() {
                           <div key={i} className={`p-4 rounded-lg border ${w.type === "entry" ? statusColors.bullish : statusColors.bearish}`}>
                             <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2">
-                                {w.type === "entry" ? <TrendingUp className="h-4 w-4 text-green-600" /> : <TrendingDown className="h-4 w-4 text-red-600" />}
-                                <span className={`text-sm font-semibold ${w.type === "entry" ? "text-green-800" : "text-red-800"}`}>
+                                {w.type === "entry" ? <TrendingUp className="h-4 w-4 text-gain" /> : <TrendingDown className="h-4 w-4 text-loss" />}
+                                <span className={`text-sm font-semibold ${w.type === "entry" ? "text-gain" : "text-loss"}`}>
                                   {w.type === "entry" ? "ENTRY Window" : "EXIT / AVOID Window"}
                                 </span>
                               </div>
@@ -549,17 +550,17 @@ export default function CyclicalPage() {
                   </TableHeader>
                   <TableBody>
                     {(monthlyData.months || []).map((m) => (
-                      <TableRow key={m.month} className={m.month === currentMonth ? "bg-blue-50 dark:bg-blue-950/20" : ""}>
+                      <TableRow key={m.month} className={m.month === currentMonth ? "bg-blue-500/10" : ""}>
                         <TableCell className="font-medium">
                           {m.month_name}
-                          {m.month === currentMonth && <Badge className="ml-2 bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-xs">Current</Badge>}
+                          {m.month === currentMonth && <Badge className="ml-2 bg-blue-500/10 text-primary text-xs">Current</Badge>}
                         </TableCell>
-                        <TableCell className={`text-right ${m.avg_return_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <TableCell className={`text-right ${m.avg_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                           {m.avg_return_pct >= 0 ? "+" : ""}{m.avg_return_pct}%
                         </TableCell>
                         <TableCell className="text-right">{m.win_rate}%</TableCell>
-                        <TableCell className="text-right text-green-600">+{m.best_return}%</TableCell>
-                        <TableCell className="text-right text-red-600">{m.worst_return}%</TableCell>
+                        <TableCell className="text-right text-gain">+{m.best_return}%</TableCell>
+                        <TableCell className="text-right text-loss">{m.worst_return}%</TableCell>
                         <TableCell>
                           <Badge variant="outline" className={signalColors[m.signal] || ""}>{m.signal}</Badge>
                         </TableCell>
@@ -580,10 +581,10 @@ export default function CyclicalPage() {
               <CardContent>
                 <div className="grid grid-cols-5 gap-3">
                   {(dowData.days || []).map((d) => (
-                    <Card key={d.day} className={d.avg_return_pct >= 0 ? "border-green-200 bg-green-50/50 dark:border-green-800 dark:bg-green-950/20" : "border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-950/20"}>
+                    <Card key={d.day} className={d.avg_return_pct >= 0 ? "border-green-500/30 bg-green-500/10" : "border-red-500/30 bg-red-500/10"}>
                       <CardContent className="p-3 text-center">
                         <p className="font-medium text-sm">{d.day_name}</p>
-                        <p className={`text-lg font-bold ${d.avg_return_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <p className={`text-lg font-bold ${d.avg_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                           {d.avg_return_pct >= 0 ? "+" : ""}{d.avg_return_pct}%
                         </p>
                         <p className="text-xs text-muted-foreground">Win: {d.win_rate}% ({d.sample_size} days)</p>
@@ -594,9 +595,9 @@ export default function CyclicalPage() {
                 {/* Day-of-week insight */}
                 {generateDowInsight(dowData) && (
                   <div className={`mt-3 p-4 rounded-lg ${statusColors.info} space-y-2`}>
-                    <p className="text-sm font-semibold text-blue-800">Day-of-Week Insight</p>
+                    <p className="text-sm font-semibold text-primary">Day-of-Week Insight</p>
                     {generateDowInsight(dowData).split("\n\n").map((line, i) => (
-                      <p key={i} className="text-sm text-blue-700 leading-relaxed">{line}</p>
+                      <p key={i} className="text-sm text-primary leading-relaxed">{line}</p>
                     ))}
                   </div>
                 )}
@@ -628,7 +629,7 @@ export default function CyclicalPage() {
                     <div className="grid grid-cols-4 gap-3">
                       <div className="p-3 rounded-lg bg-muted/50 text-center">
                         <p className="text-xs text-muted-foreground">Total Return</p>
-                        <p className={`text-xl font-bold ${backtestResult.total_return_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <p className={`text-xl font-bold ${backtestResult.total_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                           {backtestResult.total_return_pct >= 0 ? "+" : ""}{backtestResult.total_return_pct}%
                         </p>
                       </div>
@@ -642,7 +643,7 @@ export default function CyclicalPage() {
                       </div>
                       <div className="p-3 rounded-lg bg-muted/50 text-center">
                         <p className="text-xs text-muted-foreground">Avg Per Trade</p>
-                        <p className={`text-xl font-bold ${backtestResult.avg_return_per_trade >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <p className={`text-xl font-bold ${backtestResult.avg_return_per_trade >= 0 ? "text-gain" : "text-loss"}`}>
                           {backtestResult.avg_return_per_trade >= 0 ? "+" : ""}{backtestResult.avg_return_per_trade}%
                         </p>
                       </div>
@@ -665,7 +666,7 @@ export default function CyclicalPage() {
                             <TableCell>{t.exit_date}</TableCell>
                             <TableCell className="text-right">Rs.{t.entry_price}</TableCell>
                             <TableCell className="text-right">Rs.{t.exit_price}</TableCell>
-                            <TableCell className={`text-right ${t.pnl_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                            <TableCell className={`text-right ${t.pnl_pct >= 0 ? "text-gain" : "text-loss"}`}>
                               {t.pnl_pct >= 0 ? "+" : ""}{t.pnl_pct}%
                             </TableCell>
                             <TableCell>
@@ -698,13 +699,13 @@ export default function CyclicalPage() {
           {sectorData && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {(sectorData.sectors || []).map((s, i: number) => (
-                <Card key={s.sector} className={i < 3 ? "border-green-200" : i >= sectorData.sectors.length - 3 ? "border-red-200" : ""}>
+                <Card key={s.sector} className={i < 3 ? "border-green-500/30" : i >= sectorData.sectors.length - 3 ? "border-red-500/30" : ""}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <h3 className="font-semibold">{s.sector}</h3>
                       <Badge variant="outline" className={signalColors[s.signal] || ""}>{s.signal}</Badge>
                     </div>
-                    <p className={`text-2xl font-bold ${s.avg_return_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    <p className={`text-2xl font-bold ${s.avg_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                       {s.avg_return_pct >= 0 ? "+" : ""}{s.avg_return_pct}%
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">

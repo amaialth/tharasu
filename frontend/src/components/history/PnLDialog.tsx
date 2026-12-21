@@ -166,7 +166,7 @@ export function PnLDialog({ open, onClose, taskId, ticker, signal, onSaved }: Pr
             />
             <div className="flex-1">
               <div className="flex items-center gap-1 text-sm font-medium">
-                <Brain className="h-3 w-3 text-blue-600" />
+                <Brain className="h-3 w-3 text-primary" />
                 Teach the agent from this trade
               </div>
               <p className="text-xs text-muted-foreground mt-1">
