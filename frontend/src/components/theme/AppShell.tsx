@@ -35,10 +35,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname, router]);
 
   if (pathname === "/login") {
-    return <main className="flex-1 min-h-screen bg-background">{children}</main>;
+    return <main className="min-w-0 flex-1 min-h-screen bg-background">{children}</main>;
   }
   if (authorizedPath !== pathname) {
-    return <main className="flex-1 min-h-screen bg-background" aria-busy="true" />;
+    return <main className="min-w-0 flex-1 min-h-screen bg-background" aria-busy="true" />;
   }
   return (
     <>

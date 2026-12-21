@@ -82,3 +82,27 @@ def test_watchlist_settings_are_validated(monkeypatch):
             assert getattr(exc, "status_code", None) == 400
         else:
             raise AssertionError(f"{key}={bad} was accepted")
+
+
+def test_pnl_lists_closed_trades_by_indian_day_and_reports_unusable_ones(monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE fno_paper_trades (exit_ts, pnl, strategy, underlying, instrument, status)")
+    con.executemany("INSERT INTO fno_paper_trades VALUES (?,?,?,?,?,?)", [
+        ("2026-12-21T19:00:00+00:00", 100.0, "A", "NIFTY", "NIFTY29DEC26.NFO", "closed"),      # 00:30 IST on the 22nd
+        ("2026-12-21T05:00:00", -50.0, None, None, "X", "closed"),
+        ("2026-12-21T05:00:00", None, None, None, "X", "closed"),
+        (None, None, "A", "NIFTY", "X", "open")])
+    con.execute("CREATE TABLE paper_exits (trade_id, ticker, exit_ts, pnl_amount)")
+    con.execute("CREATE TABLE paper_trades (id, source)")
+    con.execute("INSERT INTO paper_exits VALUES (1,'TCS','2026-12-17T03:45:00+00:00',-417.85)")
+
+    @contextmanager
+    def db():
+        yield con
+    monkeypatch.setattr(r, "get_db", db)
+    out = r.closed_pnl()                                     # the equity, options and hedge tables don't exist here
+    assert out["skipped"] == 1
+    assert [(t["day"], t["book"], t["symbol"], t["pnl"]) for t in out["trades"]] == [
+        ("2026-12-22", "futures", "NIFTY", 100.0), ("2026-12-21", "futures", "X", -50.0), ("2026-12-17", "stocks", "TCS", -417.85)]

@@ -6,6 +6,7 @@ Read-mostly. The only write is a small whitelist of rule settings, each validate
 import json
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -112,6 +113,33 @@ def summary():
                      "Futures, equity and options strategies are baselines; the backtests show no edge after costs.",
                      "Hedges are paper only: they are never sent to a broker, even when a book is in shadow or live mode."]
     return out
+
+
+def _ist_day(ts: str) -> str:
+    """The Indian calendar day of a stored exit time (UTC when it carries no offset)."""
+    t = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone(timedelta(hours=5, minutes=30))).date().isoformat()
+
+
+@router.get("/pnl")
+def closed_pnl():
+    """Every closed paper trade with its net P&L and exit day, for the P&L heat map: the intraday books plus the swing stock book."""
+    trades, skipped = [], 0
+    queries = [(book, f"SELECT exit_ts, pnl, COALESCE(strategy,''), COALESCE(underlying, instrument) FROM {table} WHERE status='closed'")
+               for book, table in TABLES.items()]
+    queries.append(("stocks", "SELECT e.exit_ts, e.pnl_amount, COALESCE(t.source,''), e.ticker FROM paper_exits e LEFT JOIN paper_trades t ON t.id=e.trade_id"))
+    with get_db() as conn:
+        for book, sql in queries:
+            try:
+                rows = conn.execute(sql).fetchall()
+            except sqlite3.OperationalError:
+                continue                                                # table is created when that book first runs
+            for ts, pnl, strategy, symbol in rows:
+                try:
+                    trades.append({"day": _ist_day(ts), "book": book, "strategy": strategy, "symbol": symbol, "pnl": round(float(pnl), 2)})
+                except (TypeError, ValueError, AttributeError):
+                    skipped += 1                                        # closed without a price or a time: say so instead of counting it as 0
+    return {"trades": trades, "skipped": skipped}
 
 
 HEDGERS = ("MarketHedge", "OptionProtect")
