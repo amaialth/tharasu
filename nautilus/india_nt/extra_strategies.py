@@ -78,6 +78,8 @@ class SignalBase(EquityIntradayORB):
         mid = (bid + ask) / 2
         s["mid"] = mid
         s["ds"].update(day, mid)
+        if self._stuck(iid, s, day):
+            return
         if s["day"] != day:
             s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None, plan=None,
                      gate_logged=set(), open_ok=t < dtime(9, 20))

@@ -50,6 +50,21 @@ def interval(n_keys: int, now: datetime | None = None) -> float:
     return max(MIN_INTERVAL, calls * 60.0 / MAX_REQUESTS_PER_MIN)
 
 
+def book_row(ltp: float, bid: float, bq: int, ask: float, aq: int) -> tuple[float, float, int, int]:
+    """(bid, ask, bid_qty, ask_qty) for the strategies, from the best level of each side (price 0 = that side is empty).
+
+    Nobody selling (locked at the upper circuit) or nobody buying (lower circuit) keeps a price, so the strategies can still
+    see where the stock is, but a quantity of 0: the simulated venue then refuses to fill against it. With no book at all
+    (a price-only packet), or a crossed one, the last price stands in for both sides."""
+    if bid > 0 and ask > 0 and bid <= ask:
+        return bid, ask, max(int(bq), 1), max(int(aq), 1)
+    if bid > 0 and ask <= 0:
+        return bid, max(ltp, bid), max(int(bq), 1), 0
+    if ask > 0 and bid <= 0:
+        return (min(ltp, ask) if ltp > 0 else ask), ask, 0, max(int(aq), 1)
+    return ltp, ltp, 1, 1
+
+
 def _top(levels) -> tuple[float, int]:
     if levels:
         lvl = levels[0] or {}
@@ -63,8 +78,8 @@ def parse_quotes(payload: dict) -> dict[str, tuple[float, float, int, int, int]]
     """Upstox full-quote answer -> {instrument_key: (bid, ask, bid_qty, ask_qty, ltt_ms)}.
 
     The answer's map is keyed by "NSE_EQ:SYMBOL", so the instrument key is read from each entry's instrument_token
-    ("NSE_EQ|INE..."), which is the key the websocket uses. Entries with no price are skipped. When a side of the book is
-    empty (pre-open, a circuit), the last price stands in for it, as decode_feed() does.
+    ("NSE_EQ|INE..."), which is the key the websocket uses. Entries with no price are skipped. An empty side of the book
+    (a circuit) has quantity 0: see book_row().
     """
     out = {}
     for entry in (payload.get("data") or {}).values():
@@ -77,9 +92,7 @@ def parse_quotes(payload: dict) -> dict[str, tuple[float, float, int, int, int]]
         ask, aq = _top(depth.get("sell"))
         if not key or (ltp <= 0 and not (bid and ask)):
             continue
-        if not (bid and ask and bid <= ask):
-            bid = ask = ltp
-            bq = aq = 1
+        bid, ask, bq, aq = book_row(ltp, bid, bq, ask, aq)
         try:
             ltt = int(entry.get("last_trade_time") or 0)
         except (TypeError, ValueError):

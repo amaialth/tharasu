@@ -88,6 +88,7 @@ Raw trades: `~/.tradingagents/research/strategy_comparison_trades.csv`. Numbers 
 ## Caveats
 - The exit model is simpler than the live adaptive exits, and the entry is on the candle close, not the next quote. The earlier Nautilus replay with live exits (2026 H2) also showed losses for ORB, but that is a different, shorter test.
 - Equity win rates here (about 44%) are higher than the live book's (about 21%) because the exits differ. Do not read this table's win rates as the live book's.
+- **No circuit limits.** A stock locked at its upper or lower circuit has nobody on the other side, but these tests still fill the trade. That flatters breakouts. The effect on these 10 large stocks has not been measured.
 - Spot proxy for futures; flat spread; fees approximate; no market impact or slippage beyond the spread; 1 lot index and Rs 1 lakh per stock trade.
 - Earlier results in this session used a cost of 1.5 points (Nifty) and 4 points (BankNifty) per round trip. That was too low. The app's fee rate gives about 9 and 18 points. The earlier PDH/PDL numbers were therefore too good and should be replaced by the ones here.
 

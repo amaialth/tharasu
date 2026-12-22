@@ -90,6 +90,8 @@ class OptionsNoise(IndexOptionsORB):
         if now.weekday() >= 5:
             return
         t, day = now.time(), now.date().isoformat()
+        if self._stuck(day):
+            return
         if self.day != day:
             self.day, self.phase, self.opt, self.db, self.why, self.entry = day, "wait", None, None, None, None
             self.open_px, self.total, self.count, self.minute, self.checked, self.want = None, 0.0, 0, None, None, 0
@@ -103,6 +105,8 @@ class OptionsNoise(IndexOptionsORB):
                     self.phase, self.opt = "wait", None
             elif self.phase == "in" and t >= dtime(15, 15):
                 self._exit("squareoff")
+            elif self.phase == "closing":
+                self._retry_exit()
 
     def _signal_tick(self, price: float, t: dtime, day: str) -> None:
         if t < dtime(9, 15):

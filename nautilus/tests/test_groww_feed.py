@@ -16,14 +16,17 @@ def test_best_bid_and_offer_are_level_one_whatever_the_key_order():
     assert groww_feed.depth_row(DEPTH) == (52.0, 52.1, 6917, 4100, 1700000000000)
 
 
-def test_one_sided_or_empty_or_crossed_book_gives_no_tick():
-    assert groww_feed.depth_row({"tsInMillis": 1.0, "buyBook": {"1": {"price": 52.0, "qty": 5.0}}, "sellBook": {}}) is None
+def test_an_empty_side_takes_the_other_price_with_no_quantity():
+    assert groww_feed.depth_row({"tsInMillis": 1.0, "buyBook": {"1": {"price": 52.0, "qty": 5.0}}, "sellBook": {}}) == (52.0, 52.0, 5, 0, 1)
+    zero = {"tsInMillis": 1.0, "buyBook": {"1": {"price": 0.0, "qty": 0.0}}, "sellBook": {"1": {"price": 52.0, "qty": 1.0}}}
+    assert groww_feed.depth_row(zero) == (52.0, 52.0, 0, 1, 1)
+
+
+def test_empty_or_crossed_book_gives_no_tick():
     assert groww_feed.depth_row({"tsInMillis": 1.0, "buyBook": {}, "sellBook": {}}) is None
     assert groww_feed.depth_row(None) is None
     crossed = {"tsInMillis": 1.0, "buyBook": {"1": {"price": 53.0, "qty": 1.0}}, "sellBook": {"1": {"price": 52.0, "qty": 1.0}}}
     assert groww_feed.depth_row(crossed) is None
-    zero = {"tsInMillis": 1.0, "buyBook": {"1": {"price": 0.0, "qty": 0.0}}, "sellBook": {"1": {"price": 52.0, "qty": 1.0}}}
-    assert groww_feed.depth_row(zero) is None
 
 
 def test_quantities_are_at_least_one_and_strings_are_tolerated():

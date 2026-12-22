@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from india_nt import signals as sg                # noqa: E402
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
+from india_nt.status import can_fill              # noqa: E402
 from backend import exit_manager as em            # noqa: E402
 from backend.execution import router as xr        # noqa: E402  (stdlib only; shadow orders, no network)
 from backend.execution.orders import OrderIntent  # noqa: E402
@@ -76,6 +77,7 @@ class IndexOptionsORB(Strategy):
         self.opt_kind_up = True
         self.db = None
         self.why = None
+        self._last_retry = 0
         self.log_trades: list[tuple] = []
 
     def on_start(self) -> None:
@@ -120,6 +122,8 @@ class IndexOptionsORB(Strategy):
         if now.weekday() >= 5:
             return
         t, day = now.time(), now.date().isoformat()
+        if self._stuck(day):
+            return
         if self.day != day:
             self.day, self.hi, self.lo, self.phase, self.opt, self.db, self.why, self.entry = day, None, None, "wait", None, None, None, None
             self.gate_logged.clear()
@@ -158,6 +162,8 @@ class IndexOptionsORB(Strategy):
                     self._exec("STOP_MODIFY", "SELL", self.units, "SL-M", trigger=pos.stop, reason="stop moved")
             if why:
                 self._exit(why)
+        elif self.phase == "closing":
+            self._retry_exit()
 
     def _premium_key(self, key: str) -> str:
         return key if self.config.underlying == "NIFTY" else f"{key}_{self.config.underlying.lower()}"
@@ -216,6 +222,10 @@ class IndexOptionsORB(Strategy):
         inst = self.cache.instrument(self.opt)
         units = int(inst.lot_size) * self._cfg()["lots"]
         mid = (bid + ask) / 2
+        if not can_fill(self, self.opt, buy=True):
+            self.phase = "done"
+            self.log.warning(f"skip {self.opt}: no sellers")
+            return
         if ask <= 0 or bid <= 0 or (ask - bid) / mid > 0.08 or ask * units > self._cfg()["max_prem"] or ask < 5:
             self.phase = "done"
             self.log.warning(f"skip {self.opt}: bid {bid} ask {ask} (spread or premium rule)")
@@ -228,6 +238,28 @@ class IndexOptionsORB(Strategy):
         # only this strategy's position: another option rule may hold the same contract
         for pos in self.cache.positions_open(instrument_id=self.opt, strategy_id=self.id):
             self.close_position(pos)
+
+    def _retry_exit(self) -> None:
+        """The exit order was refused or only part filled (no buyers): try again while something is open, at most every 2 s."""
+        now = self.clock.timestamp_ns()
+        if now - self._last_retry < 2_000_000_000 or self.cache.orders_open(instrument_id=self.opt, strategy_id=self.id):
+            return
+        left = self.cache.positions_open(instrument_id=self.opt, strategy_id=self.id)
+        if not left or not can_fill(self, self.opt, buy=False):
+            return
+        self._last_retry = now
+        for pos in left:
+            self.close_position(pos)
+
+    def _stuck(self, day: str) -> bool:
+        """True while an earlier day's option is still open because nobody was buying it: close it before starting a new day."""
+        if self.day in (None, day) or self.phase not in ("in", "closing") or not self.opt \
+                or not self.cache.positions_open(instrument_id=self.opt, strategy_id=self.id):
+            return False
+        if self.phase == "in":
+            self.phase, self.why = "closing", "held overnight"
+        self._retry_exit()
+        return True
 
     def _exec(self, kind: str, side: str, qty: int, order_type: str = "MARKET", trigger: float | None = None,
               price_hint: float | None = None, reason: str = "") -> None:

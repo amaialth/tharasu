@@ -65,6 +65,13 @@ Entries 09:30-14:30 IST, square-off 15:15, one trade per index per day. Report: 
 `.venv-naut/bin/python -m india_nt.backtest` (index futures proxied by spot) and `... equity`. Real Upstox 1-minute candles,
 same Strategy classes, each report is split into halves. See the printed limits at the top of `backtest.py`.
 
+## Stocks locked at a circuit
+
+When nobody is selling (upper circuit) or nobody is buying (lower circuit), paper orders on that side don't fill. An entry is skipped but
+stays possible if the other side returns. An exit waits and fills at the first price someone offers, the next day if need be. This relies
+on the order book, so it doesn't work on price-only data. **Backtests don't have it:** they still fill in a locked stock, which flatters
+breakouts.
+
 ## Kite's streaming limits
 
 - One stream connection per node. Kite allows 3 per API key and 3,000 instruments each, and the node uses one connection and a few dozen

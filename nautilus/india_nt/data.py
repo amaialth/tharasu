@@ -95,8 +95,7 @@ def decode_feed(raw: bytes) -> dict[str, tuple[float, float, int, int, int]]:
         levels = feed.fullFeed.marketFF.marketLevel.bidAskQuote if feed.HasField("fullFeed") else []
         if len(levels):
             q = levels[0]
-            if q.bidP > 0 and q.askP > 0 and q.bidP <= q.askP:
-                bid, ask, bq, aq = float(q.bidP), float(q.askP), max(int(q.bidQ), 1), max(int(q.askQ), 1)
+            bid, ask, bq, aq = quote_poll.book_row(ltp, float(q.bidP), int(q.bidQ), float(q.askP), int(q.askQ))
             LAST_DEPTH[key] = ([[float(l.bidP), int(l.bidQ)] for l in list(levels)[:5] if l.bidP > 0],
                                [[float(l.askP), int(l.askQ)] for l in list(levels)[:5] if l.askP > 0])
         out[key] = (bid, ask, bq, aq, int(ltpc.ltt or 0))
@@ -305,7 +304,8 @@ class UpstoxDataClient(LiveMarketDataClient):
                 continue
             self._last[key] = row
             bid, ask, bq, aq, _ = row
-            bq, aq = max(bq, DEPTH_FLOOR), max(aq, DEPTH_FLOOR)
+            # 0 means nobody is on that side (a circuit): it must stay 0, so nothing fills against it
+            bq, aq = max(bq, DEPTH_FLOOR) if bq else 0, max(aq, DEPTH_FLOOR) if aq else 0
             self._ticks += 1
             status.FEED.update(ticks=self._ticks, last_tick=time.time())
             self._handle_data(QuoteTick(iid, Price(bid, 2), Price(ask, 2), Quantity.from_int(bq), Quantity.from_int(aq), now, now))

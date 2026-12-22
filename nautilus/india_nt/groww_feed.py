@@ -39,17 +39,18 @@ def _level(book) -> tuple[float, float] | None:
 
 
 def depth_row(depth) -> Row | None:
-    """One instrument's depth dict -> (bid, ask, bid_qty, ask_qty, ms). None unless both sides have a price and the book is not crossed."""
+    """One instrument's depth dict -> (bid, ask, bid_qty, ask_qty, ms). None if both sides are empty or the book is crossed.
+    An empty side (a circuit) takes the other side's price and quantity 0, so nothing fills against it."""
     if not isinstance(depth, dict):
         return None
     bid, ask = _level(depth.get("buyBook")), _level(depth.get("sellBook"))
-    if bid is None or ask is None or bid[0] > ask[0]:
+    if (bid is None and ask is None) or (bid and ask and bid[0] > ask[0]):
         return None
     try:
         ts = int(float(depth.get("tsInMillis") or 0))
     except (TypeError, ValueError):
         ts = 0
-    return bid[0], ask[0], max(int(bid[1]), 1), max(int(ask[1]), 1), ts
+    return (bid or ask)[0], (ask or bid)[0], max(int(bid[1]), 1) if bid else 0, max(int(ask[1]), 1) if ask else 0, ts
 
 
 def rows_from_snapshot(snapshot, key_of: dict[tuple[str, str, str], str]) -> dict[str, Row]:

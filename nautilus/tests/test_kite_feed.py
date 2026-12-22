@@ -44,9 +44,9 @@ def test_full_packet_gives_top_of_book_in_rupees():
     assert rows == {TOKEN_EQ: (52.0, 52.1, 6917, 4100, 1_700_000_000_000)}
 
 
-def test_empty_book_falls_back_to_last_price_with_size_one():
-    pkt = _full(TOKEN_EQ, 2614_50, bids=[(10, 2614_00, 1)], asks=[])      # no offers: pre-open or upper circuit
-    assert kite_feed.decode(_message(pkt))[TOKEN_EQ][:4] == (2614.5, 2614.5, 1, 1)
+def test_an_empty_side_has_a_price_but_no_quantity():
+    pkt = _full(TOKEN_EQ, 2614_50, bids=[(10, 2614_00, 1)], asks=[])      # no offers: upper circuit
+    assert kite_feed.decode(_message(pkt))[TOKEN_EQ][:4] == (2614.0, 2614.5, 10, 0)
 
 
 def test_crossed_book_is_ignored_like_the_upstox_decoder():

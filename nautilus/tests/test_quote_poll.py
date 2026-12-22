@@ -16,7 +16,7 @@ PAYLOAD = {
             "depth": {"buy": [{"quantity": 6917, "price": 52.0, "orders": 20}],
                       "sell": [{"quantity": 4100, "price": 52.1, "orders": 9}]},
         },
-        # Empty sell side (pre-open or upper circuit): the last price stands in for both sides.
+        # Empty sell side (upper circuit): still priced, but nothing to buy.
         "NSE_EQ:RELIANCE": {
             "instrument_token": "NSE_EQ|INE002A01018", "last_price": 2614.5, "last_trade_time": "1697624972000",
             "depth": {"buy": [{"quantity": 10, "price": 2614.0}], "sell": [{"quantity": 0, "price": 0}]},
@@ -32,8 +32,17 @@ def test_rows_match_the_websocket_shape_and_keys():
     assert rows["NSE_EQ|INE848E01016"] == (52.0, 52.1, 6917, 4100, 1697624972130)
 
 
-def test_empty_side_falls_back_to_last_price():
-    assert quote_poll.parse_quotes(PAYLOAD)["NSE_EQ|INE002A01018"] == (2614.5, 2614.5, 1, 1, 1697624972000)
+def test_an_empty_side_has_a_price_but_no_quantity():
+    assert quote_poll.parse_quotes(PAYLOAD)["NSE_EQ|INE002A01018"] == (2614.0, 2614.5, 10, 0, 1697624972000)
+
+
+def test_book_row():
+    row = quote_poll.book_row
+    assert row(100, 99.9, 5, 100.1, 7) == (99.9, 100.1, 5, 7)
+    assert row(105, 105, 900, 0, 0) == (105, 105, 900, 0)                  # upper circuit: no sellers
+    assert row(95, 0, 0, 95, 900) == (95, 95, 0, 900)                      # lower circuit: no buyers
+    assert row(100, 0, 0, 0, 0) == (100, 100, 1, 1)                        # price only: the book is unknown, not empty
+    assert row(100, 101, 5, 99, 5) == (100, 100, 1, 1)                     # crossed
 
 
 def test_no_price_is_skipped():

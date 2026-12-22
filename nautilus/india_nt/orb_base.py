@@ -28,6 +28,7 @@ from backend import paper_exits as px
 from backend import exit_manager as em              # noqa: E402  (stdlib only)
 from india_nt import fno_store as store           # noqa: E402
 from india_nt import signals as sg, status        # noqa: E402
+from india_nt.status import can_fill              # noqa: E402
 from backend.execution import router as xr        # noqa: E402  (stdlib only; shadow orders, no network)
 from backend.execution.orders import OrderIntent  # noqa: E402
 
@@ -130,6 +131,8 @@ class ORBBase(Strategy):
             s["ds"].update(day, (bid + ask) / 2)
         except Exception:                                   # noqa: BLE001 - daily context is optional; never raise in a quote handler
             pass
+        if self._stuck(tick.instrument_id, s, day):
+            return
         if s["day"] != day:
             s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None, plan=None, gate_logged=set())
         if OR_START <= t < OR_END:
@@ -183,6 +186,11 @@ class ORBBase(Strategy):
         if units <= 0:
             s["phase"] = "done"
             return
+        if not can_fill(self, iid, side == OrderSide.BUY):
+            if s.get("locked_day") != s["day"]:             # say it once a day; the entry stays possible if the other side returns
+                s["locked_day"] = s["day"]
+                self.log.warning(f"{iid}: entry skipped, no {'sellers' if side == OrderSide.BUY else 'buyers'} (locked at a circuit?)")
+            return
         s.update(phase="pending", side=side, plan=plan)
         status.CLAIMS[str(iid)] = (self.TABLE, type(self).__name__)
         self.submit_order(self.order_factory.market(instrument_id=iid, order_side=side, quantity=Quantity.from_int(units)))
@@ -228,12 +236,22 @@ class ORBBase(Strategy):
         if self.cache.orders_open(instrument_id=iid):
             return
         left = self.cache.positions_open(instrument_id=iid)
-        if not left:
+        if not left or not can_fill(self, iid, left[0].is_short):       # still locked: wait for someone to trade with
             return
         self._last_retry[iid] = now
         self.log.warning(f"{iid}: close order left {left[0].quantity} open, sending the rest")
         for pos in left:
             self.close_position(pos)
+
+    def _stuck(self, iid: InstrumentId, s: dict, day: str) -> bool:
+        """True while yesterday's trade is still open because the stock was locked at a circuit when it should have closed.
+        The new day's reset would forget it, so keep trying to close it instead, and take no new trade in it today."""
+        if s["day"] in (None, day) or s["phase"] not in ("in", "closing") or not self.cache.positions_open(instrument_id=iid):
+            return False
+        if s["phase"] == "in":
+            s.update(phase="closing", why="held overnight")
+        self._retry_close(iid)
+        return True
 
     # ---- fills ----
     def on_position_opened(self, event: PositionOpened) -> None:

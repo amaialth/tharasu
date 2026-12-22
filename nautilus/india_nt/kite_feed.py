@@ -26,6 +26,7 @@ import urllib.request
 from pathlib import Path
 
 from india_nt import feed_errors
+from india_nt.quote_poll import book_row
 
 WS = "wss://ws.kite.trade"
 API = "https://api.kite.trade"
@@ -106,8 +107,7 @@ def _row(pkt: bytes) -> tuple[int, Row] | None:
         b_qty, b_px, _o, _p = struct.unpack_from(">IIHH", pkt, 64)          # best bid
         a_qty, a_px, _o, _p = struct.unpack_from(">IIHH", pkt, 64 + 5 * 12)  # best offer
         bp, ap = _price(b_px, token), _price(a_px, token)
-        if bp > 0 and ap > 0 and bp <= ap:
-            bid, ask, bq, aq = bp, ap, max(int(b_qty), 1), max(int(a_qty), 1)
+        bid, ask, bq, aq = book_row(ltp, bp, b_qty, ap, a_qty)
         levels = [struct.unpack_from(">IIHH", pkt, 64 + i * 12) for i in range(10)]
         LAST_DEPTH[token] = ([[_price(p, token), int(q)] for q, p, _o, _x in levels[:5] if p > 0],
                              [[_price(p, token), int(q)] for q, p, _o, _x in levels[5:] if p > 0])
@@ -225,7 +225,7 @@ def _ltt_ms(text) -> int:
 
 def parse_quotes(payload: dict, key_of: dict[str, str]) -> dict[str, Row]:
     """GET /quote answer -> {node key: (bid, ask, bid_qty, ask_qty, ltt_ms)}, like decode() gives for the stream.
-    `key_of` maps "NSE:ITC" to the node's key. An empty side of the book falls back to the last price."""
+    `key_of` maps "NSE:ITC" to the node's key. An empty side of the book has quantity 0 (quote_poll.book_row)."""
     out: dict[str, Row] = {}
     for name, q in ((payload or {}).get("data") or {}).items():
         key = key_of.get(name)
@@ -241,8 +241,5 @@ def parse_quotes(payload: dict, key_of: dict[str, str]) -> dict[str, Row]:
         (bid, bq), (ask, aq) = top("buy"), top("sell")
         if ltp <= 0 and not (bid and ask):
             continue
-        if not (bid > 0 and ask > 0 and bid <= ask):
-            bid = ask = ltp
-            bq = aq = 1
-        out[key] = (bid, ask, max(bq, 1), max(aq, 1), _ltt_ms(q.get("last_trade_time")))
+        out[key] = (*book_row(ltp, bid, bq, ask, aq), _ltt_ms(q.get("last_trade_time")))
     return out

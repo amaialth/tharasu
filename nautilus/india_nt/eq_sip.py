@@ -136,6 +136,8 @@ class StocksInPlay(EquityIntradayORB):
         t, day = now.time(), now.date().isoformat()
         bid, ask = float(tick.bid_price), float(tick.ask_price)
         mid = (bid + ask) / 2
+        if self._stuck(iid, s, day):
+            return
         if s["day"] != day:
             s.update(day=day, hi=None, lo=None, phase="wait", side=None, stop=None, target=None, db=None, why=None, plan=None,
                      open=None, close=None, first_volume=None, volume=None, want=None)

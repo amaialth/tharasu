@@ -52,10 +52,10 @@ def run(rx, ticks_by_symbol, force_hours=True):
                                   isin=None, ts_event=0, ts_init=0))
     data = []
     for sym, rows in ticks_by_symbol.items():
-        for ts, bid in rows:
+        for ts, bid, *bid_size in rows:                     # a third value sets the bid quantity (0 = no buyers)
             ns = int(ts.timestamp() * 1e9)
             data.append(QuoteTick(InstrumentId(Symbol(sym), NSE), Price(bid, 2), Price(bid + 0.1, 2),
-                                  Quantity.from_int(100), Quantity.from_int(100), ns, ns))
+                                  Quantity.from_int(bid_size[0] if bid_size else 100), Quantity.from_int(100), ns, ns))
     data.sort(key=lambda d: d.ts_init)
     eng.add_data(data)
     strat = rx.Reactor(rx.ReactorConfig(force_market_hours=force_hours))
