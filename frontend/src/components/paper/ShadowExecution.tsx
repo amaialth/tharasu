@@ -1,20 +1,16 @@
 "use client";
 
 /**
- * Live trading, phase 1: shadow mode.
+ * Order testing for the paper intraday books. No mode here can place a real order.
  *
- * Each intraday book is Paper (simulated fills only), Shadow (plus a record of
- * the exact order Kite or Upstox would have received: entry, protective stop,
- * stop moves, exit) or Sandbox (shadow, and an Upstox book also sends each order
- * to Upstox's sandbox, which is not a trading account, and shows Upstox's answer).
- * Live (phase 2) also places REAL Kite orders for that book, at the live size caps, but only on a day it
- * was armed by typing LIVE, with Kite logged in for the day. The kill switch disarms everything and
- * closes what the app opened at Kite.
+ * Each book is Paper (simulated fills only), Shadow (plus a record of the exact order
+ * Kite or Upstox would have received: entry, protective stop, stop moves, exit) or
+ * Sandbox (shadow, and an Upstox book also sends each order to Upstox's sandbox, which
+ * is not a trading account, and shows Upstox's answer).
  */
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { armLive, checkLivePositions, clearSandboxToken, disarmLive, getExecutionStatus, getShadowOrders, killLive, setExecutionBroker, setExecutionLimits, setExecutionMode, setSandboxToken } from "@/lib/api";
+import { clearSandboxToken, getExecutionStatus, getShadowOrders, setExecutionBroker, setExecutionLimits, setExecutionMode, setSandboxToken } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,14 +26,7 @@ type Status = {
   entry_orders_today: number;
   open_positions: number;
   realised_today: number;
-  live_available: boolean;
   sandbox_token?: { configured: boolean; masked?: string | null; expires?: string | null; expired?: boolean };
-  live?: {
-    armed: Record<string, boolean>; kite_logged_in_today: boolean; killed_today: boolean; static_ip_note: string;
-    halt?: { at: string; reason: string } | null;
-    last_check?: { at: string; ok: boolean | null; checked: number; mismatches: { symbol: string; app: number; kite: number }[]; error: string | null } | null;
-  };
-  kill_report?: { cancelled: string[]; closed: string[]; errors: string[] };
 };
 type ShadowOrder = {
   id: number; ts: string; book: string; trade_ref: string; kind: string; broker: string; instrument: string;
@@ -45,8 +34,6 @@ type ShadowOrder = {
   status: "would_place" | "blocked" | "unmapped"; reason: string | null; note: string | null; payload: Record<string, unknown>;
   sandbox_status?: "queued" | "accepted" | "rejected" | "error" | "not_sent" | null; sandbox_message?: string | null;
   sandbox_order_id?: string | null;
-  live_status?: "queued" | "filled" | "placed" | "rejected" | "not_sent" | "error" | null; live_message?: string | null;
-  live_order_id?: string | null;
 };
 
 const BOOKS: [string, string][] = [["futures", "Index futures"], ["equity", "Equity intraday"], ["options", "Nifty options"]];
@@ -57,19 +44,8 @@ const LIMITS: [string, string][] = [
   ["equity_max_order_value", "Max equity order (Rs)"],
   ["futures_max_lots", "Max futures lots"],
   ["options_max_premium", "Max option premium (Rs)"],
-  ["live_equity_max_qty", "Live: shares per order"],
-  ["live_futures_max_lots", "Live: futures lots"],
-  ["live_options_max_lots", "Live: option lots"],
 ];
-const MODES: [string, string][] = [["paper", "Paper"], ["shadow", "Shadow"], ["sandbox", "Sandbox"], ["live", "Live"]];
-const LIVE: Record<string, { label: string; tone: string }> = {
-  queued: { label: "sending", tone: "text-muted-foreground" },
-  filled: { label: "filled", tone: "text-gain" },
-  placed: { label: "placed", tone: "text-gain" },
-  rejected: { label: "rejected", tone: "text-loss" },
-  error: { label: "error", tone: "text-caution" },
-  not_sent: { label: "not sent", tone: "text-muted-foreground" },
-};
+const MODES: [string, string][] = [["paper", "Paper"], ["shadow", "Shadow"], ["sandbox", "Sandbox"]];
 const SANDBOX: Record<string, { label: string; tone: string }> = {
   queued: { label: "sending", tone: "text-muted-foreground" },
   accepted: { label: "accepted", tone: "text-gain" },
@@ -89,8 +65,6 @@ export function ShadowExecution() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<number | null>(null);
   const [token, setToken] = useState("");
-  const [armText, setArmText] = useState<Record<string, string>>({});
-  const [killText, setKillText] = useState("");
 
   const load = useCallback(() => {
     getExecutionStatus().then((s) => setStatus(s as Status)).catch(() => {});
@@ -116,15 +90,14 @@ export function ShadowExecution() {
     <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-lg">Live trading readiness</CardTitle>
-          <Badge variant="secondary">phase 2: live with Kite</Badge>
-          {status.live && Object.values(status.live.armed).some(Boolean) ? <Badge variant="destructive">LIVE ORDERS ARMED</Badge> : null}
+          <CardTitle className="text-lg">Order testing</CardTitle>
+          <Badge variant="secondary">paper only</Badge>
         </div>
         <CardDescription>
           Shadow mode records the exact order Kite or Upstox would receive for each step (entry, protective stop, stop moves, exit), checked
           against the limits below. Sandbox does the same and, for a book set to Upstox, also sends each order to Upstox&apos;s sandbox, a test
-          system separate from your trading account, and shows whether Upstox accepted it. Live places real Kite orders for that book at
-          the live size caps below, only on a day you armed it by typing LIVE and with Kite logged in for the day.
+          system separate from your trading account, and shows whether Upstox accepted it. None of these modes
+          can place a real order.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -150,68 +123,9 @@ export function ShadowExecution() {
               {status.modes[book] === "sandbox" && status.brokers[book] !== "upstox" ? (
                 <div className="text-xs text-caution">Kite has no sandbox: this book records shadow orders only.</div>
               ) : null}
-              {status.modes[book] === "live" ? (
-                status.live?.armed[book] ? (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-medium text-loss">Armed for today: real Kite orders</span>
-                    <Button size="sm" variant="outline" className="h-7" onClick={() => act(() => disarmLive(book))}>Disarm</Button>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-1 text-xs">
-                    <span className="text-muted-foreground">Not armed: type LIVE to send real orders today</span>
-                    <Input className="h-7 w-20" value={armText[book] ?? ""} onChange={(e) => setArmText({ ...armText, [book]: e.target.value })} />
-                    <Button size="sm" variant="destructive" className="h-7" disabled={(armText[book] ?? "") !== "LIVE"}
-                      onClick={() => act(async () => {
-                        const r = await armLive(book, armText[book] ?? "");
-                        setArmText({ ...armText, [book]: "" });
-                        return r;
-                      })}>Arm</Button>
-                  </div>
-                )
-              ) : null}
             </div>
           ))}
         </div>
-
-        {status.live ? (
-          <div className="rounded-md border border-border p-3 space-y-2 text-xs">
-            <div className="font-medium">Live checks</div>
-            <div className={status.live.kite_logged_in_today ? "text-gain" : "text-loss"}>
-              {status.live.kite_logged_in_today ? "Kite is logged in for today." : "Kite isn't logged in for today. Log in before arming: "}
-              {!status.live.kite_logged_in_today ? <Link className="underline" href="/equity-portfolio-analysis">Connect Kite for Today</Link> : null}
-            </div>
-            <div className="text-muted-foreground">{status.live.static_ip_note}</div>
-            {status.live.killed_today ? <div className="text-loss">The kill switch was used today: live orders stay off until tomorrow.</div> : null}
-            {status.live.halt ? <div className="font-medium text-loss">Halted: {status.live.halt.reason}</div> : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground">
-                Position check (every minute while live):{" "}
-                {!status.live.last_check
-                  ? "not run yet"
-                  : status.live.last_check.ok === true
-                    ? `matches Kite, ${status.live.last_check.checked} checked at ${formatIstTime(status.live.last_check.at, { seconds: true })}`
-                    : status.live.last_check.ok === false
-                      ? `${status.live.last_check.mismatches.length} mismatch(es) at ${formatIstTime(status.live.last_check.at, { seconds: true })}`
-                      : status.live.last_check.error ?? "couldn't run"}
-              </span>
-              <Button size="sm" variant="outline" className="h-7" onClick={() => act(checkLivePositions)}>Check now</Button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span>Kill switch: disarms every book, cancels the app&apos;s open Kite orders and closes its Kite positions. Type STOP</span>
-              <Input className="h-7 w-20" value={killText} onChange={(e) => setKillText(e.target.value)} />
-              <Button size="sm" variant="destructive" className="h-7" disabled={killText !== "STOP"} onClick={() => act(async () => {
-                const r = (await killLive(killText)) as Status;
-                setKillText("");
-                const k = r.kill_report;
-                if (k) {
-                  toast.message(`Kill switch: ${k.cancelled.length} orders cancelled, ${k.closed.length} positions closed`
-                    + (k.errors.length ? `, ${k.errors.length} problems: ${k.errors.join("; ")}` : ""));
-                }
-                return r;
-              })}>Stop everything</Button>
-            </div>
-          </div>
-        ) : null}
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-medium">Upstox sandbox token</span>
@@ -270,7 +184,7 @@ export function ShadowExecution() {
                 <tr>
                   <th className="pr-3">Time (IST)</th><th className="pr-3">Book</th><th className="pr-3">Step</th><th className="pr-3">Broker</th>
                   <th className="pr-3">Symbol</th><th className="pr-3">Side</th><th className="pr-3 text-right">Qty</th><th className="pr-3">Type</th>
-                  <th className="pr-3 text-right">Trigger</th><th className="pr-3">Result</th><th className="pr-3">Upstox sandbox</th><th className="pr-3">Kite live</th><th />
+                  <th className="pr-3 text-right">Trigger</th><th className="pr-3">Result</th><th className="pr-3">Upstox sandbox</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -293,10 +207,6 @@ export function ShadowExecution() {
                         {o.sandbox_status ? SANDBOX[o.sandbox_status]?.label ?? o.sandbox_status : "-"}
                         {o.sandbox_status === "rejected" && o.sandbox_message ? `: ${o.sandbox_message}` : ""}
                       </td>
-                      <td className={`pr-3 ${o.live_status ? LIVE[o.live_status]?.tone ?? "" : ""}`} title={o.live_message ?? undefined}>
-                        {o.live_status ? LIVE[o.live_status]?.label ?? o.live_status : "-"}
-                        {o.live_status && o.live_status !== "queued" && o.live_message ? `: ${o.live_message}` : ""}
-                      </td>
                       <td>
                         <button className="text-muted-foreground underline" onClick={() => setOpen(open === o.id ? null : o.id)}>
                           {open === o.id ? "hide" : "request"}
@@ -305,17 +215,12 @@ export function ShadowExecution() {
                     </tr>
                     {open === o.id ? (
                       <tr>
-                        <td colSpan={13} className="pb-2">
+                        <td colSpan={12} className="pb-2">
                           <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">{JSON.stringify(o.payload, null, 2)}</pre>
                           {o.note ? <div className="text-muted-foreground">{o.note}</div> : null}
                           {o.sandbox_message ? (
                             <div className="text-muted-foreground">
                               Upstox sandbox: {o.sandbox_message}{o.sandbox_order_id ? ` (order ${o.sandbox_order_id})` : ""}
-                            </div>
-                          ) : null}
-                          {o.live_message ? (
-                            <div className="text-muted-foreground">
-                              Kite live: {o.live_message}{o.live_order_id ? ` (order ${o.live_order_id})` : ""}
                             </div>
                           ) : null}
                         </td>

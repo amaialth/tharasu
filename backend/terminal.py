@@ -1,19 +1,19 @@
 """Data for Mission control's Terminal view: one read of everything the dense trading-terminal screen shows.
 
-Every number comes from the app's own records: the intraday trade tables, the shadow and live order logs, the node's
+Every number comes from the app's own records: the intraday trade tables, the shadow order log, the node's
 status snapshot and the alert log. Nothing here is modelled or invented. Read-only.
 
   stats      closed trades, win rate, net P&L, profit factor, max drawdown, Sharpe and Sortino on daily P&L
   equity     cumulative P&L after each closed trade
   montecarlo the closed trades' P&L resampled with replacement (a bootstrap): percentile bands of where the same
              number of trades could have ended, against the realised path
-  orders     the latest order steps (shadow, sandbox, live) with how long the broker took to answer
-  execution  median and slowest broker answer, orders still waiting, and live fills against the paper fill
+  orders     the latest order steps (shadow, sandbox) with how long the broker took to answer
+  execution  median and slowest broker answer, and orders still waiting
   signal     the newest trade the strategies took: setup, levels, result, and that strategy's record
   books      the feed's top 5 bids and offers per instrument, with spread, size imbalance and micro-price
   fills      the latest trades opened and closed, all books
   log        one timeline of entries, exits, order outcomes and alerts
-  system     the node's feed and strategy state, execution modes and the live checks
+  system     the node's feed and strategy state, and execution modes
 """
 
 from __future__ import annotations
@@ -145,24 +145,12 @@ def montecarlo(pnls: list[float], paths: int = 400, points: int = 60, seed: int 
 
 
 def execution_stats(conn, orders: list[dict], trades: list[dict]) -> dict:
-    """How fast and how well orders went: broker answer times, what is still waiting, live fill vs paper fill."""
+    """How fast and how well orders went: broker answer times, what is still waiting."""
     ms = sorted(o["answer_ms"] for o in orders if o.get("answer_ms") is not None)
-    waiting = sum(1 for o in orders if o.get("live") == "queued" or o.get("sandbox") == "queued")
-    waiting += len(_q(conn, "SELECT 1 FROM live_orders WHERE status IN ('OPEN','PUT ORDER REQ RECEIVED','VALIDATION PENDING',"
-                            "'OPEN PENDING','MODIFY PENDING') AND order_type='MARKET'"))
-    paper = {f"{t['book']}:{t['id']}": t for t in trades}
-    slips = []
-    for r in _q(conn, "SELECT trade_ref, side, avg_price FROM live_orders WHERE kind='ENTRY' AND filled_qty>0 AND avg_price>0 "
-                      "ORDER BY id DESC LIMIT 50"):
-        t = paper.get(r["trade_ref"])
-        if not t or not t.get("entry_price"):
-            continue
-        diff = (float(r["avg_price"]) - float(t["entry_price"])) * (1 if r["side"] == "BUY" else -1)   # + means live paid more
-        slips.append(diff / float(t["entry_price"]) * 10_000)
+    waiting = sum(1 for o in orders if o.get("sandbox") == "queued")
     return {"answers": len(ms), "p50_ms": ms[len(ms) // 2] if ms else None,
             "p90_ms": ms[min(len(ms) - 1, int(len(ms) * 0.9))] if ms else None, "max_ms": ms[-1] if ms else None,
-            "waiting": waiting, "live_fills": len(slips),
-            "slippage_bps": round(sum(slips) / len(slips), 1) if slips else None}
+            "waiting": waiting}
 
 
 def latest_signal(trades: list[dict]) -> dict | None:
@@ -201,7 +189,7 @@ def _orders(conn, limit: int = 40) -> list[dict]:
     for r in rows:
         t0 = _parse(r.get("ts"))
         answered = None
-        for key in ("live_ts", "sandbox_ts"):
+        for key in ("sandbox_ts",):
             t1 = _parse(r.get(key))
             if t0 is not None and t1 is not None:
                 answered = round((t1 - t0) * 1000)
@@ -209,8 +197,8 @@ def _orders(conn, limit: int = 40) -> list[dict]:
         out.append({"id": r["id"], "ts": r.get("ts"), "book": r.get("book"), "kind": r.get("kind"), "broker": r.get("broker"),
                     "symbol": r.get("broker_symbol") or r.get("instrument"), "side": r.get("side"), "qty": r.get("quantity"),
                     "type": r.get("order_type"), "trigger": r.get("trigger_price"), "status": r.get("status"),
-                    "reason": r.get("reason"), "sandbox": r.get("sandbox_status"), "live": r.get("live_status"),
-                    "live_message": r.get("live_message"), "answer_ms": answered})
+                    "reason": r.get("reason"), "sandbox": r.get("sandbox_status"),
+                    "answer_ms": answered})
     return out
 
 
@@ -238,10 +226,9 @@ def _log(conn, fills: list[dict], orders: list[dict], limit: int = 40) -> list[d
         else:
             items.append({"ts": f["ts"], "kind": "exit", "text": f"{head}, {f['note']}, P&L {float(f['pnl']):+.0f}"})
     for o in orders:
-        outcome = o["live"] or o["sandbox"] or o["status"]
+        outcome = o["sandbox"] or o["status"]
         items.append({"ts": o["ts"], "kind": "order",
-                      "text": f"{o['kind'].lower().replace('_', ' ')} {o['side']} {o['qty']} {o['symbol']} ({o['broker']}): {outcome}"
-                              + (f", {o['live_message']}" if o.get("live_message") else "")})
+                      "text": f"{o['kind'].lower().replace('_', ' ')} {o['side']} {o['qty']} {o['symbol']} ({o['broker']}): {outcome}"})
     for e in _q(conn, "SELECT ts, ticker, kind, detail FROM paper_events ORDER BY id DESC LIMIT 20"):
         items.append({"ts": e["ts"], "kind": "alert", "text": f"{str(e['kind']).upper()} {e['ticker']}: {e['detail']}"[:200]})
     items.sort(key=lambda i: _parse(i["ts"]) or 0, reverse=True)

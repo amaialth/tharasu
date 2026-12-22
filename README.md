@@ -1,6 +1,6 @@
 # Tharasu
 
-**Research and paper trading for the Indian stock market (NSE and BSE), running on your own computer.**
+**A paper trading and research app for the Indian stock market (NSE and BSE), built by its contributors and run on your own computer.**
 
 Tharasu (தராசு) is Tamil for a balance scale. The app weighs the bull case against the bear case, and risk against position size, before
 you act. It ranks stocks with free rule-based signals, can run a team of AI agents on the ones you pick, and follows every idea as a
@@ -8,8 +8,8 @@ paper trade so you can see whether it worked.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-> **Not financial advice.** This is for education and research. Everything is paper trading by default. An optional Live mode can send
-> **real orders** to Zerodha Kite, and only after you arm it yourself each day. Read [DISCLAIMER.md](DISCLAIMER.md) before you use it.
+> **Not financial advice.** This is for education and research. It is a **paper trading** app: it can't place
+> real orders. Read [DISCLAIMER.md](DISCLAIMER.md) before you use it, including the SEBI rules on sharing buy or sell calls.
 
 ![The risk panel on Today: how far Nifty may move, and a position size to match](docs/images/today.jpg)
 
@@ -38,7 +38,7 @@ every signal as an idea to test, not one to follow.
 You need Python 3.11.5 or newer and Node.js 20.9 or newer. An AI key is only needed for Analyze.
 
 ```bash
-git clone <this repository's URL> tharasu
+git clone https://github.com/amaialth/tharasu.git
 cd tharasu
 
 python3 -m venv venv
@@ -71,7 +71,7 @@ Ollama runs models on your own computer without one. Keys can also go in `.env` 
 
 | Extra | Install | Notes |
 |---|---|---|
-| Zerodha Kite | `pip install -e ".[kite]"` | Holdings, and orders if you arm Live mode. `kiteconnect` needs an old `autobahn` with known security advisories, which is why it is optional |
+| Zerodha Kite | `pip install -e ".[kite]"` | Your holdings and live prices, read only. `kiteconnect` needs an old `autobahn` with known security advisories, which is why it is optional |
 | Fund flows (FII/DII) | `pip install -e ".[fii]"` | Uses `nsepython`, which is GPL-3.0. Without it, you enter the figures by hand |
 | Intraday trading node | See [nautilus/README.md](nautilus/README.md) | Live prices from Upstox, Kite or Groww with your own account. Has its own environment |
 | Background jobs on a Mac | `ops/install.sh` | The daily paper run, the agent watcher and the trading node |
@@ -99,11 +99,11 @@ with Upstox prices switched on: Upstox data is for your private use only.
 
 ```
 backend/         FastAPI server: picks, risk gauge, paper trades, news, settings
-backend/execution/  Paper, shadow, sandbox and live order routing
+backend/execution/  Order testing: paper, shadow and Upstox sandbox. No real orders
 frontend/        Next.js app
 nautilus/        Intraday strategies, live prices and backtests (NautilusTrader)
 tradingagents/   The AI agent pipeline, adapted from TradingAgents
-docs/            How it works, test results, live trading guide
+docs/            How it works, test results, trading rules
 tests/           Backend tests
 ```
 
@@ -111,7 +111,7 @@ tests/           Backend tests
 
 ## Contributing
 
-Bug reports, tests, documentation and ideas are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
+Tharasu grows through its contributors: new signals, strategies, data sources, tests, fixes and documentation are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [code of conduct](CODE_OF_CONDUCT.md). Good places to begin:
 
 - The 2027 NSE holiday list in `tradingagents/utils/market_calendar.py`

@@ -6,7 +6,7 @@ because every request in this module is built on SANDBOX_HOST and send() refuses
 lasts 30 days.
 
 What it adds over shadow mode: Upstox itself accepts or rejects each order, so a wrong instrument key, product or
-field shows up as a rejection with Upstox's reason before phase 3 sends real Upstox orders.
+field shows up as a rejection with Upstox's reason.
 
 The node calls router.send() inside its fill and quote handlers, so requests go out on one background thread, in
 order: a stop placed before its move, a move before its cancel. A stop move or cancel uses the sandbox order id

@@ -10,5 +10,6 @@
 - [ ] If the frontend changed: `npm run lint`, `npx tsc --noEmit` and `npm run build` pass in `frontend/`
 - [ ] No keys, account details, personal paths or market data files
 - [ ] Any code I didn't write is named here, with its licence
-- [ ] It doesn't change when or how real orders are sent, or it was agreed in an issue first
+- [ ] It has no current stock picks or buy and sell calls in it, including screenshots
+- [ ] It adds no way to place an order in a real trading account
 - [ ] My commits are signed off (`git commit -s`), as described in CONTRIBUTING.md

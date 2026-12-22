@@ -56,7 +56,7 @@ SKILLS: dict[str, dict[str, Any]] = {
     },
     "broker_router": {
         "runtime": "module",
-        "skill": "paper / live router",
+        "skill": "paper router",
         "prompt": (
             "Route an approved decision. This app has no live execution path:\n"
             "PAPER records a paper trade row and sends nothing to a broker.\n"
@@ -254,9 +254,9 @@ def risk_rules() -> list[dict[str, Any]]:
         },
         {
             "id": "no_live_orders",
-            "label": "No live broker orders from the agents",
-            "limit": "AI analyses and swing trades are paper only. Only the intraday books can go live, when a person arms them for the day",
-            "source": "backend/execution/ (exec_mode_* settings)",
+            "label": "No real broker orders",
+            "limit": "paper trading only: the app has no code that can place a real order",
+            "source": "tests/test_paper_only.py",
             "enforced": True,
         },
     ]

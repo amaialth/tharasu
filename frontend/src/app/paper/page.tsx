@@ -12,7 +12,7 @@ export default function PaperHub() {
   return (
     <TabHub
       title="Paper Trading"
-      subtitle="Practice with paper money. Real orders are only possible if you arm Live mode on the Intraday tab."
+      subtitle="Practice with paper money. This app can't place real orders."
       tabs={[
         { id: "book", label: "Stock book", content: <SimulationPage /> },
         { id: "intraday", label: "Intraday: futures, equity, options", content: <IntradayPanel /> },

@@ -319,7 +319,7 @@ class KiteDataClient(UpstoxDataClient):
     Staying inside Kite's limits (https://kite.trade/docs/connect/v3/websocket/): one stream connection per node (Kite
     allows 3 per API key, and run_live.py refuses to start a second node), well under 3,000 instruments, and a 30 s
     silence closes and reopens it. While the stream is down, prices come from GET /quote (1 call a second allowed), as
-    the Upstox client does with its quote API. Order updates that Kite sends on the stream are stored for live mode."""
+    the Upstox client does with its quote API."""
 
     LABEL = "Kite"
     CLIENT = KITE
@@ -463,12 +463,6 @@ class KiteDataClient(UpstoxDataClient):
             return
         if isinstance(msg, dict) and msg.get("type") == "error":
             self._log.warning(f"Kite feed error message: {str(msg.get('data'))[:200]}")
-        elif isinstance(msg, dict) and msg.get("type") == "order" and isinstance(msg.get("data"), dict):
-            try:                                         # live mode: Kite's order update for one of the app's orders
-                from backend.execution import live
-                live.on_postback(msg["data"])
-            except Exception:                            # noqa: BLE001 - never disturb the price stream
-                pass
 
 
 class GrowwDataClient(UpstoxDataClient):

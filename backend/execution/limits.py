@@ -1,4 +1,4 @@
-"""Limits every entry order must pass before it may go to a broker.
+"""Limits every entry order must pass before it is recorded as a "would place" order.
 
 They apply to ENTRY orders only. A stop, a stop move, an exit or a stop cancel
 is never blocked: refusing to close a position is the one thing worse than
@@ -26,12 +26,6 @@ class Limits:
     options_max_premium: float = 15_000.0     # rupees per options entry (premium x quantity)
     allowed_underlyings: tuple[str, ...] = ()  # empty: any the strategies trade
     entry_window: tuple[str, str] = ("09:15", "15:00")  # IST
-    # Live mode only (backend/execution/live.py): the most a live order may be, whatever the paper trade's size.
-    # The paper trade keeps its own size; the live order is cut down to these. Start small.
-    live_equity_max_qty: int = 1              # shares per live equity order
-    live_futures_max_lots: int = 1
-    live_options_max_lots: int = 1
-    live_option_sl_buffer_pct: float = 5.0    # option stops are stop-limit: the limit sits this far past the trigger
     extra: dict = field(default_factory=dict)
 
     @classmethod

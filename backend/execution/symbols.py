@@ -11,8 +11,7 @@ rules for NSE derivatives:
   weekly option      NIFTY2612226000PE           (name, year, month code 1-9/O/N/D, 2-digit day, strike, CE/PE)
 
 A weekly expiry is any expiry that isn't the month's last one. These symbols
-are derived, not looked up: phase 2 checks each against Kite's own instrument
-list before the first real order.
+are derived, not looked up.
 """
 
 from __future__ import annotations

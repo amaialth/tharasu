@@ -48,10 +48,7 @@ def test_safety_check_works_where_launchctl_is_missing(db, monkeypatch):
     assert "Jobs: could not be listed" in paper_review.safety_check()
 
 
-def test_safety_check_says_when_a_book_can_send_real_orders(db):
+def test_safety_check_says_real_orders_are_not_possible(db):
     from backend import paper_review
-    from backend.db import set_setting
 
-    assert "no real orders can be sent" in paper_review.safety_check()
-    set_setting("exec_mode_options", "live")
-    assert "LIVE MODE is set for options" in paper_review.safety_check()
+    assert "Real orders: not possible" in paper_review.safety_check()

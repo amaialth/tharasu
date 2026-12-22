@@ -23,9 +23,9 @@ def _db():
                 "NULL,NULL,NULL,NULL,'open','IndexOptionsORB','call')")
     con.execute("""CREATE TABLE shadow_orders (id INTEGER PRIMARY KEY, ts TEXT, book TEXT, kind TEXT, broker TEXT, instrument TEXT,
                    broker_symbol TEXT, side TEXT, quantity INTEGER, order_type TEXT, trigger_price REAL, status TEXT, reason TEXT,
-                   sandbox_status TEXT, sandbox_ts TEXT, live_status TEXT, live_message TEXT, live_ts TEXT)""")
-    con.execute("INSERT INTO shadow_orders VALUES (1,'2026-12-17T04:10:00.000+00:00','equity','ENTRY','kite','ITC.NSE','ITC','BUY',1,"
-                "'MARKET',NULL,'would_place','entry',NULL,NULL,'filled','bought 1 at 300.0','2026-12-17T04:10:00.245+00:00')")
+                   sandbox_status TEXT, sandbox_ts TEXT)""")
+    con.execute("INSERT INTO shadow_orders VALUES (1,'2026-12-17T04:10:00.000+00:00','equity','ENTRY','upstox','ITC.NSE','ITC','BUY',1,"
+                "'MARKET',NULL,'would_place','entry','accepted','2026-12-17T04:10:00.245+00:00')")
     con.execute("CREATE TABLE paper_events (id INTEGER PRIMARY KEY, ts TEXT, trade_id INTEGER, ticker TEXT, kind TEXT, price REAL, detail TEXT)")
     con.execute("INSERT INTO paper_events VALUES (1,'2026-12-17T04:20:00+00:00',3,'TCS','stop',990,'bid Rs 990')")
     return con
@@ -64,7 +64,7 @@ class TerminalTests(unittest.TestCase):
 
     def test_orders_show_how_long_the_broker_took(self):
         o = terminal.build(_db())["orders"][0]
-        self.assertEqual((o["kind"], o["symbol"], o["live"], o["answer_ms"]), ("ENTRY", "ITC", "filled", 245))
+        self.assertEqual((o["kind"], o["symbol"], o["sandbox"], o["answer_ms"]), ("ENTRY", "ITC", "accepted", 245))
 
     def test_fills_and_log_are_newest_first(self):
         data = terminal.build(_db())
@@ -91,16 +91,10 @@ class TerminalTests(unittest.TestCase):
         self.assertLess(steady["p_value"], 0.05)
         self.assertGreater(noisy["p_value"], 0.2)
 
-    def test_execution_stats_and_live_slippage(self):
-        con = _db()
-        con.execute("""CREATE TABLE live_orders (id INTEGER PRIMARY KEY, trade_ref TEXT, kind TEXT, side TEXT, order_type TEXT,
-                       status TEXT, filled_qty INTEGER, avg_price REAL)""")
-        con.execute("INSERT INTO live_orders VALUES (1,'equity:5','ENTRY','BUY','MARKET','COMPLETE',1,300.3)")   # paper entry 300
-        con.execute("INSERT INTO live_orders VALUES (2,'equity:9','ENTRY','BUY','MARKET','OPEN',0,0)")
-        ex = terminal.build(con)["execution_stats"]
+    def test_execution_stats(self):
+        ex = terminal.build(_db())["execution_stats"]
         self.assertEqual((ex["answers"], ex["p50_ms"], ex["max_ms"]), (1, 245, 245))
-        self.assertEqual(ex["waiting"], 1)
-        self.assertEqual((ex["live_fills"], ex["slippage_bps"]), (1, 10.0))      # paid 0.30 over 300 = 10 bps
+        self.assertEqual(ex["waiting"], 0)
 
     def test_latest_signal_and_strategy_record(self):
         sig = terminal.build(_db())["signal"]

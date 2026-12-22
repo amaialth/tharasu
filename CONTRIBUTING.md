@@ -36,8 +36,12 @@ GitHub runs the same checks on every pull request.
 
 ## Rules for this project
 
-**Real orders.** `backend/execution/` can send real orders. Changes to when, how or how much it sends need an agreed issue first, plus
-tests. Paper trading must stay the default, and the daily arming step must stay.
+**Paper trading only.** Tharasu never places real orders. Pull requests that add a way to send orders to a real trading account, at any
+broker, won't be merged, even if it is switched off. Reading prices and holdings is fine. `tests/test_paper_only.py` checks this.
+
+**No stock tips.** Don't post current picks, buy or sell calls, price targets or your own trades in issues, discussions or pull requests.
+To show a bug or a test result, use past dates or a made-up stock. [DISCLAIMER.md](DISCLAIMER.md#sebi-rules-to-know-about) says why.
+Don't add paid signals, broker referral links or anything that sends picks to other people.
 
 **Trading rules and signals.** Say what you tested: the period, the costs, and results in at least two separate periods. A change that
 only looks good on one stretch of data won't be merged as an improvement. Results that show something *doesn't* work are welcome too.

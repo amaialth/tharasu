@@ -11,8 +11,7 @@ Fixes land on the default branch, and only that branch is supported. Reporters a
 
 The app is made for one person, on their own computer. Reports about these areas are the most useful:
 
-- **Real orders.** `backend/execution/` can send real Zerodha Kite orders once a user turns Live mode on and arms it for the day.
-  Anything that could send an order without that, exceed the size limits, or leave a position without its stop is critical.
+- **Paper only.** The app must never be able to place an order in a real trading account. Any way to make it do so is critical.
 - Broker logins, access tokens and stored keys (`backend/brokers/`, `backend/settings_manager.py`)
 - Login, sessions and cross-site request protection (`backend/auth.py`)
 - Anything that fetches URLs or writes files
@@ -22,4 +21,3 @@ The app is made for one person, on their own computer. Reports about these areas
 
 - Keep it on your own computer. If you must expose it, read "Browser login" in the README first: public mode needs a password.
 - Keys and tokens are stored unencrypted in `~/.tradingagents/trading_agent.db`, readable only by your user account.
-- Leave Live mode off unless you have read [docs/live-trading.md](docs/live-trading.md).

@@ -111,7 +111,7 @@ def summary():
     out["limits"] = ["Paper only: orders go to Nautilus's sandbox venue, never to a broker.",
                      "Margin (12% futures, 20% equity) and fees are approximations.",
                      "Futures, equity and options strategies are baselines; the backtests show no edge after costs.",
-                     "Hedges are paper only: they are never sent to a broker, even when a book is in shadow or live mode."]
+                     "Hedges are paper only: they are never sent to a broker, even when a book is in shadow or sandbox mode."]
     return out
 
 

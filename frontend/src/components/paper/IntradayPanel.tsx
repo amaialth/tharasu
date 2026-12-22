@@ -305,7 +305,7 @@ export function IntradayPanel() {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Hedges</CardTitle>
           <CardDescription>
-            Paper only and off until you turn them on. A hedge never reaches Kite or Upstox, even when a book is in shadow or live mode. It costs
+            Paper only and off until you turn them on. A hedge never reaches Kite or Upstox, even when a book is in shadow or sandbox mode. It costs
             fees and premium and trims winners as well as losers, so judge it by whether it cuts the worst days, not by its own P&amp;L.
           </CardDescription>
         </CardHeader>

@@ -136,7 +136,7 @@ const recommendationsHelp = [
   },
   {
     question: "How to use the recommendations?",
-    answer: "Simple workflow:\n\n1. Run the recommender (takes ~30 sec for NIFTY 100)\n2. Focus on STRONG BUY / STRONG SELL first (highest confidence)\n3. Click \"View Signals\" on interesting ones to see WHY it's recommended\n4. Click \"Analyze\" to run AI analysis (paid) on top 2-3 candidates\n5. Only take trades where AI agrees with the recommendation\n\nThe key benefit: you go from scanning 100 stocks manually to a ranked list of ~5-20 high-conviction trade ideas in 30 seconds.",
+    answer: "Simple workflow:\n\n1. Run the recommender (takes ~30 sec for NIFTY 100)\n2. Focus on STRONG BUY / STRONG SELL first (highest confidence)\n3. Click \"View Signals\" on interesting ones to see WHY it's recommended\n4. Click \"Analyze\" to run AI analysis (paid) on top 2-3 candidates\n5. Track the ideas as paper trades and see how they do. These are rule scores, not advice\n\nThe key benefit: you go from scanning 100 stocks manually to a ranked list of ~5-20 high-conviction trade ideas in 30 seconds.",
   },
   {
     question: "What does \"Confidence\" mean?",

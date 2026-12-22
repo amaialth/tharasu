@@ -24,16 +24,14 @@ type MonteCarlo = {
   paths: number; trades: number; steps: number[]; p5: number[]; p25: number[]; p50: number[]; p75: number[]; p95: number[];
   realised: number[]; p_positive: number; hist?: { lo: number; width: number; counts: number[] }; p_value?: number;
 };
-type ExecStats = { answers: number; p50_ms: number | null; p90_ms: number | null; max_ms: number | null; waiting: number;
-  live_fills: number; slippage_bps: number | null };
+type ExecStats = { answers: number; p50_ms: number | null; p90_ms: number | null; max_ms: number | null; waiting: number };
 type Signal = { book: string; instrument: string; strategy: string | null; setup: string | null; side: string; entry_ts: string;
   entry: number | null; stop: number | null; target: number | null; or_high: number | null; or_low: number | null; status: string;
   exit: number | null; reason: string | null; pnl: number | null; record: { trades: number; wins: number; net: number } };
 type Book = { bids: [number, number][]; asks: [number, number][]; ts: number | null; spread: number; imbalance: number | null; micro: number | null };
 type Order = {
   id: number; ts: string; book: string; kind: string; broker: string; symbol: string; side: string; qty: number; type: string;
-  trigger: number | null; status: string; reason: string | null; sandbox: string | null; live: string | null;
-  live_message: string | null; answer_ms: number | null;
+  trigger: number | null; status: string; reason: string | null; sandbox: string | null; answer_ms: number | null;
 };
 type Fill = { ts: string; book: string; instrument: string; units: number; action: string; price: number | null; pnl: number | null; note: string };
 type LogItem = { ts: string; kind: "entry" | "exit" | "order" | "alert"; text: string };
@@ -44,8 +42,6 @@ type Feed = { connected: boolean; ticks: number; rate?: number; age?: number | n
   source?: string; poll_interval?: number | null; last_error?: string | null };
 type Execution = {
   modes: Record<string, string>; brokers: Record<string, string>; entry_orders_today: number; open_positions: number; realised_today: number;
-  live?: { armed: Record<string, boolean>; kite_logged_in_today: boolean; killed_today: boolean;
-    halt?: { reason: string } | null; last_check?: { at: string; ok: boolean | null; checked: number; error: string | null } | null };
 };
 type Data = {
   generated: number; stats: Stats; by_book: Record<string, Stats>; montecarlo: MonteCarlo | null;
@@ -154,16 +150,16 @@ function ExecutionPanel({ d }: { d: Data }) {
   return (
     <Panel title="EXECUTION" sub="signal → order → broker answer" right={`${d.execution?.entry_orders_today ?? 0} entries today`}>
       <ExecStatsLine s={d.execution_stats} />
-      {rows.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>No order steps yet. They appear here when a book is in Shadow, Sandbox or Live.</div> : (
+      {rows.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>No order steps yet. They appear here when a book is in Shadow or Sandbox.</div> : (
         <table className="w-full text-[9.5px]">
           <thead style={{ color: C.faint }}><tr className="text-left">
             <th>TIME</th><th>BOOK</th><th>STEP</th><th>SYMBOL</th><th>SIDE</th><th className="text-right">QTY</th><th className="w-[30%]">BROKER ANSWER</th><th>STATUS</th>
           </tr></thead>
           <tbody>
             {rows.map((o) => {
-              const outcome = o.live ?? o.sandbox ?? o.status;
+              const outcome = o.sandbox ?? o.status;
               return (
-                <tr key={o.id} title={o.live_message ?? o.reason ?? undefined}>
+                <tr key={o.id} title={o.reason ?? undefined}>
                   <td style={{ color: C.dim }}>{formatIstTime(o.ts, { seconds: true })}</td>
                   <td>{o.book}</td>
                   <td>{o.kind.replace("_", " ").toLowerCase()}</td>
@@ -173,7 +169,7 @@ function ExecutionPanel({ d }: { d: Data }) {
                   <td>
                     {o.answer_ms != null ? (
                       <div className="flex items-center gap-1">
-                        <div className="h-1.5 rounded-sm" style={{ width: `${Math.max(3, (o.answer_ms / max) * 100)}%`, background: o.live ? C.blue : C.teal }} />
+                        <div className="h-1.5 rounded-sm" style={{ width: `${Math.max(3, (o.answer_ms / max) * 100)}%`, background: C.teal }} />
                         <span style={{ color: C.dim }}>{o.answer_ms} ms</span>
                       </div>
                     ) : <span style={{ color: C.faint }}>{o.status === "would_place" ? "shadow, not sent" : "-"}</span>}
@@ -254,7 +250,6 @@ function DecisionLog({ d }: { d: Data }) {
   const tone: Record<string, string> = { entry: "#60A5FA", exit: "#FB923C", order: "#A78BFA", alert: "#F87171" };
   const feed = d.node.feed;
   const ex = d.execution;
-  const live = ex?.live;
   return (
     <section className="flex min-h-0 flex-col bg-[#0B1220] text-[#CBD5E1]">
       <header className="flex shrink-0 items-baseline gap-2 border-b border-[#1E293B] px-2 py-1">
@@ -283,13 +278,9 @@ function DecisionLog({ d }: { d: Data }) {
         {feed?.last_error && !feed.connected ? <div className="truncate text-[#F87171]" title={feed.last_error}>{feed.last_error}</div> : null}
         {ex ? (
           <div>
-            modes {Object.entries(ex.modes).map(([b, m]) => `${b} ${m}${live?.armed?.[b] ? " (armed)" : ""}`).join(" · ")}
-            {" "}· Kite {live?.kite_logged_in_today ? "logged in" : "not logged in"}
-            {live?.last_check ? ` · position check ${live.last_check.ok === true ? "ok" : live.last_check.ok === false ? "MISMATCH" : "not run"}` : ""}
+            modes {Object.entries(ex.modes).map(([b, m]) => `${b} ${m}`).join(" · ")}
           </div>
         ) : null}
-        {live?.halt ? <div className="text-[#F87171]">HALTED: {live.halt.reason}</div> : null}
-        {live?.killed_today ? <div className="text-[#F87171]">kill switch used today</div> : null}
       </div>
     </section>
   );
@@ -306,8 +297,6 @@ function ExecStatsLine({ s }: { s?: ExecStats }) {
       {cell("p90", s.p90_ms == null ? "-" : `${s.p90_ms} ms`)}
       {cell("slowest", s.max_ms == null ? "-" : `${s.max_ms} ms`)}
       {cell("in flight", String(s.waiting), s.waiting ? C.amber : undefined)}
-      {cell("live vs paper fill", s.slippage_bps == null ? "no live fills" : `${s.slippage_bps > 0 ? "+" : ""}${s.slippage_bps} bps over ${s.live_fills}`,
-        s.slippage_bps == null ? C.faint : s.slippage_bps > 0 ? C.red : C.green)}
     </div>
   );
 }
@@ -489,14 +478,13 @@ export function Terminal({ onScene, onDetails }: { onScene: () => void; onDetail
     };
   }, [load]);
 
-  const armed = data?.execution?.live && Object.values(data.execution.live.armed ?? {}).some(Boolean);
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col gap-1 bg-[#F1F5F9] p-1 font-mono" style={{ color: C.ink }}>
       <header className="flex shrink-0 items-center gap-3 border bg-white px-2 py-1 text-[11px]" style={{ borderColor: C.line }}>
         <span className="font-bold tracking-[0.12em]">{APP_NAME}</span>
         <span style={{ color: C.dim }}>terminal</span>
         <span style={{ color: data?.node.running ? C.green : C.red }}>● node {data?.node.running ? "live" : "not running"}</span>
-        {armed ? <Chip text="LIVE ORDERS ARMED" tone={C.red} /> : <Chip text="PAPER" tone={C.teal} />}
+        <Chip text="PAPER" tone={C.teal} />
         {error ? <span style={{ color: C.red }}>{error}</span> : null}
         <span className="ml-auto" style={{ color: C.faint }}>{data ? `updated ${formatIstTime(data.generated * 1000, { seconds: true })} IST` : "loading…"}</span>
         <button onClick={onScene} className="border px-2 py-0.5" style={{ borderColor: C.line, color: C.dim }}>scene</button>
