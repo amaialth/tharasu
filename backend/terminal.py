@@ -11,6 +11,7 @@ status snapshot and the alert log. Nothing here is modelled or invented. Read-on
   execution  median and slowest broker answer, and orders still waiting
   signal     the newest trade the strategies took: setup, levels, result, and that strategy's record
   books      the feed's top 5 bids and offers per instrument, with spread, size imbalance and micro-price
+  trades     the newest trades as round trips, with their levels
   fills      the latest trades opened and closed, all books
   log        one timeline of entries, exits, order outcomes and alerts
   system     the node's feed and strategy state, and execution modes
@@ -202,6 +203,16 @@ def _orders(conn, limit: int = 40) -> list[dict]:
     return out
 
 
+def recent_trades(trades: list[dict], limit: int = 60) -> list[dict]:
+    """The newest trades as round trips, with the levels each one was taken on."""
+    entered = sorted((t for t in trades if t.get("entry_ts")), key=lambda t: _parse(t["entry_ts"]) or 0, reverse=True)
+    return [{"id": f"{t['book']}:{t['id']}", "book": t["book"], "instrument": t.get("instrument"), "side": t.get("side"),
+             "units": t.get("units"), "setup": t.get("setup") or t.get("strategy"), "status": t.get("status"),
+             "entry_ts": t.get("entry_ts"), "entry": t.get("entry_price"), "exit_ts": t.get("exit_ts"), "exit": t.get("exit_price"),
+             "stop": t.get("stop"), "target": t.get("target"), "or_high": t.get("or_high"), "or_low": t.get("or_low"),
+             "reason": t.get("reason"), "pnl": t.get("pnl"), "r": t.get("r_multiple")} for t in entered[:limit]]
+
+
 def _fills(trades: list[dict], limit: int = 30) -> list[dict]:
     events = []
     for t in trades:
@@ -261,7 +272,8 @@ def build(conn) -> dict:
         "signal": latest_signal(trades),
         "books": books((snap or {}).get("depth")),
         "stats": stats(closed),
-        "by_book": {b: stats([t for t in closed if t["book"] == b]) | {"equity": None} for b in TABLES},
+        "by_book": {b: stats([t for t in closed if t["book"] == b]) for b in TABLES},
+        "trades": recent_trades(trades),
         "montecarlo": montecarlo([float(t.get("pnl") or 0) for t in closed]),
         "open": [{"book": t["book"], "instrument": t.get("instrument"), "side": t.get("side"), "units": t.get("units"),
                   "entry": t.get("entry_price"), "stop": t.get("stop"), "target": t.get("target"), "since": t.get("entry_ts")}

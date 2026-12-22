@@ -11,7 +11,9 @@ paper trade so you can see whether it worked.
 > **Not financial advice.** This is for education and research. It is a **paper trading** app: it can't place
 > real orders. Read [DISCLAIMER.md](DISCLAIMER.md) before you use it, including the SEBI rules on sharing buy or sell calls.
 
-![The risk panel on Today: how far Nifty may move, and a position size to match](docs/images/today.jpg)
+![A 30-second tour: the risk gauge, the picks and their reasons, the paper trading terminal, and a check of skill against luck](docs/images/demo.gif)
+
+*Everything in this tour is sample data: the companies, prices and results are made up. [Download it as a video](docs/images/demo.mp4?raw=true).*
 
 ## What it does
 
