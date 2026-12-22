@@ -411,6 +411,7 @@ Learning Insights updates with combined data
 - `check_new_trade_concentration()` — penalty if a new trade would breach limits
 - Default limits: max 3 positions/sector, max 30% capital/sector
 - Recommender's `_apply_concentration_filter()` only applied to BULLISH signals
+- Automatic paper trades (daily runner and agent watcher) are refused when their sector already has `max_per_sector` (5) open paper trades: `paper_rules.check_sector()`. The Today warning and the pick-score penalty keep their own limit of 3. Clicking Track is not blocked, trades already over the limit stay open, and stocks with no mapped sector are not limited
 - Dashboard widget with stacked bar showing sector allocation
 - API: `/api/concentration/summary`, `/allocation`, `/check/{ticker}`, `/positions`
 

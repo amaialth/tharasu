@@ -135,3 +135,20 @@ def test_dry_run_opens_nothing(fake_market):
     assert fake_market["opened"] == []
     assert fake_market["refresh_calls"] == 0
     assert summary["opened"][0]["dry_run"] is True
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_stops_at_the_sector_limit_and_moves_on(fake_market, dry_run):
+    from backend.db import set_setting
+
+    set_setting("paper_rules", '{"max_per_sector": 3}')
+    fake_market["recommendation"] = {
+        "buys": [_rec("TCS", score=6.0), _rec("INFY", score=5.0), _rec("WIPRO", score=4.0),
+                 _rec("HCLTECH", score=3.5), _rec("CIPLA", score=3.0)],
+    }
+
+    summary = runner.run_daily_paper_trades(dry_run=dry_run)
+
+    assert [t["ticker"] for t in summary["opened"]] == ["TCS", "INFY", "WIPRO", "CIPLA"]
+    assert [s["ticker"] for s in summary["skipped"]] == ["HCLTECH"]
+    assert "IT already has 3 open trades" in summary["skipped"][0]["reason"]
