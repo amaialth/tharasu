@@ -97,3 +97,6 @@ coverage/
 
 nautilus/.venv-naut/
 __pycache__/
+
+# Personal settings for a private day-trading tool
+/trader/
