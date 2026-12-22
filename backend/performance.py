@@ -12,7 +12,7 @@ import yfinance as yf
 import numpy as np
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from backend.market_cache import drop_unpriced
+from backend.market_cache import daily_history
 from backend.scanner import NIFTY_50, NIFTY_100, BSE_250
 
 
@@ -28,7 +28,7 @@ def _fetch_history(ticker: str, days: int = 90):
     try:
         symbol = f"{ticker}.NS"
         t = yf.Ticker(symbol)
-        hist = drop_unpriced(t.history(period=f"{days}d"))
+        hist = daily_history(t, period=f"{days}d")
         if hist.empty or len(hist) < 30:
             return None
         return {"ticker": ticker, "symbol": symbol, "hist": hist}

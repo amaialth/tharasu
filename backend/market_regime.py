@@ -22,6 +22,8 @@ from typing import Optional
 import numpy as np
 import yfinance as yf
 
+from backend import market_cache
+
 
 NIFTY_SYMBOL = "^NSEI"
 
@@ -67,9 +69,11 @@ def classify_regime_for_date(target_date: Optional[date] = None) -> dict:
     end = target + timedelta(days=2)
 
     try:
-        hist = yf.Ticker(NIFTY_SYMBOL).history(
-            start=start.isoformat(), end=end.isoformat()
-        )
+        nifty = yf.Ticker(NIFTY_SYMBOL)
+        hist = nifty.history(start=start.isoformat(), end=end.isoformat())
+        # Yahoo's newest daily bar can be hours late; only a current date needs it.
+        if (date.today() - target).days <= 4:
+            hist = market_cache.fill_late_sessions(nifty, hist)
     except Exception as e:
         print(f"[Regime] Nifty fetch failed for {target}: {e!r}", flush=True)
         return {"date": target.isoformat(), "regime": "UNKNOWN", "reasoning": "Could not fetch Nifty data right now."}

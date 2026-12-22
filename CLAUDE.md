@@ -286,6 +286,8 @@ Actual costs measured by `StatsCallback` per analysis:
 
 ## Data Layer
 
+**Daily prices:** call `market_cache.daily_history(yf.Ticker(symbol), period=...)`, not `.history()`. Yahoo can leave the newest session unpriced for hours; this fills it from 5-minute bars. Calling `.history()` directly quietly gives the session before.
+
 `dataflows/interface.py` routes all data calls through `route_to_vendor()`:
 
 - **yfinance** (default) — Free, NSE with `.NS` suffix. OHLCV, fundamentals, news
