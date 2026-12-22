@@ -101,6 +101,14 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual((sig["book"], sig["status"], sig["entry"]), ("options", "open", 100))
         self.assertEqual(sig["record"]["trades"], 0)                               # no closed options trades yet
 
+    def test_trades_are_round_trips_newest_first(self):
+        data = terminal.build(_db())
+        first = data["trades"][0]
+        self.assertEqual((first["book"], first["status"], first["exit"]), ("options", "open", None))
+        times = [t["entry_ts"] for t in data["trades"]]
+        self.assertEqual(times, sorted(times, reverse=True))
+        self.assertEqual(len(data["by_book"]["equity"]["equity"]), data["by_book"]["equity"]["closed"])   # each book has its own curve
+
     def test_order_book_summary(self):
         b = terminal.books({"ITC.NSE": {"bids": [[299.9, 300], [299.85, 100]], "asks": [[300.0, 100], [300.05, 100]], "ts": 1}})["ITC.NSE"]
         self.assertEqual(b["spread"], 0.1)
