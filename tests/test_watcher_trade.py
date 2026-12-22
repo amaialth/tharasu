@@ -184,6 +184,10 @@ class TradeTests(Base):
         self.price = None
         self.refused(at(11, 0), "no price")
 
+    def test_full_sector(self):
+        with patch("backend.paper_rules.check_sector", lambda symbol, rules: "IT already has 3 open trades (limit 3)"):
+            self.refused(at(11, 0), "IT already has 3")
+
     def test_safety_rule(self):
         self.price = 30000.0
         self.refused(at(11, 0), "per-share cap")

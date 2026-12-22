@@ -114,6 +114,7 @@ def trade(symbol: str, now: datetime) -> tuple[str, str]:
         opened_today = conn.execute("SELECT COUNT(*) FROM paper_trades WHERE entry_date = ?",
                                     (now.date().isoformat(),)).fetchone()[0]
     refusal = paper_rules.check_trade(price, paper_trade_quantity(price) * price, gate["state"], opened_today, rules)
+    refusal = refusal or paper_rules.check_sector(symbol, rules)
     if refusal:
         return "skipped", refusal
     result = open_paper_trade(ticker=symbol, source="agent_watcher", strategy="Agent watcher", signal="BUY",

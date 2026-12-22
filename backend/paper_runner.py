@@ -128,6 +128,10 @@ def run_daily_paper_trades(
         if _already_open(ticker):
             skipped.append({"ticker": ticker, "reason": "already has an open paper trade"})
             continue
+        full = paper_rules.check_sector(ticker, rules, also_open=[t["ticker"] for t in opened])
+        if full:
+            skipped.append({"ticker": ticker, "reason": f"rule: {full}"})
+            continue
 
         if dry_run:
             opened.append({
