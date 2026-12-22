@@ -69,8 +69,8 @@ same Strategy classes, each report is split into halves. See the printed limits 
 
 When nobody is selling (upper circuit) or nobody is buying (lower circuit), paper orders on that side don't fill. An entry is skipped but
 stays possible if the other side returns. An exit waits and fills at the first price someone offers, the next day if need be. This relies
-on the order book, so it doesn't work on price-only data. **Backtests don't have it:** they still fill in a locked stock, which flatters
-breakouts.
+on the order book, so it doesn't work on price-only data. Backtests have no order book, so they estimate locks from the candles
+(`backend/circuits.py`).
 
 ## Kite's streaming limits
 

@@ -6,7 +6,8 @@ Honest limits, printed with every report:
     bearish O,H,L,C (the usual convention), so a stop and a target inside one minute resolve against bullish/bearish bars.
   * Index futures are proxied by the SPOT index (futures trade at a small premium) with the CURRENT lot size.
   * Spread is a flat assumption; costs are approximations (see instruments_fno / instruments).
-  * No market impact, no partial fills, no circuit limits.
+  * No market impact and no partial fills. Stocks locked at a circuit limit are found from the candles (backend/circuits.py), so it is an
+    estimate: a locked candle has nobody on the other side, and nothing fills against it.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from nautilus_trader.model.data import QuoteTick                       # noqa: E
 from nautilus_trader.model.enums import AccountType, OmsType           # noqa: E402
 from nautilus_trader.model.objects import Money, Price, Quantity       # noqa: E402
 
+from backend.circuits import locked_minutes                            # noqa: E402
 from india_nt import history                                           # noqa: E402
 from india_nt.instruments_fno import NFO, load_index_futures           # noqa: E402
 
@@ -40,6 +42,20 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 
 CANDLE_ORDERS = ("convention", "low_first", "high_first")
+
+
+def _locks(candles) -> list[int]:
+    """1 (locked up), -1 (locked down) or 0 for each candle, session by session. The first session has no previous close, so none."""
+    out: list[int] = []
+    prev_close, i = None, 0
+    while i < len(candles):
+        j = i
+        while j < len(candles) and candles[j][0][:10] == candles[i][0][:10]:
+            j += 1
+        day = candles[i:j]
+        out += locked_minutes([c[2] for c in day], [c[3] for c in day], prev_close)
+        prev_close, i = day[-1][4], j
+    return out
 
 
 def candles_to_ticks(iid, candles, spread: float, precision: int = 2, order: str = "convention") -> list[QuoteTick]:
@@ -51,14 +67,17 @@ def candles_to_ticks(iid, candles, spread: float, precision: int = 2, order: str
         raise ValueError(f"order must be one of {CANDLE_ORDERS}")
     ticks = []
     half = spread / 2
-    for ts, o, h, l, c, _v in candles:
+    locks = _locks(candles)
+    for n, (ts, o, h, l, c, _v) in enumerate(candles):
+        # quantity 0 = nobody on that side: the simulated venue won't fill against it (as the live feeds do, quote_poll.book_row)
+        bids, asks = 0 if locks[n] == -1 else 1000, 0 if locks[n] == 1 else 1000
         t0 = datetime.fromisoformat(ts).timestamp()
         low_first = (c >= o) if order == "convention" else (order == "low_first")
         path = (o, l, h, c) if low_first else (o, h, l, c)
         for i, p in enumerate(path):
             ns = int((t0 + i * 15) * 1e9)
             ticks.append(QuoteTick(iid, Price(p - half, precision), Price(p + half, precision),
-                                   Quantity.from_int(1000), Quantity.from_int(1000), ns, ns))
+                                   Quantity.from_int(bids), Quantity.from_int(asks), ns, ns))
     return ticks
 
 
@@ -259,7 +278,7 @@ OUT = Path("~/.tradingagents/backtests").expanduser()
 LIMITS = ["1-minute candles have no order of events inside the minute; each candle becomes 4 quotes (bullish O,L,H,C / bearish O,H,L,C). "
           "The 'candle order' rows replay every candle low-first and then high-first; treat the worse of the two as the cautious figure.",
           "Index futures are proxied by the SPOT index, with the current lot size; the real futures trade at a small premium.",
-          "Flat spread and approximate costs; no market impact, partial fills or circuit limits.",
+          "Flat spread and approximate costs; no market impact or partial fills. Stocks locked at a circuit limit are estimated from the candles.",
           "Rules were chosen before looking at these results; the first-half / second-half split is the only out-of-sample check.",
           "Rows without 'exits:' use the adaptive exits (backend/exit_manager); the 'exits:' rows rerun the full period with fixed exits and with a plain trailing stop, for comparison."]
 

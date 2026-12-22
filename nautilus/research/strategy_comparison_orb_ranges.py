@@ -67,7 +67,7 @@ def signal(day, end, mode, last, rr, lo_pct, hi_pct, win):
 
 
 def run_instrument(args):
-    name, kind, csv, lot, spread = args
+    name, kind, csv, lot, spread, *_ = args
     days, daily, trades = sc.load_days(csv), [], []
     for day in days:
         for label, (end, mode, last, rr, lo_pct, hi_pct, win) in VARIANTS.items():

@@ -39,6 +39,10 @@ Fills on daily bars, cautiously: a day that opens below the stop exits at the op
 both the stop and the target counts as the stop. A "trailing" variant also raises the stop each evening to
 1.5 x ATR below the close.
 
+Circuits (circuits=True, the default): no buy at the open on a day the stock was locked at its upper limit, and no sale on a day it
+was locked at the lower one; the exit rules are then checked again the next day. backend/circuits.py finds locked days
+as days that traded at one price. Daily bars can't show a stock that was locked for only part of a day.
+
 Long only: a short position in Indian cash shares can't be held overnight.
 
 Top Picks: the app's own recommender reads live data (flows, news, sector scores) that can't be replayed honestly, so
@@ -59,6 +63,8 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from backend.circuits import locked_day
+
 Bar = tuple[str, float, float, float, float, float]          # date (YYYY-MM-DD), open, high, low, close, volume
 OUT = Path("~/.tradingagents/backtests").expanduser()
 RULES = ("pullback", "breakout", "engulfing")
@@ -67,6 +73,7 @@ LIMITS = [
     "and a day opening below the stop exits at the open.",
     "Prices from Yahoo, adjusted for splits and dividends; the universe is today's index list, so stocks that left it are missing "
     "(survivorship bias makes results look better than they were).",
+    "A day that traded at one price, away from the previous close, counts as locked at a circuit: no buy at the upper limit, no sale at the lower one. A stock locked for only part of a day can't be seen in daily bars, so some of those fills are still too good.",
     "Costs are the delivery model in tradingagents/utils/india_costs plus 0.05% slippage per side; no market impact.",
     "The 'usual exits' rows sell at the close that triggers the exit (close above the 5-day average, or below the 10-day low).",
     "The '200-day filter' rows need 200 days of history first, so their first half starts later and holds fewer trades.",
@@ -90,6 +97,7 @@ class Config:
     costs: bool = True
     capital: float = 500_000.0
     exit_style: str = "fixed"          # "fixed" (stop, 2R target, 10 days) or "usual" (each rule's customary exit)
+    circuits: bool = True              # don't fill in stocks locked at a circuit limit (module docstring)
     trend200: bool = False             # only trade above the 200-day average with the 50-day above it (module docstring)
 
     def usual(self) -> "Config":
@@ -259,6 +267,8 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
             _d, o, h, l, c, _v = data[t.symbol][i]
             t.held += 1
             px = reason = None
+            if cfg.circuits and i and locked_day(h, l, data[t.symbol][i - 1][4]) == -1:
+                continue                                 # nobody was buying: tomorrow's bar decides again
             if o <= t.stop:
                 px, reason = o, "stop (gap)"
             elif l <= t.stop:
@@ -295,6 +305,8 @@ def simulate(data: dict[str, list[Bar]], cfg: Config, sectors: dict[str, str] | 
             i = by_sym[sym].get(day)
             if i is None or i == 0:
                 continue
+            if cfg.circuits and locked_day(data[sym][i][2], data[sym][i][3], data[sym][i - 1][4]) == 1:
+                continue                                 # nobody was selling
             a = atrs[sym][i - 1]                         # yesterday's ATR: known before today's open
             o = data[sym][i][1]
             if not a or o <= 0:

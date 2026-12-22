@@ -53,7 +53,7 @@ Raw trades: `~/.tradingagents/research/strategy_comparison_trades.csv`. Numbers 
 | ORB + narrow filter | 5,413 | 43.0 | 0.8 | -0.112 | -8.24 | -368,653 | +82,826 | -229,056 | -139,597 | 374,781 |
 | ORB + both filters | 3,508 | 43.1 | 0.79 | -0.106 | -6.38 | -237,472 | +55,147 | -138,733 | -98,739 | 241,554 |
 | ORB 30-min | 10,689 | 44.4 | 0.81 | -0.073 | -9.53 | -686,057 | +205,274 | -400,120 | -285,937 | 704,880 |
-| PDH/PDL breakout | 9,196 | 37.9 | 0.77 | -0.158 | -12.08 | -690,008 | +76,751 | -416,655 | -273,353 | 696,817 |
+| PDH/PDL breakout | 9,193 | 37.9 | 0.77 | -0.158 | -12.08 | -690,234 | +76,275 | -417,410 | -272,824 | 697,043 |
 | PDH/PDL failed breakout | 3,528 | 34.2 | 0.64 | -0.440 | -18.42 | -264,180 | +29,993 | -158,230 | -105,950 | 264,409 |
 | Gap follow | 2,289 | 47.9 | 0.96 | -0.022 | -1.21 | -33,617 | +157,271 | +9,636 | -43,253 | 70,189 |
 | Gap fade | 988 | 40.7 | 0.87 | -0.107 | -2.38 | -45,088 | +37,320 | -42,104 | -2,984 | 55,464 |
@@ -88,9 +88,35 @@ Raw trades: `~/.tradingagents/research/strategy_comparison_trades.csv`. Numbers 
 ## Caveats
 - The exit model is simpler than the live adaptive exits, and the entry is on the candle close, not the next quote. The earlier Nautilus replay with live exits (2026 H2) also showed losses for ORB, but that is a different, shorter test.
 - Equity win rates here (about 44%) are higher than the live book's (about 21%) because the exits differ. Do not read this table's win rates as the live book's.
-- **No circuit limits.** A stock locked at its upper or lower circuit has nobody on the other side, but these tests still fill the trade. That flatters breakouts. The effect on these 10 large stocks has not been measured.
+- Circuit limits are estimated from the candles, not known. See "Stocks locked at a circuit" below.
 - Spot proxy for futures; flat spread; fees approximate; no market impact or slippage beyond the spread; 1 lot index and Rs 1 lakh per stock trade.
 - Earlier results in this session used a cost of 1.5 points (Nifty) and 4 points (BankNifty) per round trip. That was too low. The app's fee rate gives about 9 and 18 points. The earlier PDH/PDL numbers were therefore too good and should be replaced by the ones here.
+
+## Stocks locked at a circuit (added 22 December 2026)
+
+A reader pointed out that a backtest which fills at the upper circuit buys shares nobody was selling, and that this can flatter a breakout test. These tests did fill there. They no longer do.
+
+**How a lock is found.** The price history has no order book and no circuit limits in it. A stock counts as locked when it trades at one price for at least 3 minutes in a row, at the day's high or low, at least 1.9% from the previous close. Across 186 NSE stocks over 5 years that picks out 929 stock-days, with the most common moves at 5% and 10%, where the limits are. It is an estimate: a quiet stock can look locked, and a lock with trades one tick below the limit is missed.
+
+**What changes.** A buy is refused while the next candle is locked up, a short while it is locked down. An exit that is due in a lock waits for the first candle that isn't, the next day if need be.
+
+| Test | Stocks | Filling anyway | Not filling in locked stocks |
+|---|---|---|---|
+| ORB 15-min | 10 core | 11,340 trades, -738,905 | the same |
+| PDH/PDL breakout | 10 core | 9,196 trades, -690,008 | 9,193 trades, -690,234 |
+| The other 9 strategies | 10 core | | the same |
+| ORB 15-min | all 186 | 123,032 trades, -6,780,117 | the same |
+| ORB 30-min | all 186 | 108,932 trades, -5,739,090 | 108,931 trades, -5,738,398 |
+| PDH/PDL breakout | all 186 | 111,133 trades, -7,272,211 | 110,934 trades, -7,228,784 |
+| Gap follow | all 186 | 26,578 trades, -1,500,809 | the same |
+| 6 swing tests | Nifty 100, 10 years | | the same |
+
+- **The conclusions above don't change.** The 10 core stocks had only 6 such runs in 5 years.
+- **On day trades the fills were not flattering.** The 199 PDH/PDL trades removed across 186 stocks had lost Rs 43,427 between them. A day trade bought at the limit is usually sold at that same price at 15:15, so it only loses its costs.
+- **It can still matter for small stocks held overnight**, where a lock is often followed by a gap the same way. That has not been tested: the stocks here are mostly large and mid-sized. Daily bars also only show a stock that was locked all day.
+- The options and index tables have no stock circuits in them and were not rerun.
+
+Run it with `python -m research.strategy_comparison --compare` in `nautilus/`.
 
 ## Follow-up (22 December 2026): what each index's paper book runs
 
