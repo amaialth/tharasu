@@ -62,7 +62,7 @@ export function SwingPaperBook() {
               <p className="font-medium">{TITLE[rule] ?? rule}</p>
               <p>
                 {b.closed} closed, {b.open} open{b.win_rate != null && <>, win rate {b.win_rate}%</>}, net{" "}
-                <span className={b.net < 0 ? "text-red-500" : "text-green-500"}>{rs(b.net)}</span> after costs
+                <span className={b.net < 0 ? "text-loss" : "text-gain"}>{rs(b.net)}</span> after costs
               </p>
               <p className="text-muted-foreground">Backtest: {d.backtest[rule]}</p>
             </div>
@@ -92,7 +92,7 @@ export function SwingPaperBook() {
                       <td className="pr-3 text-right">{t.qty}</td><td className="pr-3 text-right">{t.entry?.toFixed(2)}</td>
                       <td className="pr-3 text-right">{t.stop?.toFixed(2)}</td><td className="pr-3">{t.exit_date ?? "open"}</td>
                       <td className="pr-3 text-right">{t.exit?.toFixed(2) ?? "-"}</td><td className="pr-3">{t.reason ?? `held ${t.held}d`}</td>
-                      <td className={`text-right ${(t.net ?? 0) < 0 ? "text-red-500" : "text-green-500"}`}>{rs(t.net)}</td>
+                      <td className={`text-right ${(t.net ?? 0) < 0 ? "text-loss" : "text-gain"}`}>{rs(t.net)}</td>
                     </tr>
                   ))}
                 </tbody>

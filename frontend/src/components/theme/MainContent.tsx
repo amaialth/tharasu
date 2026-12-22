@@ -1,14 +1,10 @@
-"use client";
+import { type ReactNode } from "react";
 
-import { memo } from "react";
-
-/** Memoized shell so theme toggles don't re-render the full page tree. */
-export const MainContent = memo(function MainContent({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/** The page area beside the sidebar. `checking` hides the page until its sign-in check has passed. */
+export function MainContent({ children, checking }: { children: ReactNode; checking: boolean }) {
   return (
-    <main className="min-w-0 flex-1 ml-64 min-h-screen bg-background">{children}</main>
+    <main className="min-w-0 pb-10" aria-busy={checking || undefined}>
+      {!checking && <div className="page-in">{children}</div>}
+    </main>
   );
-});
+}

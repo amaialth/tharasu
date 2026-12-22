@@ -24,7 +24,7 @@ export function Pane({
       className={`flex min-h-0 flex-col overflow-hidden rounded-sm border border-[#1E293B] bg-[#0C111C] ${className}`}
     >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1E293B] px-3 py-1.5">
-        <h2 className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-[#64748B]">
+        <h2 className="truncate font-mono text-[11px] uppercase tracking-[0.16em] text-[#64748B]">
           <span className="text-[#38BDF8]">[ {index} {"//"}</span>{" "}
           <span className="text-[#CBD5E1]">{title}</span>{" "}
           <span className="text-[#38BDF8]">]</span>
@@ -53,7 +53,7 @@ export function Tag({
   };
   return (
     <span
-      className={`rounded-sm border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider ${tones[tone]}`}
+      className={`rounded-sm border px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${tones[tone]}`}
     >
       {children}
     </span>
@@ -62,7 +62,7 @@ export function Tag({
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-full items-center justify-center px-4 text-center font-mono text-[10px] leading-relaxed text-[#475569]">
+    <div className="flex h-full items-center justify-center px-4 text-center font-mono text-[11px] leading-relaxed text-[#475569]">
       {children}
     </div>
   );

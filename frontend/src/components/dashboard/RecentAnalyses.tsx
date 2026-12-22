@@ -1,21 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getAnalysisHistory } from "@/lib/api";
 import type { AnalysisHistoryItem } from "@/lib/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
+import { Panel, PanelNote } from "@/components/kit/Panel";
 
-const signalColors: Record<string, string> = {
-  BUY: "bg-green-500/20 text-green-400 border-green-500/30",
-  "STRONG BUY": "bg-green-500/20 text-green-400 border-green-500/30",
-  OVERWEIGHT: "bg-green-500/15 text-green-300 border-green-500/20",
-  HOLD: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
-  SELL: "bg-red-500/20 text-red-400 border-red-500/30",
-  SHORT: "bg-red-500/20 text-red-400 border-red-500/30",
-  UNDERWEIGHT: "bg-red-500/15 text-red-300 border-red-500/20",
-};
+const tone = (signal: string) =>
+  /BUY|OVERWEIGHT/.test(signal) ? "text-gain" : /SELL|SHORT|UNDERWEIGHT/.test(signal) ? "text-loss" : "text-muted-foreground";
 
 export function RecentAnalyses() {
   const [analyses, setAnalyses] = useState<AnalysisHistoryItem[]>([]);
@@ -25,38 +17,22 @@ export function RecentAnalyses() {
   }, []);
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">Recent Analyses</CardTitle>
-      </CardHeader>
-      <CardContent className="pt-0 space-y-3">
-        {analyses.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">
-            No analyses yet. <Link href="/analysis" className="text-primary hover:underline">Run your first analysis</Link>
-          </p>
-        ) : (
-          analyses.map((a) => (
-            <Link key={a.task_id} href={`/analysis/${a.task_id}`}>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                <div>
-                  <span className="font-medium">{a.ticker}</span>
-                  <span className="text-xs text-muted-foreground ml-2">{a.trade_date}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className={signalColors[a.signal] || ""}>
-                    {a.signal}
-                  </Badge>
-                  {a.duration_seconds && (
-                    <span className="text-xs text-muted-foreground">
-                      {Math.round(a.duration_seconds)}s
-                    </span>
-                  )}
-                </div>
-              </div>
-            </Link>
-          ))
-        )}
-      </CardContent>
-    </Card>
+    <Panel title="Recent analyses" aside={<Link href="/portfolio?tab=trades" className="font-medium text-primary hover:underline">All</Link>}>
+      {analyses.length === 0 ? (
+        <PanelNote>No analyses yet. <Link href="/analyze" className="font-medium text-primary hover:underline">Run your first one</Link>.</PanelNote>
+      ) : (
+        <ul className="divide-y border-t">
+          {analyses.map((a, i) => (
+            <li key={a.task_id} className="row-in" style={{ "--i": i } as React.CSSProperties}>
+              <Link href={`/analysis/${a.task_id}`} className="flex items-baseline gap-3 px-4 py-2 hover:bg-muted/60">
+                <span className="font-semibold">{a.ticker}</span>
+                <span className="text-sm text-muted-foreground">{a.trade_date}</span>
+                <span className={`ml-auto font-semibold ${tone(a.signal || "")}`}>{a.signal}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

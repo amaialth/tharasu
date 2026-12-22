@@ -1,142 +1,99 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getSectorRotation } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Loader2, LayoutGrid, RefreshCw } from "lucide-react";
-import { sectorHeatmapColor, splitStatusColor, statusColors } from "@/lib/status-colors";
+import { cn } from "@/lib/utils";
+import { Change } from "@/components/kit/Change";
+import { Panel, PanelNote, SkeletonRows } from "@/components/kit/Panel";
+import { Segmented } from "@/components/kit/Segmented";
 
+/** GET /api/strategies/cyclical/sector-rotation (backend/cyclical.py analyze_sector_rotation). */
 interface Sector {
   sector: string;
   avg_return_pct: number;
-  stocks_analyzed: number;
   top_stocks: string[];
-  signal: string;
 }
 
-/** GET /api/strategies/cyclical/sector-rotation (backend/cyclical.py analyze_sector_rotation). */
-interface SectorRotationResponse {
-  period_months: number;
-  sectors: Sector[];
-  top_sectors: Sector[];
-  bottom_sectors: Sector[];
-}
+const ROW = 34;
 
-// Months of performance shown when the heatmap first loads
-const INITIAL_PERIOD = 3;
-
-// Convert return % to a color intensity
-function getSectorColor(returnPct: number) {
-  return sectorHeatmapColor(returnPct);
-}
-
+/** Sectors ranked by return. Changing the period re-ranks them, and each row travels to its new place. */
 export function SectorHeatmap() {
   const [sectors, setSectors] = useState<Sector[]>([]);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState(INITIAL_PERIOD);
+  const [months, setMonths] = useState(3);
+  const [open, setOpen] = useState<string | null>(null);
 
-  // Fetches sectors; callers that need the spinner set `loading` first.
-  const fetchSectors = (months: number) =>
-    getSectorRotation(months)
-      .then((data) => setSectors((data as SectorRotationResponse).sectors || []))
-      .catch(() => setSectors([]))
-      .finally(() => setLoading(false));
-
-  const load = (months: number = period) => {
-    setLoading(true);
-    return fetchSectors(months);
-  };
-
-  // Load the initial period once on mount; the buttons reload on demand.
   useEffect(() => {
-    fetchSectors(INITIAL_PERIOD);
-  }, []);
+    let live = true;
+    getSectorRotation(months)
+      .then((d) => { if (live) setSectors((d as { sectors?: Sector[] }).sectors ?? []); })
+      .catch(() => { if (live) setSectors([]); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [months]);
+
+  const ranked = [...sectors].sort((a, b) => b.avg_return_pct - a.avg_return_pct);
+  const rank = new Map(ranked.map((s, i) => [s.sector, i]));
+  // Kept in name order in the page, so a new ranking only moves rows.
+  const rows = [...sectors].sort((a, b) => a.sector.localeCompare(b.sector));
+  const top = Math.max(0, ...sectors.map((s) => s.avg_return_pct));
+  const bottom = Math.min(0, ...sectors.map((s) => s.avg_return_pct));
+  const span = top - bottom || 1;
+  const zero = (-bottom / span) * 100;
+  const chosen = sectors.find((s) => s.sector === open) ?? ranked[0];
 
   return (
-    <Card>
-      <CardContent className="p-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <LayoutGrid className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold">Sector Heatmap</h3>
-            <span className="text-xs text-muted-foreground">({period}-month performance)</span>
-          </div>
-          <div className="flex gap-1">
-            {[1, 3, 6].map((m) => (
-              <Button
-                key={m}
-                size="sm"
-                variant={period === m ? "default" : "outline"}
-                className="h-6 px-2 text-xs"
-                onClick={() => { setPeriod(m); load(m); }}
-                disabled={loading}
-              >
-                {m}M
-              </Button>
-            ))}
-            <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => load()} disabled={loading}>
-              {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-            </Button>
-          </div>
-        </div>
-
-        {loading && sectors.length === 0 && (
-          <div className="py-6 text-center">
-            <Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" />
-            <p className="text-xs text-muted-foreground mt-2">Fetching sector data...</p>
-          </div>
-        )}
-
-        {sectors.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            {sectors.map((s) => {
-              const colors = getSectorColor(s.avg_return_pct);
+    <Panel
+      title="Sectors"
+      aside={
+        <Segmented
+          label="Period"
+          value={months}
+          onChange={(m) => { setMonths(m); setLoading(true); }}
+          options={[{ value: 1, label: "1M" }, { value: 3, label: "3M" }, { value: 6, label: "6M" }]}
+        />
+      }
+    >
+      {loading && sectors.length === 0 ? <SkeletonRows rows={6} /> : sectors.length === 0 ? (
+        <PanelNote>Sector returns could not be loaded. Choose a period to try again.</PanelNote>
+      ) : (
+        <>
+          <ul className={cn("relative mx-2 mb-2 transition-opacity", loading && "opacity-50")} style={{ height: rows.length * ROW }} aria-busy={loading}>
+            {rows.map((s) => {
+              const up = s.avg_return_pct >= 0;
+              const i = rank.get(s.sector) ?? 0;
               return (
-                <div
-                  key={s.sector}
-                  className={`p-3 rounded-lg border ${colors.bg} ${colors.text} ${colors.border} transition-all hover:scale-105 cursor-default`}
-                  title={`${s.sector}: ${s.avg_return_pct >= 0 ? "+" : ""}${s.avg_return_pct}%\nTop stocks: ${s.top_stocks.join(", ")}`}
-                >
-                  <p className="font-semibold text-sm">{s.sector}</p>
-                  <p className="text-lg font-bold">
-                    {s.avg_return_pct >= 0 ? "+" : ""}{s.avg_return_pct.toFixed(1)}%
-                  </p>
-                  <p className="text-[10px] opacity-75 truncate">
-                    {s.top_stocks.slice(0, 3).join(", ")}
-                  </p>
-                </div>
+                <li key={s.sector} className="absolute inset-x-0 transition-[translate] duration-700 ease-out-expo" style={{ translate: `0 ${i * ROW}px` }}>
+                  <button
+                    type="button"
+                    aria-pressed={chosen?.sector === s.sector}
+                    onClick={() => setOpen(s.sector)}
+                    onPointerEnter={() => setOpen(s.sector)}
+                    className={cn("grid h-8 w-full grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 rounded-md px-2 text-left transition-colors", chosen?.sector === s.sector && "bg-muted")}
+                  >
+                    <span className="truncate">{s.sector}</span>
+                    <span className="relative h-3">
+                      <span className="absolute -inset-y-2.5 w-px bg-border" style={{ left: `${zero}%` }} />
+                      <span
+                        className={cn("absolute inset-y-0 transition-[width] duration-700 ease-out-expo starting:w-0!", up ? "rounded-r-sm bg-gain" : "rounded-l-sm bg-loss")}
+                        style={{ width: `${(Math.abs(s.avg_return_pct) / span) * 100}%`, ...(up ? { left: `${zero}%` } : { right: `${100 - zero}%` }) }}
+                      />
+                    </span>
+                    <Change className="text-right" value={s.avg_return_pct} digits={1} />
+                  </button>
+                </li>
               );
             })}
-          </div>
-        )}
-
-        {!loading && sectors.length === 0 && (
-          <p className="text-xs text-muted-foreground text-center py-4">
-            Unable to load sector data. Try refreshing.
-          </p>
-        )}
-
-        {sectors.length > 0 && (
-          <div className="mt-3 pt-3 border-t flex items-center justify-between text-xs text-muted-foreground">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-red-400"></div>
-                <span>Weak</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className={`w-3 h-3 rounded ${splitStatusColor(statusColors.bullish).bg} border ${splitStatusColor(statusColors.bullish).border}`}></div>
-                <span>Flat</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-green-400"></div>
-                <span>Strong</span>
-              </div>
-            </div>
-            <span>Hover for details</span>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          </ul>
+          {chosen && (
+            <PanelNote className="flex min-h-11 flex-wrap gap-x-3 gap-y-1">
+              <span>Analyze in {chosen.sector}</span>
+              {chosen.top_stocks.map((t) => <Link key={t} href={`/analysis?ticker=${encodeURIComponent(t)}`} className="font-medium text-primary hover:underline">{t}</Link>)}
+            </PanelNote>
+          )}
+        </>
+      )}
+    </Panel>
   );
 }

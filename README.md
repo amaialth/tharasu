@@ -1,4 +1,6 @@
-# Indian Market Trading Agent
+# Tharasu
+
+Tharasu (தராசு, Tamil for a balance scale) is the app's display name. The repository, database and service names are still `indian-trading-agent` / `tradingagents`.
 
 > AI-powered multi-agent trading decision system for Indian markets (NSE/BSE).
 > Built on top of [TauricResearch/TradingAgents](https://github.com/TauricResearch/TradingAgents), adapted for Indian stocks with a full web UI, market scanner, strategy toolkit, and performance tracking.

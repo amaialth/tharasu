@@ -70,12 +70,12 @@ export function LivePipeline() {
           <div>{s.feed.ticks.toLocaleString()} ticks, {s.feed.rate}/s</div>
           <div>Last tick {s.feed.age == null ? "none yet" : `${Math.round(s.feed.age)} s ago`}</div>
           {!feedOk && s.feed.source === "rest_poll" && (
-            <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <div className="mt-1 text-xs text-caution">
               Backup: polling Upstox quotes every {s.feed.poll_interval ?? "?"} s until the feed connects
             </div>
           )}
           {!feedOk && s.feed.last_error && (
-            <div className="mt-1 max-w-xs text-xs text-red-600 dark:text-red-400">{s.feed.last_error}</div>
+            <div className="mt-1 max-w-xs text-xs text-loss">{s.feed.last_error}</div>
           )}
         </Box>
         <Arrow />

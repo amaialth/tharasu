@@ -283,7 +283,7 @@ export function IntradayPanel() {
             <CardContent className="space-y-3">
               <p className="text-sm">
                 {b.closed} closed, {b.open} open, win rate {b.closed ? Math.round((100 * b.wins) / b.closed) : 0}%,
-                net <span className={b.net_pnl < 0 ? "text-red-500" : "text-green-500"}>{rs(b.net_pnl)}</span> after approximate fees
+                net <span className={b.net_pnl < 0 ? "text-loss" : "text-gain"}>{rs(b.net_pnl)}</span> after approximate fees
               </p>
               <div className="flex flex-wrap gap-3 text-sm">
                 {g.rules.map(([k, label]) => (
@@ -338,7 +338,7 @@ export function IntradayPanel() {
             <div className="space-y-2 border-t border-border pt-3">
               <p className="text-sm">
                 {data.books.hedges.closed} closed, {data.books.hedges.open} open, net{" "}
-                <span className={data.books.hedges.net_pnl < 0 ? "text-red-500" : "text-green-500"}>{rs(data.books.hedges.net_pnl)}</span> after approximate fees
+                <span className={data.books.hedges.net_pnl < 0 ? "text-loss" : "text-gain"}>{rs(data.books.hedges.net_pnl)}</span> after approximate fees
               </p>
               <TradeTable trades={data.books.hedges.trades} />
             </div>
@@ -370,7 +370,7 @@ function TradeTable({ trades }: { trades: Trade[] }) {
               <td className="pr-3">{t.entry_ts ? formatIstDateTime(t.entry_ts) : "-"}</td><td className="pr-3">{t.instrument}</td><td className="pr-3">{t.side}</td>
               <td className="pr-3">{t.units}</td><td className="pr-3">{t.entry_price?.toFixed(2)}</td><td className="pr-3">{t.exit_price?.toFixed(2) ?? "-"}</td>
               <td className="pr-3" title={t.setup ?? undefined}>{(t.strategy ?? "").replace(/ \(.*\)$/, "") || "-"}</td>
-              <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-red-500" : "text-green-500"}>{rs(t.pnl)}</td>
+              <td className="pr-3">{t.reason ?? t.status}</td><td className={(t.pnl ?? 0) < 0 ? "text-loss" : "text-gain"}>{rs(t.pnl)}</td>
             </tr>
           ))}
         </tbody>

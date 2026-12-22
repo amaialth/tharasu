@@ -20,6 +20,7 @@ import { Loader2, Play, RotateCcw, History, Calculator } from "lucide-react";
 import { NextStep } from "@/components/NextStep";
 import Link from "next/link";
 import { PositionSizeCalculator } from "@/components/PositionSizeCalculator";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 export default function AnalysisPage() {
   return (
@@ -79,10 +80,10 @@ function AnalysisPageInner() {
   const displayTicker = analysis.ticker || tickerInput;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Run Analysis</h1>
+          <PageTitle>Run Analysis</PageTitle>
           <p className="text-sm text-muted-foreground">Multi-agent AI analysis for Indian market stocks</p>
         </div>
         <div className="flex gap-2">
@@ -102,8 +103,8 @@ function AnalysisPageInner() {
       {/* Input Section */}
       <Card className="overflow-visible">
         <CardContent className="p-4 overflow-visible">
-          <div className="flex gap-3 items-end">
-            <div className="flex-1">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-56 flex-1">
               <label className="text-xs text-muted-foreground mb-1 block">Ticker Symbol</label>
               <TickerSearch
                 value={tickerInput}
@@ -124,7 +125,6 @@ function AnalysisPageInner() {
             <Button
               onClick={() => handleRun()}
               disabled={analysis.status === "running" || !tickerInput.trim()}
-              className="h-10"
             >
               {analysis.status === "running" ? (
                 <>
@@ -175,18 +175,18 @@ function AnalysisPageInner() {
       {/* Error */}
       {analysis.error && (
         <Card className="border-red-500/30 bg-red-500/5">
-          <CardContent className="p-4 text-red-400">{analysis.error}</CardContent>
+          <CardContent className="p-4 text-loss">{analysis.error}</CardContent>
         </Card>
       )}
 
       {/* Live Heartbeat */}
       {analysis.status === "running" && analysis.heartbeat && (
-        <Card className="border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20">
+        <Card className="border-blue-500/30 bg-blue-500/10">
           <CardContent className="p-3">
             <div className="flex items-center gap-2 text-sm">
-              <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
               <span className="text-xs text-muted-foreground">Live:</span>
-              <span className="text-blue-700 font-mono text-xs truncate flex-1">{analysis.heartbeat}</span>
+              <span className="text-primary font-mono text-xs truncate flex-1">{analysis.heartbeat}</span>
               {analysis.lastUpdateAt > 0 && (
                 <span className="text-xs text-muted-foreground">
                   <SecondsAgo since={analysis.lastUpdateAt} />

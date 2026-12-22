@@ -70,13 +70,13 @@ export function AnalysisOptions({
         className="w-full flex items-center justify-between p-3 text-left hover:bg-accent/30 transition-colors rounded-t-lg"
         disabled={disabled}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Settings2 className="h-4 w-4 text-muted-foreground" />
           <span className="font-medium text-sm">Customize Analysis</span>
           <Badge variant="outline" className="text-xs">
             {analysts.length} agents · Depth {depth} · {language}
           </Badge>
-          <Badge variant="outline" className="text-xs bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-800">
+          <Badge variant="outline" className="text-xs bg-yellow-500/10 text-caution border-yellow-500/30">
             {measuredLabel ?? `~Rs.${estCost} (rough guess)`}
           </Badge>
         </div>
@@ -112,12 +112,12 @@ export function AnalysisOptions({
                         className="h-3 w-3 pointer-events-none"
                       />
                     </div>
-                    <p className="text-[10px] text-muted-foreground">{a.description}</p>
+                    <p className="text-xs text-muted-foreground">{a.description}</p>
                   </button>
                 );
               })}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Fewer analysts = faster + cheaper. At least 1 is required.
             </p>
           </div>
@@ -141,8 +141,8 @@ export function AnalysisOptions({
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-sm font-medium">{d.label}</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">{d.description}</p>
-                  <p className="text-[10px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground">{d.description}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
                     {d.estCost} · {d.estTime}
                   </p>
                 </button>
@@ -170,7 +170,7 @@ export function AnalysisOptions({
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Internal debates stay in English for quality. Only final reports use selected language.
             </p>
           </div>

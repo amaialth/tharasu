@@ -27,6 +27,8 @@ import {
 import { toast } from "sonner";
 import { statusColors, splitStatusColor, infoSubtle } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { StatStrip } from "@/components/kit/StatStrip";
 
 // Shapes returned by analyze_trades() in backend/insights.py (GET /api/insights/).
 
@@ -96,12 +98,12 @@ const categoryIcons: Record<string, LucideIcon> = {
 };
 
 const typeStyles: Record<string, { bg: string; border: string; text: string; icon: LucideIcon }> = {
-  strength: { ...splitStatusColor(statusColors.bullish), border: "border-green-300 dark:border-green-800", icon: CheckCircle2 },
+  strength: { ...splitStatusColor(statusColors.bullish), border: "border-green-500/30", icon: CheckCircle2 },
   positive: { ...splitStatusColor(statusColors.bullish), icon: TrendingUp },
   neutral: { ...splitStatusColor(statusColors.neutral), icon: MinusCircle },
-  caution: { ...splitStatusColor(statusColors.caution), border: "border-yellow-300 dark:border-yellow-800", icon: AlertTriangle },
-  weakness: { ...splitStatusColor(statusColors.bearish), border: "border-red-300 dark:border-red-800", icon: TrendingDown },
-  insufficient: { ...splitStatusColor(statusColors.neutral), text: "text-gray-500 dark:text-muted-foreground", icon: Info },
+  caution: { ...splitStatusColor(statusColors.caution), border: "border-yellow-500/30", icon: AlertTriangle },
+  weakness: { ...splitStatusColor(statusColors.bearish), border: "border-red-500/30", icon: TrendingDown },
+  insufficient: { ...splitStatusColor(statusColors.neutral), text: "text-muted-foreground", icon: Info },
 };
 
 function InsightCard({ insight }: { insight: Insight }) {
@@ -133,27 +135,27 @@ function InsightCard({ insight }: { insight: Insight }) {
         {/* Stats grid */}
         <div className="grid grid-cols-4 gap-2 mb-3">
           <div className="text-center p-2 rounded bg-white/50">
-            <p className="text-[10px] text-muted-foreground uppercase">Trades</p>
+            <p className="text-xs text-muted-foreground uppercase">Trades</p>
             <p className="font-semibold text-sm">{insight.stats.count}</p>
           </div>
           <div className="text-center p-2 rounded bg-white/50">
-            <p className="text-[10px] text-muted-foreground uppercase">Win Rate</p>
-            <p className={`font-semibold text-sm ${insight.stats.win_rate >= 55 ? "text-green-700" : insight.stats.win_rate < 45 ? "text-red-700" : ""}`}>
+            <p className="text-xs text-muted-foreground uppercase">Win Rate</p>
+            <p className={`font-semibold text-sm ${insight.stats.win_rate >= 55 ? "text-gain" : insight.stats.win_rate < 45 ? "text-loss" : ""}`}>
               {insight.stats.win_rate}%
             </p>
           </div>
           <div className="text-center p-2 rounded bg-white/50">
-            <p className="text-[10px] text-muted-foreground uppercase">Avg</p>
-            <p className={`font-semibold text-sm ${insight.stats.avg_return >= 0 ? "text-green-700" : "text-red-700"}`}>
+            <p className="text-xs text-muted-foreground uppercase">Avg</p>
+            <p className={`font-semibold text-sm ${insight.stats.avg_return >= 0 ? "text-gain" : "text-loss"}`}>
               {insight.stats.avg_return >= 0 ? "+" : ""}{insight.stats.avg_return}%
             </p>
           </div>
           <div className="text-center p-2 rounded bg-white/50">
-            <p className="text-[10px] text-muted-foreground uppercase">Best / Worst</p>
+            <p className="text-xs text-muted-foreground uppercase">Best / Worst</p>
             <p className="font-semibold text-xs">
-              <span className="text-green-700">+{insight.stats.best}%</span>
+              <span className="text-gain">+{insight.stats.best}%</span>
               {" / "}
-              <span className="text-red-700">{insight.stats.worst}%</span>
+              <span className="text-loss">{insight.stats.worst}%</span>
             </p>
           </div>
         </div>
@@ -204,17 +206,15 @@ export default function InsightsPage() {
 
   if (!data?.ok) {
     return (
-      <div className="p-6 space-y-6">
+      <div className="space-y-6 p-4 md:p-6">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Brain className="h-6 w-6" /> Learning Insights
-          </h1>
+          <PageTitle>Learning Insights</PageTitle>
           <p className="text-sm text-muted-foreground">Pattern analysis of your trading history</p>
         </div>
 
         <Card className={infoSubtle()}>
           <CardContent className="p-8 text-center">
-            <Info className="h-8 w-8 mx-auto text-blue-600 mb-3" />
+            <Info className="h-8 w-8 mx-auto text-primary mb-3" />
             <p className="text-sm font-medium mb-2">{data?.message || "Need more trade data"}</p>
             <p className="text-xs text-muted-foreground mb-4">
               You have {data?.total_trades || 0} closed trades so far. Aim for 10-20 to start seeing reliable patterns.
@@ -243,12 +243,10 @@ export default function InsightsPage() {
   const neutral = data.insights.filter((i) => i.type === "neutral");
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Brain className="h-6 w-6" /> Learning Insights
-          </h1>
+          <PageTitle>Learning Insights</PageTitle>
           <p className="text-sm text-muted-foreground">
             Pattern analysis of your {data.total_trades} closed trades
           </p>
@@ -260,56 +258,28 @@ export default function InsightsPage() {
       </div>
 
       {/* Overall Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Card>
-          <CardContent className="p-3 text-center">
-            <p className="text-xs text-muted-foreground">Total Trades</p>
-            <p className="text-2xl font-bold">{data.total_trades}</p>
-          </CardContent>
-        </Card>
-        <Card className={data.overall.win_rate >= 55 ? "border-green-200" : data.overall.win_rate < 45 ? "border-red-200" : ""}>
-          <CardContent className="p-3 text-center">
-            <p className="text-xs text-muted-foreground">Win Rate</p>
-            <p className={`text-2xl font-bold ${data.overall.win_rate >= 55 ? "text-green-600" : data.overall.win_rate < 45 ? "text-red-600" : ""}`}>
-              {data.overall.win_rate}%
-            </p>
-            <p className="text-xs text-muted-foreground">{data.overall.wins}W / {data.overall.losses}L</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-3 text-center">
-            <p className="text-xs text-muted-foreground">Avg Return</p>
-            <p className={`text-2xl font-bold ${data.overall.avg_return >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {data.overall.avg_return >= 0 ? "+" : ""}{data.overall.avg_return}%
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-green-200">
-          <CardContent className="p-3 text-center">
-            <p className="text-xs text-muted-foreground">Strengths Found</p>
-            <p className="text-2xl font-bold text-green-600">{data.summary.strength_count}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-red-200">
-          <CardContent className="p-3 text-center">
-            <p className="text-xs text-muted-foreground">Weaknesses</p>
-            <p className="text-2xl font-bold text-red-600">{data.summary.weakness_count}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <StatStrip
+        stats={[
+          { label: "Closed trades", value: String(data.total_trades) },
+          { label: "Win rate", value: `${data.overall.win_rate}%`, note: `${data.overall.wins} won, ${data.overall.losses} lost`, tone: data.overall.win_rate >= 55 ? "gain" : data.overall.win_rate < 45 ? "loss" : undefined },
+          { label: "Average return", value: `${data.overall.avg_return > 0 ? "+" : ""}${data.overall.avg_return}%`, tone: data.overall.avg_return >= 0 ? "gain" : "loss" },
+          { label: "Strengths", value: String(data.summary.strength_count) },
+          { label: "Weaknesses", value: String(data.summary.weakness_count) },
+        ]}
+      />
 
       {/* Key Findings */}
       {data.summary.key_findings.length > 0 && (
         <Card className={infoSubtle()}>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-blue-600" /> Key Findings
+              <Sparkles className="h-4 w-4 text-primary" /> Key Findings
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {data.summary.key_findings.map((f: string, i: number) => (
               <div key={i} className="flex items-start gap-2 text-sm">
-                <span className="text-blue-600 mt-0.5">•</span>
+                <span className="text-primary mt-0.5">•</span>
                 <span>{f}</span>
               </div>
             ))}
@@ -321,11 +291,11 @@ export default function InsightsPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="strengths">
-            <CheckCircle2 className="h-3 w-3 mr-1 text-green-600" />
+            <CheckCircle2 className="h-3 w-3 mr-1 text-gain" />
             Strengths ({strengths.length})
           </TabsTrigger>
           <TabsTrigger value="weaknesses">
-            <AlertTriangle className="h-3 w-3 mr-1 text-red-600" />
+            <AlertTriangle className="h-3 w-3 mr-1 text-loss" />
             Weaknesses ({weaknesses.length})
           </TabsTrigger>
           <TabsTrigger value="neutral">

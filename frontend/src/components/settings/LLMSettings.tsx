@@ -281,11 +281,11 @@ export function LLMSettings() {
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Active default bar */}
-        <div className="flex items-center gap-2.5 rounded-lg bg-slate-900 text-slate-100 px-3.5 py-2.5 text-xs">
-          <span className="h-2 w-2 rounded-full bg-green-400 shadow-[0_0_0_3px_rgba(34,197,94,0.22)] flex-none" />
+        <div className="flex items-center gap-2.5 rounded-lg bg-accent/60 text-muted-foreground px-3.5 py-2.5 text-xs">
+          <span className="h-2 w-2 rounded-full bg-gain flex-none" />
           <span>
-            Active default: <span className="font-semibold text-white">{providers[def]?.name || def}</span>{" "}
-            <span className="font-mono text-[11px] text-sky-300">
+            Active default: <span className="font-semibold text-foreground">{providers[def]?.name || def}</span>{" "}
+            <span className="font-mono text-xs text-primary">
               {saved.deep_think_llm} + {saved.quick_think_llm}
             </span>
           </span>
@@ -306,17 +306,17 @@ export function LLMSettings() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[13px] font-semibold">{p.name}</span>
+                  <span className="text-sm font-semibold">{p.name}</span>
                   {local ? (
-                    <Badge variant="outline" className={`${splitStatusColor(statusColors.info).bg} ${splitStatusColor(statusColors.info).text} ${splitStatusColor(statusColors.info).border} text-[9px] px-1.5`}>Local</Badge>
+                    <Badge variant="outline" className={`${splitStatusColor(statusColors.info).bg} ${splitStatusColor(statusColors.info).text} ${splitStatusColor(statusColors.info).border} text-xs px-1.5`}>Local</Badge>
                   ) : keyed ? (
-                    <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-[9px] px-1.5`}>Key set</Badge>
+                    <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-xs px-1.5`}>Key set</Badge>
                   ) : (
-                    <Badge variant="outline" className="text-[9px] px-1.5">No key</Badge>
+                    <Badge variant="outline" className="text-xs px-1.5">No key</Badge>
                   )}
                 </div>
                 {id === def && (
-                  <span className="mt-2 inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide text-primary-foreground">
+                  <span className="mt-2 inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">
                     ✓ Default
                   </span>
                 )}
@@ -330,21 +330,21 @@ export function LLMSettings() {
           <div className="rounded-xl border border-border bg-muted/30">
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div className="flex items-center gap-2">
-                <span className="text-[15px] font-bold">{cur.name}</span>
+                <span className="text-base font-bold">{cur.name}</span>
                 {requiresKey(selected) ? (
                   hasKey(selected) ? (
-                    <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-[10px]`}>Key set</Badge>
+                    <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-xs`}>Key set</Badge>
                   ) : (
-                    <Badge variant="outline" className="text-[10px]">No key</Badge>
+                    <Badge variant="outline" className="text-xs">No key</Badge>
                   )
                 ) : (
-                  <Badge variant="outline" className={`${splitStatusColor(statusColors.info).bg} ${splitStatusColor(statusColors.info).text} ${splitStatusColor(statusColors.info).border} text-[10px]`}>Local</Badge>
+                  <Badge variant="outline" className={`${splitStatusColor(statusColors.info).bg} ${splitStatusColor(statusColors.info).text} ${splitStatusColor(statusColors.info).border} text-xs`}>Local</Badge>
                 )}
               </div>
               <div className="flex items-center gap-2">
                 {isDefault ? (
                   <>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-gain">
                       <CheckCircle2 className="h-3.5 w-3.5" /> This is your default
                     </span>
                     {modelsDirty && (
@@ -374,15 +374,15 @@ export function LLMSettings() {
               {requiresKey(selected) ? (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[11px] font-semibold text-slate-700">API key</label>
+                    <label className="text-xs font-semibold text-muted-foreground">API key</label>
                     {cur.signup_url && !hasKey(selected) && (
-                      <a href={cur.signup_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-blue-600 hover:underline flex items-center gap-1">
+                      <a href={cur.signup_url} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline flex items-center gap-1">
                         Get key <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
                   {keyMeta?.configured && keyMeta?.masked && (
-                    <p className="text-[11px] font-mono text-muted-foreground mb-1.5">
+                    <p className="text-xs font-mono text-muted-foreground mb-1.5">
                       {keyMeta.masked} <span className="text-muted-foreground/70">· via {keyMeta.source === "ui" ? "UI" : ".env"}</span>
                     </p>
                   )}
@@ -410,14 +410,14 @@ export function LLMSettings() {
                       {testing ? <Loader2 className="h-3 w-3 animate-spin" /> : "Test"}
                     </Button>
                     {keyMeta?.configured && keyMeta?.source === "ui" && (
-                      <Button size="sm" variant="ghost" onClick={removeKey} className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40">
+                      <Button size="sm" variant="ghost" onClick={removeKey} className="text-loss hover:text-red-700 hover:bg-red-500/15">
                         <Trash2 className="h-3 w-3" />
                       </Button>
                     )}
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-1.5">Stored in SQLite, overrides <code className="font-mono">.env</code>.</p>
+                  <p className="text-xs text-muted-foreground mt-1.5">Stored in SQLite, overrides <code className="font-mono">.env</code>.</p>
                   {testRes && (
-                    <div className={`mt-1.5 text-[11px] flex items-start gap-1 ${testRes.ok ? "text-green-700" : "text-red-700"}`}>
+                    <div className={`mt-1.5 text-xs flex items-start gap-1 ${testRes.ok ? "text-gain" : "text-loss"}`}>
                       {testRes.ok ? <CheckCircle2 className="h-3 w-3 mt-0.5 flex-shrink-0" /> : <XCircle className="h-3 w-3 mt-0.5 flex-shrink-0" />}
                       <span>{testRes.msg}</span>
                     </div>
@@ -430,19 +430,19 @@ export function LLMSettings() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap text-xs">
                     {ollama.loading ? (
-                      <Badge variant="outline" className="text-[11px]"><Loader2 className="h-3 w-3 animate-spin mr-1" /> checking…</Badge>
+                      <Badge variant="outline" className="text-xs"><Loader2 className="h-3 w-3 animate-spin mr-1" /> checking…</Badge>
                     ) : ollama.reachable ? (
-                      <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-[11px]`}>✓ Ollama running · {ollama.models.length} models</Badge>
+                      <Badge variant="outline" className={`${splitStatusColor(statusColors.bullish).bg} ${splitStatusColor(statusColors.bullish).text} ${splitStatusColor(statusColors.bullish).border} text-xs`}>✓ Ollama running · {ollama.models.length} models</Badge>
                     ) : (
-                      <Badge variant="outline" className={`${splitStatusColor(statusColors.bearish).bg} ${splitStatusColor(statusColors.bearish).text} ${splitStatusColor(statusColors.bearish).border} text-[11px]`}>✗ Not reachable</Badge>
+                      <Badge variant="outline" className={`${splitStatusColor(statusColors.bearish).bg} ${splitStatusColor(statusColors.bearish).text} ${splitStatusColor(statusColors.bearish).border} text-xs`}>✗ Not reachable</Badge>
                     )}
                     <Button size="sm" variant="outline" onClick={refreshOllama} disabled={ollama.loading}>
                       <RefreshCw className={`h-3 w-3 ${ollama.loading ? "animate-spin" : ""}`} />
                     </Button>
-                    <span className="font-mono text-[11px] text-muted-foreground">localhost:11434/api/tags</span>
+                    <span className="font-mono text-xs text-muted-foreground">localhost:11434/api/tags</span>
                   </div>
                   {!ollama.loading && !ollama.reachable && (
-                    <div className={`text-[11px] ${statusColors.bearish} rounded-lg px-3 py-2`}>
+                    <div className={`text-xs ${statusColors.bearish} rounded-lg px-3 py-2`}>
                       ⚠ Start it with <code className="font-mono">ollama serve</code>. Showing fallback names; analyses won&apos;t run until it&apos;s up.
                     </div>
                   )}
@@ -456,9 +456,9 @@ export function LLMSettings() {
                     {openRouter.loading ? (
                       <p className="mt-1 text-muted-foreground">Loading model catalog…</p>
                     ) : openRouter.reachable ? (
-                      <p className="mt-1 text-green-700">Showing {openRouter.models.length} model choices</p>
+                      <p className="mt-1 text-gain">Showing {openRouter.models.length} model choices</p>
                     ) : (
-                      <p className="mt-1 text-amber-700">{openRouter.error || "Model catalog unavailable; showing suggestions."}</p>
+                      <p className="mt-1 text-caution">{openRouter.error || "Model catalog unavailable; showing suggestions."}</p>
                     )}
                   </div>
                   <Button size="sm" variant="outline" onClick={refreshOpenRouter} disabled={openRouter.loading}>
@@ -470,13 +470,13 @@ export function LLMSettings() {
               {/* Model selectors */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-700 mb-1 block">
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">
                     Deep think <span className="text-muted-foreground font-normal">(research + PM)</span>
                   </label>
                   <select
                     value={sel.deep}
                     onChange={(e) => setModel("deep", e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm"
+                    className="w-full"
                   >
                     {optionsFor("deep").length ? optionsFor("deep").map((m) => (
                       <option key={m} value={m}>{m}</option>
@@ -484,13 +484,13 @@ export function LLMSettings() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-700 mb-1 block">
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">
                     Quick think <span className="text-muted-foreground font-normal">(analysts + debates)</span>
                   </label>
                   <select
                     value={sel.quick}
                     onChange={(e) => setModel("quick", e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm"
+                    className="w-full"
                   >
                     {optionsFor("quick").length ? optionsFor("quick").map((m) => (
                       <option key={m} value={m}>{m}</option>

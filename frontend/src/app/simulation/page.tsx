@@ -22,7 +22,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { HelpSection } from "@/components/HelpSection";
 import {
-  FlaskConical,
   Loader2,
   RefreshCw,
   TrendingUp,
@@ -44,6 +43,10 @@ import { toast } from "sonner";
 import { statusColors, directionBg } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
 import { formatIstTime } from "@/lib/ist";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { Change } from "@/components/kit/Change";
+import { Panel, PanelNote } from "@/components/kit/Panel";
+import { WinBar } from "@/components/kit/WinBar";
 
 // --- Paper trades (backend/routers/simulation.py + backend/simulation.py) ---
 
@@ -245,10 +248,10 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const signalColors: Record<string, string> = {
-  "STRONG BUY": "bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800",
+  "STRONG BUY": "bg-green-500/10 text-gain border-green-500/30",
   BUY: statusColors.bullish,
   SELL: statusColors.bearish,
-  "STRONG SELL": "bg-red-100 text-red-800 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+  "STRONG SELL": "bg-red-500/10 text-loss border-red-500/30",
 };
 
 const sourceConfig: Record<string, { label: string; icon: LucideIcon; color: string }> = {
@@ -269,13 +272,13 @@ function signedRs(value: number): string {
 
 function PnLCell({ value, rupees }: { value: number | null | undefined; rupees?: number | null }) {
   if (value == null) return <span className="text-muted-foreground text-xs">—</span>;
-  const color = value > 0 ? "text-green-600" : value < 0 ? "text-red-600" : "text-muted-foreground";
+  const color = value > 0 ? "text-gain" : value < 0 ? "text-loss" : "text-muted-foreground";
   return (
     <div className="leading-tight">
       <span className={`font-semibold ${color}`}>
         {value >= 0 ? "+" : ""}{value}%
       </span>
-      {rupees != null && <div className={`text-[10px] ${color}`}>{signedRs(rupees)}</div>}
+      {rupees != null && <div className={`text-xs ${color}`}>{signedRs(rupees)}</div>}
     </div>
   );
 }
@@ -308,7 +311,7 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
           {t.signal && <Badge variant="outline" className={signalColors[t.signal] || ""}>{t.signal}</Badge>}
         </TableCell>
         <TableCell>
-          <span className={t.direction === "LONG" ? "text-green-600" : "text-red-600"}>
+          <span className={t.direction === "LONG" ? "text-gain" : "text-loss"}>
             {t.direction === "LONG" ? <TrendingUp className="h-3 w-3 inline" /> : <TrendingDown className="h-3 w-3 inline" />}
           </span>
         </TableCell>
@@ -320,18 +323,18 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
             <div className="leading-tight">
               <div>Rs.{t.current_price}</div>
               {t.current_price_time && (
-                <div className="text-[9px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {formatIstTime(t.current_price_time)} IST
                   {t.price_interval ? ` ${t.price_interval}` : ""}
                 </div>
               )}
               {t.unrealized_pnl_pct != null && (
                 <div
-                  className={`text-[10px] ${
+                  className={`text-xs ${
                     t.unrealized_pnl_pct > 0
-                      ? "text-green-600"
+                      ? "text-gain"
                       : t.unrealized_pnl_pct < 0
-                        ? "text-red-600"
+                        ? "text-loss"
                         : "text-muted-foreground"
                   }`}
                 >
@@ -361,7 +364,7 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
                 <X className="h-3 w-3" />
               </Button>
             )}
-            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-red-600" onClick={() => onDelete(t.id)} title="Delete">
+            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-loss" onClick={() => onDelete(t.id)} title="Delete">
               <Trash2 className="h-3 w-3" />
             </Button>
           </div>
@@ -400,11 +403,11 @@ function PaperTradeRow({ t, onClose, onDelete }: { t: PaperTrade; onClose: (id: 
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-[10px]">{s.direction}</Badge>
+                          <Badge variant="outline" className="text-xs">{s.direction}</Badge>
                           <span className="font-medium">{s.type}</span>
                           {s.value && <span className="text-muted-foreground">({s.value})</span>}
                         </div>
-                        <span className="font-mono text-[10px]">
+                        <span className="font-mono text-xs">
                           {s.weight >= 0 ? "+" : ""}{s.weight} pts
                         </span>
                       </div>
@@ -612,14 +615,11 @@ export default function SimulationPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <FlaskConical className="h-6 w-6" />
-          Simulation
-        </h1>
+        <PageTitle>Simulation</PageTitle>
         <p className="text-sm text-muted-foreground">
-          Paper trading + historical backtest. Validate the recommendation engine without risking real money.
+          Test the recommendation engine without risking real money.
         </p>
       </div>
 
@@ -631,59 +631,49 @@ export default function SimulationPage() {
 
         {/* === PAPER TRADING === */}
         <TabsContent value="paper" className="space-y-4">
-          {/* Stats */}
-          {stats && (
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Card>
-                <CardContent className="p-3 text-center">
-                  <p className="text-xs text-muted-foreground">Total Trades</p>
-                  <p className="text-2xl font-bold">{stats.total_trades}</p>
-                  <p className="text-xs text-muted-foreground">{stats.active} active</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {formatRs(stats.invested_active)} invested
-                  </p>
-                </CardContent>
-              </Card>
-              {(["1d", "3d", "5d", "10d"] as const).map((h) => {
-                const s = stats[`horizon_${h}` as const];
-                return (
-                  <Card key={h} className={s.count > 0 && s.win_rate >= 55 ? "border-green-200" : ""}>
-                    <CardContent className="p-3 text-center">
-                      <p className="text-xs text-muted-foreground uppercase">{h} horizon</p>
-                      <p className="text-lg font-bold">{s.win_rate}% win</p>
-                      <p className={`text-xs ${s.avg_return >= 0 ? "text-green-600" : "text-red-600"}`}>
-                        avg {s.avg_return >= 0 ? "+" : ""}{s.avg_return}%
-                      </p>
-                      {s.count > 0 && (
-                        <p className={`text-xs ${s.total_pnl_rs >= 0 ? "text-green-600" : "text-red-600"}`}>
-                          {signedRs(s.total_pnl_rs)} total
-                        </p>
-                      )}
-                      <p className="text-[10px] text-muted-foreground">{s.count} closed</p>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Actions */}
-          <Card>
-            <CardContent className="p-4 space-y-2">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <div className="text-sm text-muted-foreground">
-                  Open trades from <Link href="/recommendations" className="text-primary hover:underline">Top Picks</Link> or <Link href="/" className="text-primary hover:underline">Dashboard</Link>. Click Refresh to fetch latest prices.
-                </div>
+          {/* How the book has done, by how long each trade was held */}
+          <Panel
+            title="How the book is doing"
+            aside={
+              <>
+                {stats && <span>{stats.total_trades} trades, {stats.active} open, {formatRs(stats.invested_active)} invested</span>}
                 <Button onClick={handleRefresh} disabled={refreshing} variant="outline" size="sm">
-                  {refreshing ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RefreshCw className="h-3 w-3 mr-1" />}
-                  Refresh Prices
+                  <RefreshCw className={refreshing ? "animate-spin" : undefined} /> Refresh prices
                 </Button>
-              </div>
-              <div className="text-xs text-muted-foreground bg-muted/50 p-2 rounded">
-                <strong>When do columns fill in?</strong> +1d appears after 1 trading day, +3d after 3 days, etc. Trades opened today will show &quot;—&quot; until enough days have passed. Click Refresh after market close to update. Closing a trade (X) fetches the current market price as exit.
-              </div>
-            </CardContent>
-          </Card>
+              </>
+            }
+          >
+            {stats && (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Held for</TableHead>
+                    <TableHead className="text-right">Closed</TableHead>
+                    <TableHead className="w-1/3 pl-6">Win rate</TableHead>
+                    <TableHead className="text-right">Average</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(["1d", "3d", "5d", "10d"] as const).map((h, i) => {
+                    const s = stats[`horizon_${h}` as const];
+                    return (
+                      <TableRow key={h}>
+                        <TableCell className="font-medium">{parseInt(h, 10)} trading day{h === "1d" ? "" : "s"}</TableCell>
+                        <TableCell className="text-right">{s.count}</TableCell>
+                        <TableCell className="pl-6">{s.count > 0 ? <WinBar value={s.win_rate} index={i} /> : "—"}</TableCell>
+                        <TableCell className="text-right">{s.count > 0 ? <Change value={s.avg_return} /> : "—"}</TableCell>
+                        <TableCell className={`text-right font-semibold ${s.count === 0 ? "" : s.total_pnl_rs >= 0 ? "text-gain" : "text-loss"}`}>{s.count > 0 ? signedRs(s.total_pnl_rs) : "—"}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+            <PanelNote>
+              The mark on each bar is 50%. A column fills in once that many trading days have passed, so refresh after the market closes. New trades start from <Link href="/discover" className="font-medium text-primary hover:underline">Top picks</Link>. Closing a trade (X) uses the current market price as its exit.
+            </PanelNote>
+          </Panel>
 
           {/* Stats by Strategy */}
           {trades.length > 0 && (() => {
@@ -730,10 +720,10 @@ export default function SimulationPage() {
                           <TableCell className="font-medium">{s.strategy}</TableCell>
                           <TableCell className="text-right">{s.count}</TableCell>
                           <TableCell className="text-right">{s.closed || 0}</TableCell>
-                          <TableCell className={`text-right font-semibold ${s.win_rate != null && s.win_rate >= 55 ? "text-green-600" : s.win_rate != null && s.win_rate < 45 ? "text-red-600" : ""}`}>
+                          <TableCell className={`text-right font-semibold ${s.win_rate != null && s.win_rate >= 55 ? "text-gain" : s.win_rate != null && s.win_rate < 45 ? "text-loss" : ""}`}>
                             {s.win_rate != null ? `${s.win_rate}%` : "—"}
                           </TableCell>
-                          <TableCell className={`text-right ${s.avg == null ? "" : s.avg >= 0 ? "text-green-600" : "text-red-600"}`}>
+                          <TableCell className={`text-right ${s.avg == null ? "" : s.avg >= 0 ? "text-gain" : "text-loss"}`}>
                             {s.avg != null ? `${s.avg >= 0 ? "+" : ""}${s.avg}%` : "—"}
                           </TableCell>
                         </TableRow>
@@ -774,10 +764,10 @@ export default function SimulationPage() {
                           />
                           Live
                           {marketOpen === false && (
-                            <span className="text-[10px] font-normal text-muted-foreground">(closed)</span>
+                            <span className="text-xs font-normal text-muted-foreground">(closed)</span>
                           )}
                           {lastPushAt != null && (
-                            <span className="text-[10px] font-normal text-muted-foreground">
+                            <span className="text-xs font-normal text-muted-foreground">
                               {formatIstTime(lastPushAt, { seconds: true })} IST
                             </span>
                           )}
@@ -866,10 +856,10 @@ export default function SimulationPage() {
           {bt_result && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Card className={bt_result.win_rate_5d >= 55 ? "border-green-200" : "border-red-200"}>
+                <Card className={bt_result.win_rate_5d >= 55 ? "border-green-500/30" : "border-red-500/30"}>
                   <CardContent className="p-4 text-center">
                     <p className="text-xs text-muted-foreground">Win Rate (5d)</p>
-                    <p className={`text-2xl font-bold ${bt_result.win_rate_5d >= 55 ? "text-green-600" : "text-red-600"}`}>
+                    <p className={`text-2xl font-bold ${bt_result.win_rate_5d >= 55 ? "text-gain" : "text-loss"}`}>
                       {bt_result.win_rate_5d}%
                     </p>
                     <p className="text-xs text-muted-foreground">{bt_result.wins_5d}W / {bt_result.losses_5d}L</p>
@@ -878,7 +868,7 @@ export default function SimulationPage() {
                 <Card>
                   <CardContent className="p-4 text-center">
                     <p className="text-xs text-muted-foreground">Avg Return (5d)</p>
-                    <p className={`text-2xl font-bold ${bt_result.avg_return_5d >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    <p className={`text-2xl font-bold ${bt_result.avg_return_5d >= 0 ? "text-gain" : "text-loss"}`}>
                       {bt_result.avg_return_5d >= 0 ? "+" : ""}{bt_result.avg_return_5d}%
                     </p>
                   </CardContent>
@@ -920,10 +910,10 @@ export default function SimulationPage() {
                               <Badge variant="outline" className={signalColors[sig] || ""}>{sig}</Badge>
                             </TableCell>
                             <TableCell className="text-right">{s.count}</TableCell>
-                            <TableCell className={`text-right font-semibold ${s.win_rate >= 55 ? "text-green-600" : s.win_rate < 45 ? "text-red-600" : ""}`}>
+                            <TableCell className={`text-right font-semibold ${s.win_rate >= 55 ? "text-gain" : s.win_rate < 45 ? "text-loss" : ""}`}>
                               {s.win_rate}%
                             </TableCell>
-                            <TableCell className={`text-right ${s.avg_return >= 0 ? "text-green-600" : "text-red-600"}`}>
+                            <TableCell className={`text-right ${s.avg_return >= 0 ? "text-gain" : "text-loss"}`}>
                               {s.avg_return >= 0 ? "+" : ""}{s.avg_return}%
                             </TableCell>
                           </TableRow>
@@ -1008,7 +998,7 @@ export default function SimulationPage() {
                         <TableCell className="text-xs">{h.created_at}</TableCell>
                         <TableCell className="text-right">{h.signals}</TableCell>
                         <TableCell className="text-right">{h.wins}/{h.signals}</TableCell>
-                        <TableCell className={`text-right ${h.avg_return_5d == null ? "" : h.avg_return_5d >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <TableCell className={`text-right ${h.avg_return_5d == null ? "" : h.avg_return_5d >= 0 ? "text-gain" : "text-loss"}`}>
                           {h.avg_return_5d == null ? "—" : `${h.avg_return_5d >= 0 ? "+" : ""}${h.avg_return_5d.toFixed(2)}%`}
                         </TableCell>
                         <TableCell>

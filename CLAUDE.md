@@ -1,4 +1,6 @@
-# Indian Market Trading Agent
+# Tharasu
+
+Tharasu (தராசு, Tamil for a balance scale) is the app's display name. The repository, database and service names are still `indian-trading-agent` / `tradingagents`.
 
 AI-powered multi-agent trading decision system for Indian markets (NSE/BSE).
 Built on [TradingAgents](https://github.com/TauricResearch/TradingAgents) framework with LangGraph.
@@ -6,7 +8,7 @@ Built on [TradingAgents](https://github.com/TauricResearch/TradingAgents) framew
 ## Architecture
 
 ```
-frontend/ (Next.js 16 + Tailwind + shadcn/ui + Open Sans)  :3000
+frontend/ (Next.js 16 + Tailwind + shadcn/ui + Anek)  :3000
     |
 backend/ (FastAPI + WebSocket)                             :8000
     |
@@ -188,11 +190,14 @@ VALIDATE
   - `news.py` — News feed aggregator + custom source management
 
 ### `frontend/` — Next.js 16 Trading Terminal
-- **Font**: Open Sans (via `next/font/google`)
-- **Theme**: Light mode (default)
+- **Font**: Anek (via `next/font/google`, with the `wdth` axis): wide for headlines, normal for text, narrow for data. Anek Devanagari covers Hindi reports
+- **Theme**: Light, dark or system. Design: `docs/superpowers/specs/2026-12-21-ui-revamp-design.md`
+- **Colour**: tokens in `globals.css`. Use `text-gain` / `text-loss` / `text-caution` / `text-primary`, and `bg-green-500/10`-style tints, which work in both themes. Tailwind's colour scales are remapped there: every blue, purple and teal is the same indigo, so they can't tell categories apart
+- **Shared parts**: `components/kit/` (Panel, Segmented, StatStrip, RollingNumber, Change, RangeBar, PriceLine, WinBar, HowTo). Use `PageTitle` for a page's title: it hides itself inside a hub tab
+- **Motion**: keyframes and helper classes in `globals.css` (`row-in`, `grow-x`, `unfold`, `page-in`). The reduced-motion block there covers them all; no animation library
 - **app/**
-  - `layout.tsx` — Root layout with sidebar, Open Sans font
-  - `page.tsx` — Dashboard (Today): greeting + market status + auto-loaded top picks + sector heatmap + workflow guide + watchlist + quick actions (incl. position size calc)
+  - `layout.tsx` — Root layout with sidebar and the Anek fonts
+  - `page.tsx` — Dashboard (Today): risk panel, picks table, ranked sectors, fund flows, sector exposure, events, watchlist, recent analyses
   - `recommendations/page.tsx` — Unified recommendation engine UI with "Track" button to open paper trades
   - `analysis/page.tsx` — Run AI analysis with customization panel, live heartbeat, stats card, position size calc
   - `analysis/[id]/page.tsx` — View past analysis
@@ -209,8 +214,8 @@ VALIDATE
   - `settings/page.tsx` — API keys, LLM config, system config, cost guide
   - `news/page.tsx` — News Feed tab + Customize Sources tab
 - **components/**
-  - `layout/Sidebar.tsx` — Grouped navigation (Discover/Analyze/Validate) with hints
-  - `dashboard/` — MarketOverview, Watchlist (with alerts), RecentAnalyses, TodayPicks (with Track button + watchlist match highlights), WorkflowGuide, QuickActions (incl. Position Calc), SectorHeatmap
+  - `layout/` — `Sidebar`, `MarketBar` (session, indices and search on every page), `CommandSearch` (`/` or Cmd+K), `TabHub`, and `nav.ts`, the one list of pages and tabs that the sidebar and search share
+  - `dashboard/` — RiskHero (daily verdict + regime; its gauge can be dragged to try another expected range), TodayPicks (sortable; a row opens to its signals and price line), SectorHeatmap, FIIDIIBanner, ConcentrationWidget, CalendarBanner, Watchlist, RecentAnalyses
   - `analysis/` — AgentProgress, ReportPanel (controlled tabs, auto-advance), DebateView, DecisionCard, AnalysisOptions (customization panel), StatsCard (token + cost display)
   - `history/PnLDialog.tsx` — P&L entry dialog with "Mark as Open" + "Teach the agent" checkbox
   - `settings/` — ApiKeysManager, LLMSettings
@@ -507,7 +512,7 @@ Learning Insights updates with combined data
 - `backend/regime_backfill.py` tags historical trades by classifying their entry_date once per unique date (cached)
 - `compute_signal_performance_by_regime()` in `signal_performance.py` splits each signal's win rate by regime — surfaces "regime-dependent" signals (spread > 20% with n≥5 in 2+ regimes)
 - Frontend:
-  - `RegimeBadge` component on Dashboard — color-coded card showing current regime + reasoning + how it affects signal reliability
+  - Current regime shown in the risk panel on Today (`RiskHero`)
   - "Regime-Conditional Win Rates" section on `/signals` page — per-signal grid (BULL / BEAR / SIDEWAYS / HIGH_VOL columns) with spread + ⚡ flag for regime-dependent signals
 - API: `GET /api/regime/current`, `GET /api/regime/on?d=YYYY-MM-DD`, `POST /api/regime/backfill-trades`, `GET /api/regime/signal-performance`
 

@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "@/lib/api";
 import type { WatchlistItem } from "@/lib/types";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Change } from "@/components/kit/Change";
+import { Panel, PanelNote, SkeletonRows } from "@/components/kit/Panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, X, TrendingUp, TrendingDown } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -53,78 +53,30 @@ export function Watchlist() {
   };
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">Watchlist</CardTitle>
-        <div className="flex gap-2 mt-2">
-          <Input
-            placeholder="Add ticker (e.g., RELIANCE)"
-            value={newTicker}
-            onChange={(e) => setNewTicker(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-            className="h-8 text-sm"
-          />
-          <Button size="sm" onClick={handleAdd} className="h-8">
-            <Plus className="h-3 w-3" />
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="pt-0">
-        {loading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-8 bg-muted rounded animate-pulse" />
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">
-            No tickers in watchlist. Add one above.
-          </p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-xs">Ticker</TableHead>
-                <TableHead className="text-xs text-right">Price</TableHead>
-                <TableHead className="text-xs text-right">Change</TableHead>
-                <TableHead className="text-xs w-8"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <TableRow key={item.ticker}>
-                  <TableCell className="py-2">
-                    <Link href={`/analysis?ticker=${item.ticker}`} className="hover:underline">
-                      <div>
-                        <span className="font-medium text-sm">{item.ticker}</span>
-                        <span className="text-xs text-muted-foreground block">{item.name}</span>
-                      </div>
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-right font-sans text-sm py-2">
-                    {item.price ? `₹${item.price.toLocaleString()}` : "-"}
-                  </TableCell>
-                  <TableCell className="text-right py-2">
-                    {item.change_percent != null ? (
-                      <span className={`text-sm flex items-center justify-end gap-1 ${
-                        item.change_percent >= 0 ? "text-green-400" : "text-red-400"
-                      }`}>
-                        {item.change_percent >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                        {item.change_percent >= 0 ? "+" : ""}{item.change_percent.toFixed(2)}%
-                      </span>
-                    ) : "-"}
-                  </TableCell>
-                  <TableCell className="py-2">
-                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => handleRemove(item.ticker)}>
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+    <Panel title="Watchlist">
+      <form className="flex gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); handleAdd(); }}>
+        <Input placeholder="Add a ticker, such as RELIANCE" aria-label="Ticker to add" value={newTicker} onChange={(e) => setNewTicker(e.target.value)} />
+        <Button type="submit" size="icon" aria-label="Add to watchlist"><Plus /></Button>
+      </form>
+      {loading && items.length === 0 ? <SkeletonRows rows={3} /> : items.length === 0 ? (
+        <PanelNote>Nothing here yet. Stocks you add are starred when they show up in Picks.</PanelNote>
+      ) : (
+        <ul className="divide-y border-t">
+          {items.map((item, i) => (
+            <li key={item.ticker} className="row-in group flex items-center gap-3 py-1.5 pr-2 pl-4 hover:bg-muted/60" style={{ "--i": i } as React.CSSProperties}>
+              <Link href={`/analysis?ticker=${encodeURIComponent(item.ticker)}`} className="min-w-0 flex-1 hover:text-primary">
+                <span className="font-semibold">{item.ticker}</span>
+                <span className="block truncate text-sm text-muted-foreground">{item.name}</span>
+              </Link>
+              <span className="text-right">
+                {item.price ? item.price.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "-"}
+                <span className="block text-sm"><Change value={item.change_percent} /></span>
+              </span>
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.ticker}`} onClick={() => handleRemove(item.ticker)}><X /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

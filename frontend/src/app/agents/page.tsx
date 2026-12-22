@@ -14,8 +14,8 @@ export default function AgentsHub() {
       tabs={[
         { id: "pipeline", label: "Live pipeline", content: <LivePipeline /> },
         { id: "mission", label: "Mission control", content: (
-          <div className="space-y-4">
-            <WatcherPanel />
+          <div>
+            <div className="p-4 md:p-6"><WatcherPanel /></div>
             <CommandCenter />
           </div>
         ) },

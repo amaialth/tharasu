@@ -1,104 +1,73 @@
 "use client";
 
+import { Calculator } from "lucide-react";
 import { useIsMounted } from "@/lib/useIsMounted";
 import { istClock } from "@/lib/ist";
-
-import { MarketOverview } from "@/components/dashboard/MarketOverview";
-import { Watchlist } from "@/components/dashboard/Watchlist";
-import { RecentAnalyses } from "@/components/dashboard/RecentAnalyses";
-import { TodayPicks } from "@/components/dashboard/TodayPicks";
-import { WorkflowGuide } from "@/components/dashboard/WorkflowGuide";
-import { QuickActions } from "@/components/dashboard/QuickActions";
-import { SectorHeatmap } from "@/components/dashboard/SectorHeatmap";
-import { FIIDIIBanner } from "@/components/dashboard/FIIDIIBanner";
+import { useShell } from "@/lib/shell-store";
+import { dailyWorkflowHelp } from "@/lib/help-content";
+import { costLabel, useAnalysisCost } from "@/lib/useAnalysisCost";
+import { Button } from "@/components/ui/button";
+import { HelpSection } from "@/components/HelpSection";
 import { CalendarBanner } from "@/components/dashboard/CalendarBanner";
 import { ConcentrationWidget } from "@/components/dashboard/ConcentrationWidget";
-import { DailyVerdict } from "@/components/dashboard/DailyVerdict";
-import { RegimeBadge } from "@/components/dashboard/RegimeBadge";
+import { FIIDIIBanner } from "@/components/dashboard/FIIDIIBanner";
+import { RecentAnalyses } from "@/components/dashboard/RecentAnalyses";
+import { RiskHero } from "@/components/dashboard/RiskHero";
+import { SectorHeatmap } from "@/components/dashboard/SectorHeatmap";
+import { TodayPicks } from "@/components/dashboard/TodayPicks";
+import { Watchlist } from "@/components/dashboard/Watchlist";
 
-// Both helpers take the clock as an argument rather than reading it: a
-// component that calls new Date() during render produces different HTML on the
-// server and in the browser, which React reports as a hydration mismatch.
-function getGreeting(now: Date) {
-  const hour = now.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
-// The greeting follows the visitor's own clock; the market line follows NSE's.
-// It used to read the local clock too, so from New York at 11:37 PM it said
-// "Market closed" during the Mumbai morning session.
+// Takes the clock as an argument rather than reading it: a component that calls
+// new Date() during render produces different HTML on the server and in the
+// browser, which React reports as a hydration mismatch. The line follows NSE's
+// clock, not the visitor's.
 function getDayContext(now: Date) {
   const { hour, minute, weekday } = istClock(now);
   const totalMin = hour * 60 + minute;
-  if (weekday === 0 || weekday === 6) return "Weekend: NSE is closed. Plan Monday's trades based on the top picks.";
+  if (weekday === 0 || weekday === 6) return "Weekend. NSE is closed, so plan Monday's trades from the picks below.";
   // IST: pre-market 9:00-9:15, open 9:15-15:30, post 15:30-16:00
-  if (totalMin < 9 * 60) return "Market opens at 9:15 AM. Good time to plan your trades.";
-  if (totalMin < 9 * 60 + 15) return "Market opens in minutes. Review overnight news and top picks.";
-  if (totalMin < 10 * 60 + 30) return "Opening hour — watch for gaps and early breakouts.";
-  if (totalMin < 14 * 60) return "Mid-session — most stable period. Good for swing trade entries.";
-  if (totalMin < 15 * 60 + 30) return "Closing hour — last chance for intraday trades, plan swing setups.";
-  if (totalMin < 16 * 60) return "Market closed. Review today's trades and prep for tomorrow.";
-  return "Market closed. Plan tomorrow's trades based on today's top picks.";
+  if (totalMin < 9 * 60) return "Good time to plan your trades.";
+  if (totalMin < 9 * 60 + 15) return "Market opens in minutes. Review overnight news and the picks.";
+  if (totalMin < 10 * 60 + 30) return "Opening hour. Watch for gaps and early breakouts.";
+  if (totalMin < 14 * 60) return "Mid-session, the most stable period. Good for swing trade entries.";
+  if (totalMin < 15 * 60 + 30) return "Closing hour. Last chance for intraday trades; plan swing setups.";
+  return "Market closed. Review today's trades and plan tomorrow's.";
 }
 
 export default function DashboardPage() {
-  // False on the server and on the first client render, true afterwards: the
-  // greeting and market-phase line depend on the visitor's clock, so they are
-  // rendered only once mounted. Both renders then agree and the space is
-  // reserved so nothing jumps.
   const mounted = useIsMounted();
+  const setCalculatorOpen = useShell((s) => s.setCalculatorOpen);
+  const cost = costLabel(useAnalysisCost());
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl">
-      {/* Greeting */}
-      <div className="min-h-[3.25rem]">
-        {mounted && (
-          <>
-            <h1 className="text-2xl font-bold">{getGreeting(new Date())}</h1>
-            <p className="text-sm text-muted-foreground mt-1">{getDayContext(new Date())}</p>
-          </>
-        )}
+    <div className="mx-auto max-w-[1600px] space-y-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-3xl font-bold">Today</h1>
+        <p className="min-h-6 text-muted-foreground">{mounted && getDayContext(new Date())}</p>
+        <Button variant="outline" className="ml-auto" onClick={() => setCalculatorOpen(true)}>
+          <Calculator /> Position size
+        </Button>
       </div>
 
-      {/* Market Status Bar */}
-      <MarketOverview />
+      <RiskHero />
 
-      {/* Market Regime Badge — shows current regime (Bull/Bear/Sideways/High-Vol)
-          so traders know which conditional signal weights to expect */}
-      <RegimeBadge />
-
-      {/* === HEADLINE DECISION CARD ===
-          How risky the market is today, and the position size that fits */}
-      <DailyVerdict />
-
-      {/* FII/DII Flow Banner */}
-      <FIIDIIBanner />
-
-      {/* Calendar / Events Banner */}
-      <CalendarBanner />
-
-      {/* Sector Concentration Widget — auto-hides if no open positions */}
-      <ConcentrationWidget />
-
-      {/* Today's Top Picks — auto-loaded */}
-      <TodayPicks universe="nifty100" />
-
-      {/* Sector Heatmap */}
-      <SectorHeatmap />
-
-      {/* Workflow Guide */}
-      <WorkflowGuide />
-
-      {/* Watchlist + Recent Analyses side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Watchlist />
-        <RecentAnalyses />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <TodayPicks universe="nifty100" />
+          <SectorHeatmap />
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            <Watchlist />
+            <RecentAnalyses />
+          </div>
+        </div>
+        <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
+          <FIIDIIBanner />
+          <ConcentrationWidget />
+          <CalendarBanner />
+        </div>
       </div>
 
-      {/* Quick Actions */}
-      <QuickActions />
+      <HelpSection title="A daily routine" items={dailyWorkflowHelp(cost)} />
     </div>
   );
 }

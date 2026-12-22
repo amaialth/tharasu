@@ -98,7 +98,7 @@ export function FeedSwitch() {
               >
                 <span className="text-left">
                   <span className="block font-semibold">{NAMES[p]}</span>
-                  <span className={`block text-xs font-normal ${selected ? "opacity-80" : issue ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}`}>
+                  <span className={`block text-xs font-normal ${selected ? "opacity-80" : issue ? "text-loss" : "text-muted-foreground"}`}>
                     {issue ?? "login OK"}
                   </span>
                 </span>
@@ -108,7 +108,7 @@ export function FeedSwitch() {
           })}
         </div>
         {state && problem(state.provider) && (
-          <p className="text-xs text-red-600 dark:text-red-400">
+          <p className="text-xs text-loss">
             {NAMES[state.provider]} has {problem(state.provider)}, so the node will get no prices from it until that is fixed.
           </p>
         )}

@@ -5,6 +5,7 @@ import { getVerdictCalibration } from "@/lib/api";
 import { errorMessage } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 type Bucket = { n: number; expected_range_pct: number; actual_range_pct: number; big_move_pct: number; big_drop_pct: number; avg_return_pct: number };
 // GET /api/verdict-calibration/ (backend/verdict_calibration.py compute_calibration)
@@ -20,9 +21,9 @@ type Calibration = {
 const COLOURS = [["GREEN", "Normal"], ["YELLOW", "Elevated"], ["RED", "High"]] as const;
 const LABEL: Record<string, string> = Object.fromEntries(COLOURS);
 const STYLE: Record<string, string> = {
-  GREEN: "bg-green-50 text-green-700 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800",
-  YELLOW: "bg-yellow-50 text-yellow-700 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-800",
-  RED: "bg-red-50 text-red-700 border-red-300 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+  GREEN: "bg-green-500/10 text-gain border-green-500/30",
+  YELLOW: "bg-yellow-500/10 text-caution border-yellow-500/30",
+  RED: "bg-red-500/10 text-loss border-red-500/30",
 };
 const pct = (n: number, sign = false) => `${sign && n > 0 ? "+" : ""}${n.toFixed(2)}%`;
 const TH = "px-3 py-2 font-medium text-right";
@@ -40,22 +41,22 @@ export default function VerdictCalibrationPage() {
   }, [windowDays]);
 
   return (
-    <div className="p-6 space-y-5 max-w-5xl">
+    <div className="space-y-5 p-4 md:p-6 max-w-5xl">
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Verdict calibration</h1>
+          <PageTitle>Verdict calibration</PageTitle>
           <p className="text-sm text-muted-foreground mt-1 max-w-prose">
             The daily verdict says how much Nifty is likely to move. This checks whether it did, using only what was known before each session.
           </p>
         </div>
-        <select aria-label="Period" className="border rounded-md bg-background px-2 py-1.5 text-sm" value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))}>
+        <select aria-label="Period"  value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))}>
           <option value={90}>Last 90 days</option>
           <option value={365}>Last year</option>
           <option value={1825}>Last 5 years</option>
         </select>
       </div>
 
-      {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {error && <p className="text-sm text-loss">{error}</p>}
       {!data && !error && <p className="text-muted-foreground">Loading...</p>}
       {data && (
         <>

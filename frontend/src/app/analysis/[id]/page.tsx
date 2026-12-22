@@ -7,6 +7,7 @@ import { DecisionCard } from "@/components/analysis/DecisionCard";
 import { ReportPanel } from "@/components/analysis/ReportPanel";
 import { DebateView } from "@/components/analysis/DebateView";
 import type { AnalysisResult } from "@/lib/types";
+import { PageTitle } from "@/components/layout/PageTitle";
 
 export default function AnalysisDetailPage() {
   const params = useParams();
@@ -40,11 +41,11 @@ export default function AnalysisDetailPage() {
   if (result.final_trade_decision) reports.final_trade_decision = result.final_trade_decision;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">{result.ticker} Analysis</h1>
+        <PageTitle>{result.ticker} Analysis</PageTitle>
         {/* The URL's id is the task id; a result still held in backend memory has no task_id field. */}
-        <p className="text-sm text-muted-foreground">Date: {result.trade_date} | Task: {params.id}</p>
+        <p className="text-sm text-muted-foreground">{result.trade_date}, task {params.id}</p>
       </div>
 
       <DecisionCard signal={result.signal} ticker={result.ticker} duration={result.duration_seconds} />

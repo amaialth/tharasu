@@ -12,28 +12,32 @@ import { Brain, DollarSign, Clock, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { PnLDialog } from "@/components/history/PnLDialog";
 import { formatIstDate } from "@/lib/ist";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { StatStrip } from "@/components/kit/StatStrip";
 
 const signalColors: Record<string, string> = {
-  BUY: "bg-green-500/20 text-green-400",
-  "STRONG BUY": "bg-green-500/20 text-green-400",
-  OVERWEIGHT: "bg-green-500/15 text-green-300",
-  HOLD: "bg-yellow-500/20 text-yellow-400",
-  SELL: "bg-red-500/20 text-red-400",
-  SHORT: "bg-red-500/20 text-red-400",
-  UNDERWEIGHT: "bg-red-500/15 text-red-300",
+  BUY: "bg-green-500/20 text-gain",
+  "STRONG BUY": "bg-green-500/20 text-gain",
+  OVERWEIGHT: "bg-green-500/15 text-gain",
+  HOLD: "bg-yellow-500/20 text-caution",
+  SELL: "bg-red-500/20 text-loss",
+  SHORT: "bg-red-500/20 text-loss",
+  UNDERWEIGHT: "bg-red-500/15 text-loss",
 };
 
 const pnlStatusColors: Record<string, string> = {
-  win: "bg-green-500/20 text-green-700",
-  loss: "bg-red-500/20 text-red-700",
-  breakeven: "bg-yellow-500/20 text-yellow-700",
-  open: "bg-blue-500/20 text-blue-700",
+  win: "bg-green-500/20 text-gain",
+  loss: "bg-red-500/20 text-loss",
+  breakeven: "bg-yellow-500/20 text-caution",
+  open: "bg-blue-500/20 text-primary",
   pending: "bg-muted text-muted-foreground",
 };
 
 // GET /api/analysis/memory/stats → routers/analysis.get_memory_stats(): lesson count per agent + total.
 // (On failure the backend returns {error} instead; `total` is then undefined and the badge stays hidden.)
 type MemoryStats = { memories: Record<string, number>; total: number };
+
+const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${Math.abs(v).toFixed(2)}%`;
 
 export default function HistoryPage() {
   const [analyses, setAnalyses] = useState<AnalysisHistoryItem[]>([]);
@@ -72,18 +76,18 @@ export default function HistoryPage() {
   const winRate = closedTrades.length > 0 ? Math.round((wins / closedTrades.length) * 100) : 0;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-2xl font-bold">My Trades</h1>
+          <PageTitle>My Trades</PageTitle>
           <p className="text-sm text-muted-foreground">Past analyses with P&L tracking and agent learning</p>
         </div>
         {memoryStats && memoryStats.total > 0 && (
-          <Card className="border-blue-200 bg-blue-50/30 dark:border-blue-800 dark:bg-blue-950/20">
+          <Card className="border-blue-500/30 bg-blue-500/10">
             <CardContent className="px-4 py-3 flex items-center gap-3">
-              <Brain className="h-5 w-5 text-blue-600" />
+              <Brain className="h-5 w-5 text-primary" />
               <div>
-                <p className="text-xs text-blue-700 font-medium">Agent Memory</p>
+                <p className="text-xs text-primary font-medium">Agent Memory</p>
                 <p className="text-sm">
                   <span className="font-semibold">{memoryStats.total}</span> lessons learned from past trades
                 </p>
@@ -95,38 +99,14 @@ export default function HistoryPage() {
 
       {/* P&L Summary */}
       {closedTrades.length > 0 && (
-        <div className="grid grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-xs text-muted-foreground">Win Rate</p>
-              <p className="text-xl font-bold">{winRate}%</p>
-              <p className="text-xs text-muted-foreground">{wins}W / {losses}L</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-xs text-muted-foreground">Avg Return</p>
-              <p className={`text-xl font-bold ${totalPnl / closedTrades.length >= 0 ? "text-green-600" : "text-red-600"}`}>
-                {(totalPnl / closedTrades.length).toFixed(2)}%
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-xs text-muted-foreground">Total P&L %</p>
-              <p className={`text-xl font-bold ${totalPnl >= 0 ? "text-green-600" : "text-red-600"}`}>
-                {totalPnl >= 0 ? "+" : ""}{totalPnl.toFixed(2)}%
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-xs text-muted-foreground">Closed Trades</p>
-              <p className="text-xl font-bold">{closedTrades.length}</p>
-              {openTrades.length > 0 && <p className="text-xs text-muted-foreground">{openTrades.length} open</p>}
-            </CardContent>
-          </Card>
-        </div>
+        <StatStrip
+          stats={[
+            { label: "Win rate", value: `${winRate}%`, note: `${wins} won, ${losses} lost` },
+            { label: "Average return", value: signed(totalPnl / closedTrades.length), tone: totalPnl >= 0 ? "gain" : "loss" },
+            { label: "Total return", value: signed(totalPnl), tone: totalPnl >= 0 ? "gain" : "loss" },
+            { label: "Closed trades", value: String(closedTrades.length), note: openTrades.length > 0 ? `${openTrades.length} open` : undefined },
+          ]}
+        />
       )}
 
       <Tabs defaultValue="all">
@@ -201,7 +181,7 @@ export default function HistoryPage() {
                             {a.exit_price ? `Rs.${a.exit_price}` : "-"}
                           </TableCell>
                           <TableCell className={`text-right text-sm ${
-                            (a.pnl_pct || 0) >= 0 ? "text-green-600" : "text-red-600"
+                            (a.pnl_pct || 0) >= 0 ? "text-gain" : "text-loss"
                           }`}>
                             {a.pnl_pct != null ? `${a.pnl_pct >= 0 ? "+" : ""}${a.pnl_pct}%` : "-"}
                           </TableCell>

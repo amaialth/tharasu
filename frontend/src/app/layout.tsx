@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
-import { Open_Sans } from "next/font/google";
+import { Anek_Devanagari, Anek_Latin } from "next/font/google";
 import "./globals.css";
+import { APP_NAME } from "@/lib/brand";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ThemedToaster } from "@/components/theme/ThemedToaster";
 import { ThemeScript } from "@/components/theme/ThemeScript";
 import { AppShell } from "@/components/theme/AppShell";
 import { AuthNotice } from "@/components/auth/AuthNotice";
 
-const openSans = Open_Sans({
-  variable: "--font-open-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-});
+// Both faces are one family (Ek Type, Mumbai). `wdth` is loaded because the
+// design uses three widths: wide headlines, normal text, narrow tables.
+const anek = Anek_Latin({ variable: "--font-anek", subsets: ["latin", "latin-ext"], axes: ["wdth"] });
+
+// Only for Hindi reports, so it is not preloaded.
+const anekDevanagari = Anek_Devanagari({ variable: "--font-anek-devanagari", subsets: ["devanagari"], preload: false });
 
 export const metadata: Metadata = {
-  title: "Indian Trading Agent",
+  title: APP_NAME,
   description: "AI-powered short-term trading decisions for NSE/BSE",
 };
 
@@ -26,7 +28,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${openSans.variable} h-full antialiased`}
+      className={`${anek.variable} ${anekDevanagari.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

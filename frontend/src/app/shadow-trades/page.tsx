@@ -13,7 +13,6 @@ import { HelpSection } from "@/components/HelpSection";
 import {
   Loader2,
   RefreshCw,
-  Eye,
   CheckCircle2,
   XCircle,
   Database,
@@ -23,6 +22,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { HowTo } from "@/components/kit/HowTo";
 
 type Signal = { type: string; direction: string; value: string; weight: number };
 type ShadowTrade = {
@@ -89,17 +90,17 @@ const helpItems = [
 ];
 
 const VERDICT_STYLES: Record<string, { color: string; label: string; icon: LucideIcon }> = {
-  filter_hurts: { color: "text-red-700", label: "Filter HURTS", icon: AlertTriangle },
-  filter_helps: { color: "text-green-700", label: "Filter HELPS", icon: CheckCircle2 },
-  filter_neutral: { color: "text-amber-700", label: "Filter NEUTRAL", icon: Sparkles },
+  filter_hurts: { color: "text-loss", label: "Filter HURTS", icon: AlertTriangle },
+  filter_helps: { color: "text-gain", label: "Filter HELPS", icon: CheckCircle2 },
+  filter_neutral: { color: "text-caution", label: "Filter NEUTRAL", icon: Sparkles },
   insufficient_data: { color: "text-muted-foreground", label: "Insufficient data", icon: Database },
 };
 
 const REGIME_COLORS: Record<string, string> = {
-  BULL: "text-green-700 bg-green-50 border-green-200 dark:text-green-300 dark:bg-green-950/40 dark:border-green-800",
-  BEAR: "text-red-700 bg-red-50 border-red-200 dark:text-red-300 dark:bg-red-950/40 dark:border-red-800",
-  SIDEWAYS: "text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-950/40 dark:border-amber-800",
-  HIGH_VOL: "text-purple-700 bg-purple-50 border-purple-200 dark:text-purple-300 dark:bg-purple-950/40 dark:border-purple-800",
+  BULL: "text-gain bg-green-500/10 border-green-500/30",
+  BEAR: "text-loss bg-red-500/10 border-red-500/30",
+  SIDEWAYS: "text-caution bg-amber-500/10 border-amber-500/30",
+  HIGH_VOL: "text-primary bg-purple-500/10 border-purple-500/30",
 };
 
 // "+0.53%" or "-0.53%": the sign comes from the number, never hard-coded ("+-0.88%").
@@ -111,7 +112,7 @@ function signedPct(pct: number | null | undefined) {
 function formatPnl(pct: number | null) {
   if (pct == null) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={pct > 0 ? "text-green-700" : pct < 0 ? "text-red-700" : ""}>
+    <span className={pct > 0 ? "text-gain" : pct < 0 ? "text-loss" : ""}>
       {pct > 0 ? "+" : ""}
       {pct.toFixed(2)}%
     </span>
@@ -165,20 +166,17 @@ export default function ShadowTradesPage() {
   const VIcon = verdict.icon;
 
   return (
-    <div className="p-6 space-y-5 max-w-6xl">
+    <div className="space-y-5 p-4 md:p-6 max-w-6xl">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Eye className="h-6 w-6 text-indigo-600" />
-            Shadow Trades
-          </h1>
+          <PageTitle>Shadow Trades</PageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Counterfactual learning — every STRONG BUY auto-tracked, even if you skipped it.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <select
-            className="border rounded-md px-2 py-1.5 text-sm"
+            aria-label="Period"
             value={windowDays}
             onChange={(e) => {
               setLoading(true);
@@ -203,26 +201,14 @@ export default function ShadowTradesPage() {
       </div>
 
       {/* How to use callout */}
-      <Card className="border-indigo-200 bg-indigo-50/30 dark:border-indigo-800 dark:bg-indigo-950/20">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-indigo-100 flex-shrink-0">
-              <Eye className="h-5 w-5 text-indigo-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-2">How to use this page</h3>
-              <ol className="text-sm text-muted-foreground space-y-1.5 list-decimal list-inside">
+      <HowTo>
                 <li><span className="text-foreground font-medium">It runs itself:</span> Every time you load Top Picks, STRONG BUYs and HIGH-confidence BUYs are auto-recorded as shadow trades. No action needed.</li>
                 <li><span className="text-foreground font-medium">Wait ~30 days:</span> Need ≥5 tracked + ≥5 skipped picks before the verdict pill is meaningful.</li>
                 <li><span className="text-foreground font-medium">Read the comparison:</span> The &quot;Skipped vs Tracked&quot; delta tells you if your gut is filtering out winners. Skipped &gt; Tracked = your filter hurts.</li>
                 <li><span className="text-foreground font-medium">Scan for missed winners:</span> Look at rows with <code>user_tracked=0</code> and big positive 5d P&L. These are picks you wrongly skipped — what made you skip?</li>
                 <li><span className="text-foreground font-medium">Click &apos;Backfill prices&apos;:</span> Forces yfinance lookup for ripe horizons. Normally happens automatically with paper trade refreshes.</li>
                 <li><span className="text-foreground font-medium">Long-term:</span> Once you have 50+ shadow trades, the recommender&apos;s true win rate becomes solid — use it to calibrate position sizing rather than relying on stated success_probability alone.</li>
-              </ol>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+              </HowTo>
 
       {/* Comparison: tracked vs skipped */}
       <Card>
@@ -247,8 +233,8 @@ export default function ShadowTradesPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs text-green-700">You tracked these</p>
-              <p className="text-2xl font-bold text-green-700">{comparison?.tracked_by_user.n ?? 0}</p>
+              <p className="text-xs text-gain">You tracked these</p>
+              <p className="text-2xl font-bold text-gain">{comparison?.tracked_by_user.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.tracked_by_user.win_rate_5d != null
                   ? `${(comparison.tracked_by_user.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.tracked_by_user.avg_return_5d_pct)} avg`
@@ -256,8 +242,8 @@ export default function ShadowTradesPage() {
               </p>
             </div>
             <div>
-              <p className="text-xs text-red-700">You SKIPPED these</p>
-              <p className="text-2xl font-bold text-red-700">{comparison?.skipped_by_user.n ?? 0}</p>
+              <p className="text-xs text-loss">You SKIPPED these</p>
+              <p className="text-2xl font-bold text-loss">{comparison?.skipped_by_user.n ?? 0}</p>
               <p className="text-xs text-muted-foreground">
                 {comparison?.skipped_by_user.win_rate_5d != null
                   ? `${(comparison.skipped_by_user.win_rate_5d * 100).toFixed(0)}% win, ${signedPct(comparison.skipped_by_user.avg_return_5d_pct)} avg`
@@ -313,7 +299,7 @@ export default function ShadowTradesPage() {
                     <td className="px-4 py-2 font-mono text-xs">{t.signal_date}</td>
                     <td className="px-2 py-2 font-semibold">{t.ticker}</td>
                     <td className="px-2 py-2">
-                      <Badge variant="outline" className={t.signal === "STRONG BUY" ? "bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800 text-xs" : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800 text-xs"}>
+                      <Badge variant="outline" className={t.signal === "STRONG BUY" ? "bg-green-500/10 text-gain border-green-500/30 text-xs" : "bg-blue-500/10 text-primary border-blue-500/30 text-xs"}>
                         {t.signal}
                       </Badge>
                     </td>
@@ -333,7 +319,7 @@ export default function ShadowTradesPage() {
                     <td className="px-2 py-2 text-right tabular-nums">{formatPnl(t.pnl_10d_pct)}</td>
                     <td className="px-4 py-2 text-center">
                       {t.user_tracked === 1
-                        ? <CheckCircle2 className="h-4 w-4 text-green-600 inline" aria-label="you tracked this" />
+                        ? <CheckCircle2 className="h-4 w-4 text-gain inline" aria-label="you tracked this" />
                         : <XCircle className="h-4 w-4 text-muted-foreground inline" aria-label="you skipped this" />}
                     </td>
                   </tr>

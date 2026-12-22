@@ -80,7 +80,7 @@ function pct(value: number | null | undefined) {
 }
 
 function pnlClass(value: number | null | undefined) {
-  return Number(value || 0) >= 0 ? "text-green-600 dark:text-green-300" : "text-red-600 dark:text-red-300";
+  return Number(value || 0) >= 0 ? "text-gain" : "text-loss";
 }
 
 function formatSyncTime(iso: string | null) {
@@ -361,7 +361,7 @@ export function PositionsPanel({ kiteConnected, onPositionCountChange }: {
                     <TableCell className="text-right">{Number(p.allocation_pct || 0).toFixed(1)}%</TableCell>
                     <TableCell className={`text-right ${pnlClass(p.pnl)}`}>
                       {money(p.pnl)}
-                      <div className="text-[10px]">{pct(p.pnl_pct)}</div>
+                      <div className="text-xs">{pct(p.pnl_pct)}</div>
                     </TableCell>
                     <TableCell className="max-w-40 truncate text-xs text-muted-foreground" title={p.notes || ""}>
                       {p.notes || "-"}

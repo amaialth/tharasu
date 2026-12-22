@@ -99,8 +99,8 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
               onClick={() => setDirection("long")}
               className={`flex-1 p-2 rounded-lg border text-sm transition-colors ${
                 direction === "long"
-                  ? "border-green-500 bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300"
-                  : "border-border hover:border-green-200"
+                  ? "border-green-500 bg-green-500/10 text-gain"
+                  : "border-border hover:border-gain"
               }`}
             >
               <TrendingUp className="h-3 w-3 inline mr-1" /> Long (Buy)
@@ -110,8 +110,8 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
               onClick={() => setDirection("short")}
               className={`flex-1 p-2 rounded-lg border text-sm transition-colors ${
                 direction === "short"
-                  ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                  : "border-border hover:border-red-200"
+                  ? "border-red-500 bg-red-500/10 text-loss"
+                  : "border-border hover:border-loss"
               }`}
             >
               <TrendingDown className="h-3 w-3 inline mr-1" /> Short (Sell)
@@ -138,7 +138,7 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                 onChange={(e) => setRiskPct(e.target.value)}
                 placeholder="1"
               />
-              <p className="text-[10px] text-muted-foreground mt-0.5">Recommended: 1-2%</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Recommended: 1-2%</p>
             </div>
           </div>
 
@@ -162,7 +162,7 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                 value={sl}
                 onChange={(e) => setSl(e.target.value)}
                 placeholder={direction === "long" ? "2820" : "2880"}
-                className={slInvalid && sl ? "border-red-300" : ""}
+                className={slInvalid && sl ? "border-red-500/30" : ""}
               />
             </div>
             <div>
@@ -173,13 +173,13 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
                 placeholder={direction === "long" ? "2920" : "2780"}
-                className={targetInvalid && target ? "border-red-300" : ""}
+                className={targetInvalid && target ? "border-red-500/30" : ""}
               />
             </div>
           </div>
 
           {slInvalid && sl && (
-            <div className="text-xs text-red-700 flex items-start gap-1">
+            <div className="text-xs text-loss flex items-start gap-1">
               <AlertTriangle className="h-3 w-3 mt-0.5 flex-shrink-0" />
               SL should be {direction === "long" ? "below" : "above"} entry for {direction} trade
             </div>
@@ -187,16 +187,16 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
 
           {/* Results */}
           {shares > 0 && !slInvalid && (
-            <Card className="border-green-200 bg-green-50/30 dark:border-green-800 dark:bg-green-950/20">
+            <Card className="border-green-500/30 bg-green-500/10">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Recommended Position</span>
                   {!positionTooBig ? (
-                    <Badge variant="outline" className="bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800">
+                    <Badge variant="outline" className="bg-green-500/10 text-gain border-green-500/30">
                       <CheckCircle2 className="h-3 w-3 mr-1" /> Safe
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-300 dark:border-yellow-800">
+                    <Badge variant="outline" className="bg-yellow-500/10 text-caution border-yellow-500/30">
                       <AlertTriangle className="h-3 w-3 mr-1" /> Large
                     </Badge>
                   )}
@@ -217,12 +217,12 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                 <div className="grid grid-cols-2 gap-3 pt-3 border-t">
                   <div>
                     <p className="text-xs text-muted-foreground">Max Loss (SL hit)</p>
-                    <p className="text-lg font-semibold text-red-600">-Rs.{Math.round(maxLoss).toLocaleString()}</p>
+                    <p className="text-lg font-semibold text-loss">-Rs.{Math.round(maxLoss).toLocaleString()}</p>
                   </div>
                   {targetNum > 0 && !targetInvalid && (
                     <div>
                       <p className="text-xs text-muted-foreground">Max Profit (target hit)</p>
-                      <p className="text-lg font-semibold text-green-600">+Rs.{Math.round(maxProfit).toLocaleString()}</p>
+                      <p className="text-lg font-semibold text-gain">+Rs.{Math.round(maxProfit).toLocaleString()}</p>
                     </div>
                   )}
                 </div>
@@ -231,9 +231,9 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                   <div className="pt-3 border-t flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">Risk-Reward Ratio</span>
                     <Badge variant="outline" className={
-                      rrRatio >= 2 ? "bg-green-100 text-green-800 border-green-300" :
-                      rrRatio >= 1.5 ? "bg-yellow-100 text-yellow-800 border-yellow-300" :
-                      "bg-red-100 text-red-800 border-red-300"
+                      rrRatio >= 2 ? "bg-green-500/10 text-gain border-green-500/30" :
+                      rrRatio >= 1.5 ? "bg-yellow-500/10 text-caution border-yellow-500/30" :
+                      "bg-red-500/10 text-loss border-red-500/30"
                     }>
                       1 : {rrRatio.toFixed(2)} {rrRatio >= 2 ? "(Good)" : rrRatio >= 1.5 ? "(Fair)" : "(Poor)"}
                     </Badge>
@@ -241,7 +241,7 @@ export function PositionSizeCalculator({ open, onClose, defaultEntry, defaultSL,
                 )}
 
                 {positionTooBig && (
-                  <div className="text-xs text-yellow-800 bg-yellow-50 border border-yellow-200 dark:text-yellow-300 dark:bg-yellow-950/40 dark:border-yellow-800 rounded p-2 flex items-start gap-1">
+                  <div className="text-xs text-caution bg-yellow-500/10 border border-yellow-500/30 rounded p-2 flex items-start gap-1">
                     <AlertTriangle className="h-3 w-3 mt-0.5 flex-shrink-0" />
                     This position is {portfolioPct.toFixed(0)}% of your portfolio. Consider a smaller position.
                   </div>

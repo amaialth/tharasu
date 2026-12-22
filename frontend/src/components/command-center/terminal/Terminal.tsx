@@ -9,6 +9,7 @@
  * quote per instrument; the Monte Carlo panel resamples the closed trades' own P&L.
  */
 
+import { APP_NAME } from "@/lib/brand";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { getIntradayTerminal } from "@/lib/api";
 import { formatIstTime } from "@/lib/ist";
@@ -74,9 +75,9 @@ function Panel({ title, sub, right, className = "", children }: { title: string;
   return (
     <section className={`flex min-h-0 flex-col border bg-white ${className}`} style={{ borderColor: C.line }}>
       <header className="flex shrink-0 items-baseline gap-2 border-b px-2 py-1" style={{ borderColor: C.line }}>
-        <span className="text-[10px] font-bold tracking-[0.08em]" style={{ color: C.ink }}>{title}</span>
-        {sub ? <span className="truncate text-[9px]" style={{ color: C.faint }}>{sub}</span> : null}
-        <span className="ml-auto text-[9px]" style={{ color: C.dim }}>{right}</span>
+        <span className="text-[11px] font-bold tracking-[0.08em]" style={{ color: C.ink }}>{title}</span>
+        {sub ? <span className="truncate text-[11px]" style={{ color: C.faint }}>{sub}</span> : null}
+        <span className="ml-auto text-[11px]" style={{ color: C.dim }}>{right}</span>
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-2">{children}</div>
     </section>
@@ -84,7 +85,7 @@ function Panel({ title, sub, right, className = "", children }: { title: string;
 }
 
 function Chip({ text, tone }: { text: string; tone: string }) {
-  return <span className="rounded-sm px-1 text-[9px] font-semibold" style={{ color: tone, background: `${tone}14` }}>{text}</span>;
+  return <span className="rounded-sm px-1 text-[11px] font-semibold" style={{ color: tone, background: `${tone}14` }}>{text}</span>;
 }
 
 // A small line chart: any number of series on one scale, optional dashed reference lines and a shaded band.
@@ -96,7 +97,7 @@ function Lines({ series, refs = [], band, height = 70, width = 300 }: {
 }) {
   const all = [...series.flatMap((s) => s.values), ...refs.map((r) => r.y), ...(band ?? []).flatMap((b) => [...b.lo, ...b.hi])]
     .filter((v) => Number.isFinite(v));
-  if (all.length < 2) return <div className="flex items-center justify-center text-[9px]" style={{ height, color: C.faint }}>waiting for data</div>;
+  if (all.length < 2) return <div className="flex items-center justify-center text-[11px]" style={{ height, color: C.faint }}>waiting for data</div>;
   const lo = Math.min(...all), hi = Math.max(...all);
   const span = hi - lo || Math.abs(hi) || 1;
   const y = (v: number) => height - 4 - ((v - lo) / span) * (height - 8);
@@ -131,12 +132,12 @@ function Performance({ d }: { d: Data }) {
   return (
     <Panel title="PERFORMANCE" sub="closed intraday paper trades, after fees" right={`today ${rs(d.execution?.realised_today ?? null)}`}>
       <Lines series={[{ values: s.equity ?? [], color: C.blue, width: 1.5 }]} refs={[{ y: 0, color: C.faint }]} height={64} />
-      <div className="mt-1 grid grid-cols-4 gap-x-3 gap-y-0.5 text-[10px]">
+      <div className="mt-1 grid grid-cols-4 gap-x-3 gap-y-0.5 text-[11px]">
         {cells.map(([k, v, tone]) => (
           <div key={k} className="flex justify-between"><span style={{ color: C.dim }}>{k}</span><span style={{ color: tone || C.ink }}>{v}</span></div>
         ))}
       </div>
-      <div className="mt-1 flex gap-3 text-[9px]" style={{ color: C.dim }}>
+      <div className="mt-1 flex gap-3 text-[11px]" style={{ color: C.dim }}>
         {Object.entries(d.by_book).map(([b, st]) => (
           <span key={b}>{b} <span style={{ color: signed(st.net_pnl) }}>{rs(st.net_pnl)}</span> · {st.closed}</span>
         ))}
@@ -153,7 +154,7 @@ function ExecutionPanel({ d }: { d: Data }) {
   return (
     <Panel title="EXECUTION" sub="signal → order → broker answer" right={`${d.execution?.entry_orders_today ?? 0} entries today`}>
       <ExecStatsLine s={d.execution_stats} />
-      {rows.length === 0 ? <div className="text-[10px]" style={{ color: C.faint }}>No order steps yet. They appear here when a book is in Shadow, Sandbox or Live.</div> : (
+      {rows.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>No order steps yet. They appear here when a book is in Shadow, Sandbox or Live.</div> : (
         <table className="w-full text-[9.5px]">
           <thead style={{ color: C.faint }}><tr className="text-left">
             <th>TIME</th><th>BOOK</th><th>STEP</th><th>SYMBOL</th><th>SIDE</th><th className="text-right">QTY</th><th className="w-[30%]">BROKER ANSWER</th><th>STATUS</th>
@@ -215,12 +216,12 @@ function StrategyStack({ d }: { d: Data }) {
   return (
     <Panel title="STRATEGY STACK" sub={`${strategies.length} strategies · opening-range rules · live values`}
       right={d.node.running ? "node live" : "node not running"}>
-      {strategies.length === 0 ? <div className="text-[10px]" style={{ color: C.faint }}>The node isn&apos;t running, so there are no live strategy values.</div> : (
+      {strategies.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>The node isn&apos;t running, so there are no live strategy values.</div> : (
         <div className="grid grid-cols-1 gap-2">
           {strategies.map((s) => (
             <div key={s.name} className="border-l-2 pl-2" style={{ borderColor: C.blue }}>
-              <div className="text-[10px] font-bold" style={{ color: C.blue }}>{NAMES[s.name] ?? s.name}</div>
-              {s.instruments.length === 0 ? <div className="text-[9px]" style={{ color: C.faint }}>nothing watched yet</div> : (
+              <div className="text-[11px] font-bold" style={{ color: C.blue }}>{NAMES[s.name] ?? s.name}</div>
+              {s.instruments.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>nothing watched yet</div> : (
                 <table className="w-full text-[9.5px]">
                   <tbody>
                     {s.instruments.slice(0, 8).map((i) => {
@@ -257,8 +258,8 @@ function DecisionLog({ d }: { d: Data }) {
   return (
     <section className="flex min-h-0 flex-col bg-[#0B1220] text-[#CBD5E1]">
       <header className="flex shrink-0 items-baseline gap-2 border-b border-[#1E293B] px-2 py-1">
-        <span className="text-[10px] font-bold tracking-[0.08em] text-white">DECISION LOG</span>
-        <span className="text-[9px] text-[#64748B]">entries, exits, orders, alerts</span>
+        <span className="text-[11px] font-bold tracking-[0.08em] text-white">DECISION LOG</span>
+        <span className="text-[11px] text-[#64748B]">entries, exits, orders, alerts</span>
       </header>
       <div className="min-h-0 flex-1 overflow-auto px-2 py-1 text-[9.5px] leading-[1.35]">
         {d.log.length === 0 ? <div className="text-[#64748B]">Nothing yet today.</div> : d.log.map((l, i) => (
@@ -270,7 +271,7 @@ function DecisionLog({ d }: { d: Data }) {
         ))}
       </div>
       <div className="shrink-0 border-t border-[#1E293B] px-2 py-1 text-[9.5px]">
-        <div className="text-[9px] font-bold tracking-[0.08em] text-white">SYSTEM</div>
+        <div className="text-[11px] font-bold tracking-[0.08em] text-white">SYSTEM</div>
         <div>
           feed {feed?.provider ?? "upstox"} ·{" "}
           <span style={{ color: feed?.connected ? "#4ADE80" : feed?.source === "rest_poll" ? "#FBBF24" : "#F87171" }}>
@@ -318,8 +319,8 @@ function SignalCard({ d }: { d: Data }) {
   );
   return (
     <Panel title="LATEST SIGNAL" sub="the newest trade a strategy took" right={s ? formatIstTime(s.entry_ts) : ""}>
-      {!s ? <div className="text-[10px]" style={{ color: C.faint }}>No trades yet.</div> : (
-        <div className="space-y-0.5 text-[10px]">
+      {!s ? <div className="text-[11px]" style={{ color: C.faint }}>No trades yet.</div> : (
+        <div className="space-y-0.5 text-[11px]">
           {row("Market", `${s.instrument} · ${s.book}`)}
           {row("Signal", s.setup || s.strategy || "-")}
           {row("Action", `${String(s.side).toUpperCase() === "SHORT" ? "SELL" : "BUY"} at ${num(s.entry)} · stop ${num(s.stop)} · target ${num(s.target)}`)}
@@ -345,11 +346,11 @@ function OrderBook({ d }: { d: Data }) {
   return (
     <Panel title="ORDER BOOK" sub="top 5 levels from the feed"
       right={ids.length ? (
-        <select className="max-w-[9rem] border bg-white text-[9px]" style={{ borderColor: C.line }} value={id} onChange={(e) => setPick(e.target.value)}>
+        <select className="max-w-[9rem] border bg-white text-[11px]" style={{ borderColor: C.line }} value={id} onChange={(e) => setPick(e.target.value)}>
           {ids.map((x) => <option key={x} value={x}>{x.replace(".NSE", "").replace(".NFO", "")}</option>)}
         </select>
       ) : null}>
-      {!b ? <div className="text-[10px]" style={{ color: C.faint }}>No book yet. It fills in from the feed in market hours.</div> : (
+      {!b ? <div className="text-[11px]" style={{ color: C.faint }}>No book yet. It fills in from the feed in market hours.</div> : (
         <div className="text-[9.5px]">
           {[...b.asks].reverse().map(([p, q], i) => (
             <div key={`a${i}`} className="relative flex justify-between px-1">
@@ -381,14 +382,14 @@ function PriceVsRange({ d, hist }: { d: Data; hist: Record<string, Point[]> }) {
     .filter((i) => i.hi != null && i.lo != null).slice(0, 6);
   return (
     <Panel title="PRICE vs RANGE" sub="last price against the opening range, stop and target · builds while open">
-      {rows.length === 0 ? <div className="text-[10px]" style={{ color: C.faint }}>No opening ranges yet. They form from 09:15 to 09:30 IST.</div> : (
+      {rows.length === 0 ? <div className="text-[11px]" style={{ color: C.faint }}>No opening ranges yet. They form from 09:15 to 09:30 IST.</div> : (
         <div className="grid grid-cols-2 gap-2">
           {rows.map((i) => {
             const key = i.signal ?? i.id;
             const pts = hist[key] ?? [];
             return (
               <div key={`${i.strat}:${i.id}`}>
-                <div className="flex justify-between text-[9px]">
+                <div className="flex justify-between text-[11px]">
                   <span className="truncate" style={{ color: C.ink }}>{key.replace(".NSE", "").replace(".NFO", "")}</span>
                   <span style={{ color: C.dim }}>{num(i.last ?? null)}</span>
                 </div>
@@ -429,14 +430,14 @@ function MonteCarloPanel({ d }: { d: Data }) {
   const mc = d.montecarlo;
   return (
     <Panel title="MONTE CARLO" sub="closed trades resampled with replacement" right={mc ? `paths ${mc.paths} · P(end > 0) ${(mc.p_positive * 100).toFixed(0)}%` : ""}>
-      {!mc ? <div className="text-[10px]" style={{ color: C.faint }}>Needs at least 5 closed trades.</div> : (
+      {!mc ? <div className="text-[11px]" style={{ color: C.faint }}>Needs at least 5 closed trades.</div> : (
         <>
           <Lines height={90}
             band={[{ lo: mc.p5, hi: mc.p95, color: "#2563EB14" }, { lo: mc.p25, hi: mc.p75, color: "#2563EB2E" }]}
             series={[{ values: mc.p50, color: C.blue }, { values: mc.realised, color: C.orange, width: 1.8 }]}
             refs={[{ y: 0, color: C.faint }]} />
           {mc.hist ? <EndHistogram mc={mc} /> : null}
-          <div className="mt-1 flex flex-wrap gap-3 text-[9px]" style={{ color: C.dim }}>
+          <div className="mt-1 flex flex-wrap gap-3 text-[11px]" style={{ color: C.dim }}>
             {mc.p_value != null ? <span>luck p = <span style={{ color: mc.p_value < 0.05 ? C.green : C.amber }}>{mc.p_value}</span></span> : null}
             <span><span style={{ color: C.orange }}>━</span> realised {rs(mc.realised[mc.realised.length - 1])}</span>
             <span><span style={{ color: C.blue }}>━</span> median {rs(mc.p50[mc.p50.length - 1])}</span>
@@ -491,8 +492,8 @@ export function Terminal({ onScene, onDetails }: { onScene: () => void; onDetail
   const armed = data?.execution?.live && Object.values(data.execution.live.armed ?? {}).some(Boolean);
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col gap-1 bg-[#F1F5F9] p-1 font-mono" style={{ color: C.ink }}>
-      <header className="flex shrink-0 items-center gap-3 border bg-white px-2 py-1 text-[10px]" style={{ borderColor: C.line }}>
-        <span className="font-bold tracking-[0.12em]">INDIA-TRADING-AGENT</span>
+      <header className="flex shrink-0 items-center gap-3 border bg-white px-2 py-1 text-[11px]" style={{ borderColor: C.line }}>
+        <span className="font-bold tracking-[0.12em]">{APP_NAME}</span>
         <span style={{ color: C.dim }}>terminal</span>
         <span style={{ color: data?.node.running ? C.green : C.red }}>● node {data?.node.running ? "live" : "not running"}</span>
         {armed ? <Chip text="LIVE ORDERS ARMED" tone={C.red} /> : <Chip text="PAPER" tone={C.teal} />}

@@ -13,6 +13,9 @@ import { toast } from "sonner";
 import { NextStep } from "@/components/NextStep";
 import { statusColors, splitStatusColor, confidenceBadge, directionBg } from "@/lib/status-colors";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { StatStrip } from "@/components/kit/StatStrip";
+import { Segmented } from "@/components/kit/Segmented";
 
 // One signal behind a pick (backend/recommender.py _analyze_stock, plus the
 // FII/DII, event and sector-concentration signals the _apply_* filters add).
@@ -158,14 +161,14 @@ const recommendationsHelp = [
 ];
 
 const ratingStyles: Record<string, { color: string; bg: string; border: string; icon: LucideIcon }> = {
-  "STRONG BUY": { color: "text-green-700 dark:text-green-300", bg: "bg-green-100 dark:bg-green-950/40", border: "border-green-300 dark:border-green-800", icon: TrendingUp },
-  "BUY": { ...splitStatusColor(statusColors.bullish), color: "text-green-600 dark:text-green-300", icon: TrendingUp },
-  "SELL": { ...splitStatusColor(statusColors.bearish), color: "text-red-600 dark:text-red-300", icon: TrendingDown },
-  "STRONG SELL": { color: "text-red-700 dark:text-red-300", bg: "bg-red-100 dark:bg-red-950/40", border: "border-red-300 dark:border-red-800", icon: TrendingDown },
+  "STRONG BUY": { color: "text-gain", bg: "bg-green-500/10", border: "border-green-500/30", icon: TrendingUp },
+  "BUY": { ...splitStatusColor(statusColors.bullish), color: "text-gain", icon: TrendingUp },
+  "SELL": { ...splitStatusColor(statusColors.bearish), color: "text-loss", icon: TrendingDown },
+  "STRONG SELL": { color: "text-loss", bg: "bg-red-500/10", border: "border-red-500/30", icon: TrendingDown },
 };
 
 const confidenceStyles: Record<string, string> = {
-  HIGH: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
+  HIGH: "bg-blue-500/10 text-primary border-blue-500/30",
   MEDIUM: statusColors.caution,
   LOW: statusColors.neutral,
 };
@@ -179,7 +182,7 @@ function RecommendationCard({ rec, flags }: { rec: Recommendation; flags: RedFla
   return (
     <Card className={`${style.border}`}>
       <CardContent className="p-4">
-        <div className="flex items-start justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className={`p-2 rounded-lg ${style.bg}`}>
               <Icon className={`h-5 w-5 ${style.color}`} />
@@ -187,7 +190,7 @@ function RecommendationCard({ rec, flags }: { rec: Recommendation; flags: RedFla
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-semibold text-lg">{rec.ticker}</h3>
-                <span className={`text-sm ${rec.change_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                <span className={`text-sm ${rec.change_pct >= 0 ? "text-gain" : "text-loss"}`}>
                   Rs.{rec.price} ({rec.change_pct >= 0 ? "+" : ""}{rec.change_pct}%)
                 </span>
                 <Badge className={`${style.bg} ${style.color} border`}>{rec.direction}</Badge>
@@ -219,14 +222,14 @@ function RecommendationCard({ rec, flags }: { rec: Recommendation; flags: RedFla
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                {rec.bullish_signal_count > 0 && <span className="text-green-600">{rec.bullish_signal_count} bullish signals</span>}
+                {rec.bullish_signal_count > 0 && <span className="text-gain">{rec.bullish_signal_count} bullish signals</span>}
                 {rec.bullish_signal_count > 0 && rec.bearish_signal_count > 0 && <span> / </span>}
-                {rec.bearish_signal_count > 0 && <span className="text-red-600">{rec.bearish_signal_count} bearish signals</span>}
+                {rec.bearish_signal_count > 0 && <span className="text-loss">{rec.bearish_signal_count} bearish signals</span>}
                 {rec.rsi !== null && <span> / RSI: {rec.rsi}</span>}
               </p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               Signals
@@ -291,7 +294,7 @@ function RecommendationCard({ rec, flags }: { rec: Recommendation; flags: RedFla
             <div className="flex items-center justify-between pt-2 border-t">
               <span className="text-xs text-muted-foreground">60-day range:</span>
               <span className="text-xs">
-                Support: <span className="text-green-600">Rs.{rec.near_support}</span> • Resistance: <span className="text-red-600">Rs.{rec.near_resistance}</span>
+                Support: <span className="text-gain">Rs.{rec.near_support}</span> • Resistance: <span className="text-loss">Rs.{rec.near_resistance}</span>
               </span>
             </div>
             <RedFlagDetails flags={flags} />
@@ -365,13 +368,11 @@ export default function RecommendationsPage() {
     : 0;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Sparkles className="h-6 w-6 text-yellow-500" /> Recommendations
-        </h1>
+        <PageTitle>Recommendations</PageTitle>
         <p className="text-sm text-muted-foreground">
-          AI-free unified recommendation engine. Combines ALL signals (gaps, volume, breakouts, S/R, RSI, cyclical, trend) into ranked trade ideas. FREE.
+          Gaps, volume, breakouts, support and resistance, RSI, seasonality and trend, combined into ranked trade ideas. Free, no AI.
         </p>
       </div>
 
@@ -380,40 +381,18 @@ export default function RecommendationsPage() {
         <CardContent className="p-4">
           <div className="flex gap-3 items-end flex-wrap">
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Universe</label>
-              <div className="flex gap-1">
-                {[
-                  { value: "nifty50", label: "NIFTY 50" },
-                  { value: "nifty100", label: "NIFTY 100" },
-                  { value: "bse250", label: "BSE 250" },
-                ].map((u) => (
-                  <Button
-                    key={u.value}
-                    variant={universe === u.value ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setUniverse(u.value)}
-                    disabled={loading}
-                  >
-                    {u.label}
-                  </Button>
-                ))}
-              </div>
+              <p className="mb-1 text-sm text-muted-foreground">Universe</p>
+              <Segmented
+                label="Universe"
+                value={universe}
+                onChange={setUniverse}
+                disabled={loading}
+                options={[{ value: "nifty50", label: "Nifty 50" }, { value: "nifty100", label: "Nifty 100" }, { value: "bse250", label: "BSE 250" }]}
+              />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Min Signals</label>
-              <div className="flex gap-1">
-                {[1, 2, 3].map((n) => (
-                  <Button
-                    key={n}
-                    variant={minSignals === n ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setMinSignals(n)}
-                    disabled={loading}
-                  >
-                    {n}+
-                  </Button>
-                ))}
-              </div>
+              <p className="mb-1 text-sm text-muted-foreground">Signals that must agree</p>
+              <Segmented label="Signals that must agree" value={minSignals} onChange={setMinSignals} disabled={loading} options={[1, 2, 3].map((n) => ({ value: n, label: `${n}+` }))} />
             </div>
             <Button onClick={handleRun} disabled={loading}>
               {loading ? (
@@ -431,46 +410,20 @@ export default function RecommendationsPage() {
         </CardContent>
       </Card>
 
-      {/* Summary */}
       {data && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <Card className="border-green-300">
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground">Strong Buy</p>
-              <p className="text-2xl font-bold text-green-700">{data.strong_buys.length}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-green-200">
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground">Buy</p>
-              <p className="text-2xl font-bold text-green-600">{data.buys.length}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-red-200">
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground">Sell</p>
-              <p className="text-2xl font-bold text-red-600">{data.sells.length}</p>
-            </CardContent>
-          </Card>
-          <Card className="border-red-300">
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground">Strong Sell</p>
-              <p className="text-2xl font-bold text-red-700">{data.strong_sells.length}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-3 text-center">
-              <p className="text-xs text-muted-foreground">Analyzed</p>
-              <p className="text-2xl font-bold">{data.total_analyzed}</p>
-              <p className="text-xs text-muted-foreground">{data.total_with_signals} with signals</p>
-            </CardContent>
-          </Card>
-        </div>
+        <StatStrip
+          stats={[
+            { label: "Buy or strong buy", value: String(data.strong_buys.length + data.buys.length), tone: "gain" },
+            { label: "Sell or strong sell", value: String(data.sells.length + data.strong_sells.length), tone: "loss" },
+            { label: "Stocks analyzed", value: String(data.total_analyzed) },
+            { label: "With signals", value: String(data.total_with_signals) },
+          ]}
+        />
       )}
 
       {/* Tabs */}
       {data && totalRecs > 0 && (
-        <Tabs defaultValue="strong_buys">
+        <Tabs key={`${data.universe}-${totalRecs}`} defaultValue={(["strong_buys", "buys", "strong_sells", "sells"] as const).find((k) => data[k].length > 0)}>
           <TabsList>
             <TabsTrigger value="strong_buys">Strong Buy ({data.strong_buys.length})</TabsTrigger>
             <TabsTrigger value="buys">Buy ({data.buys.length})</TabsTrigger>
@@ -483,7 +436,7 @@ export default function RecommendationsPage() {
               {data[key].length === 0 ? (
                 <Card>
                   <CardContent className="p-8 text-center text-muted-foreground">
-                    No {key.replace("_", " ")} recommendations. Try lowering Min Signals or switching universe.
+                    No {key.replace("_", " ")} right now. Lower the number of signals that must agree, or choose a wider universe.
                   </CardContent>
                 </Card>
               ) : (

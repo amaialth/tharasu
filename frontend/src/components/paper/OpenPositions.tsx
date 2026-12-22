@@ -13,7 +13,7 @@ type Data = { live: boolean; age: number | null; positions: Pos[]; unrealized_to
 
 const rs = (n: number | null | undefined) => (n == null ? "-" : `${n < 0 ? "-" : n > 0 ? "+" : ""}Rs ${Math.abs(Math.round(n)).toLocaleString("en-IN")}`);
 const px = (n: number | null | undefined) => (n == null ? "-" : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const col = (n: number | null | undefined) => ((n ?? 0) < 0 ? "text-red-500" : (n ?? 0) > 0 ? "text-green-500" : "");
+const col = (n: number | null | undefined) => ((n ?? 0) < 0 ? "text-loss" : (n ?? 0) > 0 ? "text-gain" : "");
 const BOOK: Record<string, string> = { futures: "Futures", equity: "Equity", options: "Options", hedges: "Hedge" };
 const name = (id: string) => id.replace(/\.(NSE|NFO)$/, "");
 const time = (ts: string | null) => (ts ? new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "-");

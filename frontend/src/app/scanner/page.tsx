@@ -16,6 +16,8 @@ import { NextStep } from "@/components/NextStep";
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { iconBadge, infoSubtle } from "@/lib/status-colors";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { Segmented } from "@/components/kit/Segmented";
 
 // One gap hit (backend/scanner.py scan_gaps).
 type GapResult = {
@@ -118,9 +120,9 @@ export default function ScannerPage() {
   );
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-4 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold">Market Scanner</h1>
+        <PageTitle>Market Scanner</PageTitle>
         <p className="text-sm text-muted-foreground">
           Scan NSE/BSE stocks for gaps, volume spikes, and breakouts
         </p>
@@ -131,24 +133,14 @@ export default function ScannerPage() {
         <CardContent className="p-4">
           <div className="flex gap-3 items-end flex-wrap">
             <div>
-              <label className="text-xs text-muted-foreground mb-1 block">Universe</label>
-              <div className="flex gap-1">
-                {[
-                  { value: "nifty50", label: "NIFTY 50" },
-                  { value: "nifty100", label: "NIFTY 100" },
-                  { value: "bse250", label: "BSE 250" },
-                ].map((u) => (
-                  <Button
-                    key={u.value}
-                    variant={universe === u.value ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setUniverse(u.value)}
-                    disabled={status === "running"}
-                  >
-                    {u.label}
-                  </Button>
-                ))}
-              </div>
+              <p className="mb-1 text-sm text-muted-foreground">Universe</p>
+              <Segmented
+                label="Universe"
+                value={universe}
+                onChange={setUniverse}
+                disabled={status === "running"}
+                options={[{ value: "nifty50", label: "Nifty 50" }, { value: "nifty100", label: "Nifty 100" }, { value: "bse250", label: "BSE 250" }]}
+              />
             </div>
             <div className="w-28">
               <label className="text-xs text-muted-foreground mb-1 block">Gap %</label>
@@ -178,8 +170,8 @@ export default function ScannerPage() {
         <Card className={status === "running" ? infoSubtle() : ""}>
           <CardContent className="p-3">
             <div className="flex items-center gap-2 text-sm">
-              {status === "running" && <Loader2 className="h-3 w-3 animate-spin text-blue-500" />}
-              <span className={status === "running" ? "text-blue-600" : "text-muted-foreground"}>
+              {status === "running" && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
+              <span className={status === "running" ? "text-primary" : "text-muted-foreground"}>
                 {logs[logs.length - 1]}
               </span>
             </div>
@@ -195,13 +187,13 @@ export default function ScannerPage() {
             <Badge variant="outline" className="px-3 py-1">
               Scanned: {results.scanned}/{results.total_stocks} stocks
             </Badge>
-            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("orange")} border border-orange-200 dark:border-orange-800`}>
+            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("orange")} border border-orange-500/30`}>
               Gaps: {gapResults.length}
             </Badge>
-            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("info")} border border-blue-200 dark:border-blue-800`}>
+            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("info")} border border-blue-500/30`}>
               Volume Spikes: {volumeResults.length}
             </Badge>
-            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("purple")} border border-purple-200 dark:border-purple-800`}>
+            <Badge variant="outline" className={`px-3 py-1 ${iconBadge("purple")} border border-purple-500/30`}>
               Breakouts: {breakoutResults.length}
             </Badge>
           </div>
@@ -237,7 +229,7 @@ export default function ScannerPage() {
                       <Button
                         size="sm"
                         variant={gapFilter === "up" ? "default" : "outline"}
-                        className="h-7 text-xs text-green-700"
+                        className="h-7 text-xs text-gain"
                         onClick={() => setGapFilter("up")}
                       >
                         <TrendingUp className="h-3 w-3 mr-1" /> Gap Up ({gapUpCount})
@@ -245,7 +237,7 @@ export default function ScannerPage() {
                       <Button
                         size="sm"
                         variant={gapFilter === "down" ? "default" : "outline"}
-                        className="h-7 text-xs text-red-700"
+                        className="h-7 text-xs text-loss"
                         onClick={() => setGapFilter("down")}
                       >
                         <TrendingDown className="h-3 w-3 mr-1" /> Gap Down ({gapDownCount})
@@ -275,14 +267,14 @@ export default function ScannerPage() {
                           <TableRow key={r.ticker}>
                             <TableCell className="font-sans font-medium">{r.ticker}</TableCell>
                             <TableCell>
-                              <Badge className={r.direction === "UP" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}>
+                              <Badge className={r.direction === "UP" ? "bg-green-500/10 text-gain" : "bg-red-500/10 text-loss"}>
                                 {r.direction === "UP" ? <TrendingUp className="h-3 w-3 mr-1" /> : <TrendingDown className="h-3 w-3 mr-1" />}
                                 GAP {r.direction}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right font-sans">₹{r.prev_close}</TableCell>
                             <TableCell className="text-right font-sans">₹{r.open}</TableCell>
-                            <TableCell className={`text-right font-sans font-semibold ${r.gap_pct > 0 ? "text-green-600" : "text-red-600"}`}>
+                            <TableCell className={`text-right font-sans font-semibold ${r.gap_pct > 0 ? "text-gain" : "text-loss"}`}>
                               {r.gap_pct > 0 ? "+" : ""}{r.gap_pct}%
                             </TableCell>
                             <TableCell className="text-right font-sans">₹{r.price}</TableCell>
@@ -335,17 +327,17 @@ export default function ScannerPage() {
                           <TableRow key={r.ticker}>
                             <TableCell className="font-sans font-medium">{r.ticker}</TableCell>
                             <TableCell>
-                              <Badge className={r.direction === "BULLISH" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}>
+                              <Badge className={r.direction === "BULLISH" ? "bg-green-500/10 text-gain" : "bg-red-500/10 text-loss"}>
                                 {r.direction}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right font-sans">₹{r.price}</TableCell>
-                            <TableCell className={`text-right font-sans ${r.change_pct >= 0 ? "text-green-600" : "text-red-600"}`}>
+                            <TableCell className={`text-right font-sans ${r.change_pct >= 0 ? "text-gain" : "text-loss"}`}>
                               {r.change_pct >= 0 ? "+" : ""}{r.change_pct}%
                             </TableCell>
                             <TableCell className="text-right font-sans">{(r.volume / 100000).toFixed(1)}L</TableCell>
                             <TableCell className="text-right font-sans text-muted-foreground">{(r.avg_volume / 100000).toFixed(1)}L</TableCell>
-                            <TableCell className="text-right font-sans font-semibold text-blue-600">{r.volume_ratio}x</TableCell>
+                            <TableCell className="text-right font-sans font-semibold text-primary">{r.volume_ratio}x</TableCell>
                             <TableCell>
                               <Link href={`/analysis?ticker=${r.ticker}`} className="text-xs text-primary hover:underline">
                                 Analyze
@@ -390,7 +382,7 @@ export default function ScannerPage() {
                             <TableCell className="font-sans font-medium">{r.ticker}</TableCell>
                             <TableCell className="text-right font-sans">₹{r.price}</TableCell>
                             <TableCell className="text-right font-sans text-muted-foreground">₹{r.breakout_level}</TableCell>
-                            <TableCell className="text-right font-sans text-green-600">+{r.breakout_pct}%</TableCell>
+                            <TableCell className="text-right font-sans text-gain">+{r.breakout_pct}%</TableCell>
                             <TableCell className="text-right font-sans">{r.volume_ratio}x</TableCell>
                             <TableCell>
                               <Badge variant="outline" className={r.volume_confirmed ? iconBadge("bullish") : iconBadge("caution")}>

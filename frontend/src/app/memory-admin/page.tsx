@@ -14,7 +14,6 @@ import { HelpSection } from "@/components/HelpSection";
 import {
   Loader2,
   RefreshCw,
-  Brain,
   Trash2,
   Eye,
   Scissors,
@@ -22,6 +21,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/utils";
+import { PageTitle } from "@/components/layout/PageTitle";
+import { HowTo } from "@/components/kit/HowTo";
 
 type Stats = {
   name: string;
@@ -193,13 +194,10 @@ export default function MemoryAdminPage() {
   const totalEntries = stats?.reduce((acc, s) => acc + s.total, 0) ?? 0;
 
   return (
-    <div className="p-6 space-y-5 max-w-6xl">
+    <div className="space-y-5 p-4 md:p-6 max-w-6xl">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Brain className="h-6 w-6 text-violet-600" />
-            Agent Memory Admin
-          </h1>
+          <PageTitle>Agent Memory Admin</PageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Inspect, decay, and prune the BM25 memories that drive the multi-agent pipeline.
           </p>
@@ -211,26 +209,14 @@ export default function MemoryAdminPage() {
       </div>
 
       {/* How to use callout */}
-      <Card className="border-violet-200 bg-violet-50/30">
-        <CardContent className="p-4">
-          <div className="flex items-start gap-3">
-            <div className="p-1.5 rounded-lg bg-violet-100 flex-shrink-0">
-              <Brain className="h-5 w-5 text-violet-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-sm mb-2">How to use this page</h3>
-              <ol className="text-sm text-muted-foreground space-y-1.5 list-decimal list-inside">
+      <HowTo>
                 <li><span className="text-foreground font-medium">Decay is automatic:</span> Every retrieval already applies the age-based multiplier. You don&apos;t need to do anything for that part.</li>
                 <li><span className="text-foreground font-medium">Inspect first:</span> Click an agent card to see its entries, ages, decay factors, and hit counts before pruning anything.</li>
                 <li><span className="text-foreground font-medium">Look for stale entries:</span> Rows with low decay (red) AND zero hits are the best prune candidates — old lessons that never matched anything anyway.</li>
                 <li><span className="text-foreground font-medium">Use dry-run first:</span> Set criteria, click &apos;Preview&apos;, see what would be pruned. Only commit when the preview looks right.</li>
                 <li><span className="text-foreground font-medium">Pruning trigger ideas:</span> After a market regime shift (Bull → Bear), prune by min_decay 0.4 to drop weak old lessons. Or every 6 months prune by max_age_days 540.</li>
                 <li><span className="text-foreground font-medium">Need data:</span> Memories only populate when you run AI Deep Analysis + log P&L with &apos;Teach the agent&apos; checked. Without that this page stays empty.</li>
-              </ol>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+              </HowTo>
 
       {/* Per-agent stats grid */}
       <Card>
@@ -244,7 +230,7 @@ export default function MemoryAdminPage() {
                 key={s.name}
                 onClick={() => loadEntries(s.name)}
                 className={`text-left border rounded-lg p-3 hover:bg-muted/30 transition-colors ${
-                  selected === s.name ? "border-violet-400 bg-violet-50/40" : ""
+                  selected === s.name ? "border-violet-400 bg-violet-500/10" : ""
                 }`}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -254,9 +240,9 @@ export default function MemoryAdminPage() {
                 <p className="text-xs text-muted-foreground mb-2">{AGENT_DESCRIPTIONS[s.name] || s.name}</p>
                 {s.total > 0 ? (
                   <div className="text-xs space-y-0.5">
-                    <div className="flex justify-between"><span>Active</span><span className="text-green-700">{s.active}</span></div>
-                    <div className="flex justify-between"><span>Decayed</span><span className="text-amber-700">{s.decayed}</span></div>
-                    <div className="flex justify-between"><span>Stale</span><span className="text-red-700">{s.stale}</span></div>
+                    <div className="flex justify-between"><span>Active</span><span className="text-gain">{s.active}</span></div>
+                    <div className="flex justify-between"><span>Decayed</span><span className="text-caution">{s.decayed}</span></div>
+                    <div className="flex justify-between"><span>Stale</span><span className="text-loss">{s.stale}</span></div>
                     <div className="flex justify-between"><span>Never hit</span><span className="text-muted-foreground">{s.never_hit}</span></div>
                     <div className="flex justify-between"><span>Avg decay</span><span>{s.avg_decay != null ? s.avg_decay.toFixed(2) : "—"}</span></div>
                     <div className="flex justify-between"><span>Oldest</span><span>{fmtAge(s.oldest_age_days)}</span></div>
@@ -330,7 +316,7 @@ export default function MemoryAdminPage() {
               Prune All Memories
             </Button>
             <span className="text-xs text-muted-foreground ml-auto">
-              <AlertTriangle className="h-3 w-3 inline mr-1 text-amber-600" />
+              <AlertTriangle className="h-3 w-3 inline mr-1 text-caution" />
               Pruning is irreversible
             </span>
           </div>
@@ -379,9 +365,9 @@ export default function MemoryAdminPage() {
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{fmtAge(e.age_days)}</td>
                       <td className={`px-2 py-2 text-right tabular-nums whitespace-nowrap ${
-                        e.decay_factor >= 0.95 ? "text-green-700" :
-                        e.decay_factor >= 0.5 ? "text-amber-700" :
-                        "text-red-700"
+                        e.decay_factor >= 0.95 ? "text-gain" :
+                        e.decay_factor >= 0.5 ? "text-caution" :
+                        "text-loss"
                       }`}>
                         {e.decay_factor.toFixed(2)}
                       </td>
