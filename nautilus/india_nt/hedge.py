@@ -37,6 +37,7 @@ from nautilus_trader.trading.strategy import Strategy
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from backend import paper_exits as px            # noqa: E402
 from india_nt import fno_store as store           # noqa: E402
+from india_nt.status import can_fill              # noqa: E402
 
 IST = ZoneInfo("Asia/Kolkata")
 NFO, NSE = Venue("NFO"), Venue("NSE")
@@ -165,6 +166,8 @@ class MarketHedge(_Base):
     def _order(self, units: int, why: str) -> None:
         if units == 0:
             return
+        if not can_fill(self, self.fut, units > 0):
+            return                                               # nobody to trade with: the next check tries again
         self.why = why
         side = OrderSide.BUY if units > 0 else OrderSide.SELL
         self.submit_order(self.order_factory.market(instrument_id=self.fut, order_side=side, quantity=Quantity.from_int(abs(units))))
@@ -265,10 +268,16 @@ class OptionProtect(_Base):
                 self.log.warning(f"options protection: no quote for {c['opt']}; skipped")
             elif c["phase"] == "in" and (pid not in open_futs or now.time() >= SQUARE_OFF):
                 c["phase"], c["why"] = "closing", "futures trade closed" if pid not in open_futs else "squareoff"
-                for p in self.cache.positions_open(instrument_id=c["opt"], strategy_id=self.id):
-                    self.close_position(p)
+                self._close(c)
+            elif c["phase"] == "closing":                        # refused earlier because nobody was buying: try again
+                self._close(c)
         self._st = {c["opt"]: {"phase": c["phase"], "side": "PUT" if c["long"] else "CALL"} for c in self.cover.values()
                     if c["phase"] in ("await_quote", "pending", "in", "closing")}
+
+    def _close(self, c: dict) -> None:
+        if can_fill(self, c["opt"], buy=False) and not self.cache.orders_open(instrument_id=c["opt"], strategy_id=self.id):
+            for p in self.cache.positions_open(instrument_id=c["opt"], strategy_id=self.id):
+                self.close_position(p)
 
     def _choose(self, pid: str, pos) -> None:
         und = self.futs[pos.instrument_id]
@@ -299,7 +308,7 @@ class OptionProtect(_Base):
     def _buy(self, c: dict, bid: float, ask: float) -> None:
         mid = (bid + ask) / 2
         cost = ask * c["units"]
-        if bid <= 0 or ask <= 0 or (ask - bid) / mid > self.config.max_spread or cost > float(px.setting("hedge_opt_max_cost")):
+        if bid <= 0 or ask <= 0 or not can_fill(self, c["opt"], buy=True) or (ask - bid) / mid > self.config.max_spread or cost > float(px.setting("hedge_opt_max_cost")):
             c["phase"] = "skipped"
             self.log.warning(f"options protection: skip {c['opt']}: bid {bid} ask {ask}, cost Rs {cost:,.0f} (spread or cost rule)")
             return

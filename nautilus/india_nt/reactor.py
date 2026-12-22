@@ -80,6 +80,8 @@ class Reactor(Strategy):
         sym = tick.instrument_id.symbol.value
         rules = px.rules()
         bid = float(tick.bid_price)                                  # a long position exits at the bid
+        if rules["mode"] == "auto" and float(tick.bid_size) == 0:    # nobody is buying (lower circuit): a sale couldn't fill now
+            return
         exits = self._exit_rules or sx.rules()
         for t in self._trades.get(sym, []):
             if exits.mode == "fixed":

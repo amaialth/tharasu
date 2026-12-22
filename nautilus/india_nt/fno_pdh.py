@@ -120,6 +120,8 @@ class IndexFutPdhFail(IndexFutORB):
         bid, ask = float(tick.bid_price), float(tick.ask_price)
         mid = (bid + ask) / 2
         s["ds"].update(day, mid)
+        if self._stuck(iid, s, day):
+            return
         if s["day"] != day:
             if s["day"] is not None and (s.get("pf") or {}).get("from", 9999) > M(9, 16):
                 s["half_seen"] = s["day"]                    # joined that day late: its high and low from the stream are incomplete

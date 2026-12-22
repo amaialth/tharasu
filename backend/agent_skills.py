@@ -293,7 +293,7 @@ NOT_APPLICABLE = [
     {
         "id": "market_hours_circuit",
         "label": "Circuit breakers",
-        "why": "the sandbox venues don't model circuit limits; stock-book entries use prices read after the close",
+        "why": "intraday trades wait when the order book has no one on the other side, but there is no check of the circuit price itself; stock-book entries use prices read after the close",
     },
 ]
 

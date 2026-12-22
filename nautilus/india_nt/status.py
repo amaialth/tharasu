@@ -28,6 +28,13 @@ CLAIMS: dict = {}
 STARTED = time.time()
 
 
+def can_fill(strategy, iid, buy: bool) -> bool:
+    """False when the latest quote has nobody to trade with: no sellers for a buy (locked at the upper circuit), no buyers
+    for a sell (lower circuit). The feeds mark an empty side with quantity 0 (quote_poll.book_row)."""
+    q = strategy.cache.quote_tick(iid)
+    return q is None or float(q.ask_size if buy else q.bid_size) > 0
+
+
 class MonitorConfig(ActorConfig, frozen=True):
     interval_seconds: int = 3
 
