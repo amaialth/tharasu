@@ -13,6 +13,7 @@ Run with the app's venv from nautilus/. The video gives no numbers for most step
 Costs 0.30% a round trip, Rs 1000 risk (at most Rs 2,00,000), one open trade per stock per rule.
 Universe is today's index members, which flatters every row, the control too.
 """
+import os
 import datetime as dtm, json, sys
 import numpy as np, pandas as pd, yfinance as yf
 sys.path.insert(0, "..")
@@ -131,4 +132,4 @@ if __name__ == "__main__":
                 res = {p: W.stats([x for x in t if a <= x[0] <= b]) for p, (a, b) in PERIODS.items()}
                 saved.append({"universe": uname, "exit": exit_rule, "rule": rule, **res})
                 print(f"{exit_rule:5s} {rule:18s} | " + " | ".join(f"{p} n={s['trades']:5d} win={s['win']} pf={s['pf']} avgR={s['avg_r']}" for p, s in res.items()), flush=True)
-    json.dump(saved, open("~/.tradingagents/research/pullback_results.json", "w"), indent=1)
+    json.dump(saved, open(os.path.expanduser("~/.tradingagents/research/pullback_results.json"), "w"), indent=1)

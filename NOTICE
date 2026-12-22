@@ -1,28 +1,19 @@
-Indian Market Trading Agent
-Copyright 2026 — contributors
+Tharasu (repository: indian-trading-agent)
+Copyright 2026 The Tharasu contributors
 
-This product includes software originally developed by TauricResearch as part of the
-TradingAgents project (https://github.com/TauricResearch/TradingAgents),
-licensed under the Apache License, Version 2.0.
+This product is derived from "Indian Market Trading Agent"
+(https://github.com/pradeepsiddappa/indian-trading-agent), created by
+Pradeep Siddappa and contributors, licensed under the Apache License 2.0.
+Many files have been changed since, and new ones added. The git history
+records what changed and who changed it.
 
-The original TradingAgents framework is the foundation of the multi-agent LLM pipeline
-(LangGraph orchestration, agent prompts, memory/reflection system, data vendor routing).
+That project includes software originally developed by TauricResearch as part
+of the TradingAgents project (https://github.com/TauricResearch/TradingAgents),
+licensed under the Apache License 2.0. TradingAgents is the foundation of the
+multi-agent AI pipeline: LangGraph orchestration, agent prompts, memory and
+reflection, and data vendor routing. It is adapted here for NSE and BSE.
 
-This project adapts and extends the original work for the Indian stock market (NSE/BSE)
-with additional features including:
-- Support/Resistance, Pivot Points, Cyclical Patterns analysis
-- Market Scanner (Gap / Volume / Breakout detection across NIFTY 50/100/BSE 250)
-- Unified Recommendation Engine combining multiple signals
-- FastAPI backend with WebSocket streaming
-- Next.js frontend (trading terminal UI)
-- Strategy Performance Tracker
-- Seasonal Backtest
-- Position Size Calculator
-- News aggregator (RSS + yfinance) with customizable sources
-- API key management via UI (no .env required)
-- Multi-provider LLM support with cost tracking
-
-The original TradingAgents project is cited as:
+TradingAgents is cited as:
 
   @misc{xiao2024tradingagents,
     title={TradingAgents: Multi-Agents LLM Financial Trading Framework},
@@ -32,3 +23,17 @@ The original TradingAgents project is cited as:
     archivePrefix={arXiv},
     primaryClass={q-fin.TR}
   }
+
+Third-party code included in this repository:
+
+- tradingagents/factors/vendor/ : Alpha101 factors from HKUDS/Vibe-Trading
+  (https://github.com/HKUDS/Vibe-Trading), MIT License. See
+  tradingagents/factors/vendor/LICENSE-Vibe-Trading.txt and
+  tradingagents/factors/vendor/alpha101/LICENSE.md.
+- frontend/src/app/shadcn-tailwind.css and components in
+  frontend/src/components/ui/ : from shadcn/ui, MIT License,
+  Copyright (c) 2023 shadcn.
+
+Installed separately, not included here: NautilusTrader (LGPL-3.0-or-later),
+used by nautilus/, and nsepython (GPL-3.0), an optional extra for fund-flow
+figures. Their own licences apply when you install them.

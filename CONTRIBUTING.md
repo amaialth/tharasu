@@ -1,53 +1,69 @@
 # Contributing
 
-Thanks for helping improve the Indian Market Trading Agent! This guide keeps contributions easy to review and merge.
+Thanks for helping. Small, tested changes are the easiest to review and merge.
 
 ## Before you start
 
-- **Found a bug?** Open an issue with steps to reproduce, what you expected, what happened, and your setup (OS, Python/Node versions, LLM provider, broker).
-- **Planning a feature or a bigger change?** Open an issue first so we can agree on the approach before you build it, especially for anything that adds a broker, a data source or a dependency.
+- **Found a bug?** Open an issue with the steps to reproduce it.
+- **Planning a feature?** Open an issue first, especially for a new broker, data source, trading rule or dependency.
+- **Found a security problem?** Report it privately. See [SECURITY.md](SECURITY.md).
 
-## Workflow
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
-1. Fork the repo and add the original as `upstream`:
-   ```bash
-   git remote add upstream https://github.com/pradeepsiddappa/indian-trading-agent.git
-   ```
-2. Start **every change on a new branch from the latest `main`**:
-   ```bash
-   git fetch upstream
-   git checkout -b fix/kite-login upstream/main
-   ```
-   Never work on your fork's `main`: a pull request opened from it picks up everything you push there later.
-3. Keep each pull request to **one change**: one bug fix or one feature. Small PRs get reviewed quickly; big mixed ones get sent back.
-4. Run the checks below, push your branch, and open a pull request into `main`. Fill in the template.
-5. Answer review comments by pushing to the **same branch**. The pull request updates itself.
+## Making a change
 
-Pull requests are squash-merged into a single commit that credits you.
+1. Fork the repository and create a branch from its default branch.
+2. Keep each pull request to **one change**.
+3. Run the checks below.
+4. Sign off your commits and open a pull request. Fill in the template.
+5. Answer review comments by pushing to the same branch.
 
-## Running the checks
+## Checks
 
 ```bash
-# Backend (Python 3.11.5+)
-pip install -r requirements.txt
-python -m unittest discover -s tests
+# Backend (Python 3.11.5 or newer)
+pip install -r requirements.txt pytest
+python -m pytest -q tests
 
-# Frontend (Node 20.9+)
+# Frontend (Node 20.9 or newer)
 cd frontend && npm ci && npm run lint && npx tsc --noEmit && npm run build
+
+# Trading node, only if you change nautilus/ (setup in nautilus/README.md)
+cd nautilus && .venv-naut/bin/python -m pytest -q tests
 ```
 
-The same checks run automatically on every pull request.
+GitHub runs the same checks on every pull request.
 
-## Guidelines
+## Rules for this project
 
-- **Frontend lint:** `npm run lint` must report no problems. Fix the code rather than adding `eslint-disable` comments or switching rules off in `frontend/eslint.config.mjs`.
-- **Tests:** add or update tests for your change. Tests must not call real services; mock the network (see `tests/` for examples).
-- **No unrelated changes:** no drive-by reformatting, personal tooling or GitHub workflow changes unless they are the point of the PR.
-- **Security-sensitive code** gets extra scrutiny: login and OAuth flows, broker credentials, `backend/auth.py`, and anything that fetches URLs or writes files.
-- **Brokers are read-only.** Order placement is out of scope unless it has been agreed in an issue first (see #6).
-- **Tickers:** pass user-supplied symbols through `normalize_ticker()`.
-- **Secrets:** never commit API keys, tokens or `.env` files.
+**Real orders.** `backend/execution/` can send real orders. Changes to when, how or how much it sends need an agreed issue first, plus
+tests. Paper trading must stay the default, and the daily arming step must stay.
 
-## Security issues
+**Trading rules and signals.** Say what you tested: the period, the costs, and results in at least two separate periods. A change that
+only looks good on one stretch of data won't be merged as an improvement. Results that show something *doesn't* work are welcome too.
 
-Please don't report vulnerabilities in public issues. See [SECURITY.md](SECURITY.md).
+**Market data.** Never commit prices or files downloaded from Upstox, Kite, Groww, Yahoo or NSE, or screenshots of someone's account.
+Summary results are fine.
+
+**Tests.** Add or update tests with your change. They must not call real services.
+
+**Secrets and personal details.** No keys, tokens, `.env` files, account numbers or paths from your own computer.
+
+**Dependencies.** New required packages need a licence that works with Apache 2.0, such as MIT, BSD or Apache. GPL packages can only be
+optional extras. Say which licence it has in the pull request.
+
+**Code from elsewhere.** Say where it came from and its licence, keep its copyright notice, and add it to [NOTICE](NOTICE).
+
+**AI tools.** You can use them. You are responsible for the result: read it, test it, and be able to explain it.
+
+**Style.** Fix lint problems instead of switching rules off. Leave out unrelated reformatting. Pass stock symbols that users type through
+`normalize_ticker()`, and load daily prices with `market_cache.daily_history()`.
+
+## Licence of your contribution
+
+Contributions are accepted under the [Apache License 2.0](LICENSE), the same licence as the project (section 5 of the licence). You keep
+the copyright to your work.
+
+Sign off each commit with `git commit -s`. This adds a `Signed-off-by` line with your name and email, and means you agree to the
+[Developer Certificate of Origin](https://developercertificate.org/): you wrote the change, or have the right to submit it. The name and
+email become public. GitHub's [private email address](https://github.com/settings/emails) is fine to use.

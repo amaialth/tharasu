@@ -2,12 +2,13 @@
 <!-- What does this change, and why? Link the issue it fixes, e.g. "Fixes #12". -->
 
 ## How it was tested
-<!-- Commands you ran. For broker or LLM integrations, say whether you tried a real account. -->
+<!-- Commands you ran. For a trading rule, give the backtest: period, costs, and results in separate periods. -->
 
 ## Checklist
-- [ ] One change per PR, from its own branch (not my fork's `main`)
-- [ ] `python -m unittest discover -s tests` passes
+- [ ] One change per pull request, from its own branch
+- [ ] Tests pass, and new or changed code has tests with the network mocked
 - [ ] If the frontend changed: `npm run lint`, `npx tsc --noEmit` and `npm run build` pass in `frontend/`
-- [ ] New or changed code has tests, with the network mocked
-- [ ] No secrets, no unrelated changes, no workflow changes
-- [ ] Brokers stay read-only (no order placement)
+- [ ] No keys, account details, personal paths or market data files
+- [ ] Any code I didn't write is named here, with its licence
+- [ ] It doesn't change when or how real orders are sent, or it was agreed in an issue first
+- [ ] My commits are signed off (`git commit -s`), as described in CONTRIBUTING.md

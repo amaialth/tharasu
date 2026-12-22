@@ -352,7 +352,7 @@ The unified engine (`recommender.py`) uses weighted scoring:
 
 ## Safety
 
-- `dry_run: True` by default — orders are logged, never executed
+- `dry_run: True` by default for the AI pipeline — orders are logged, never executed. The intraday books are separate: `exec_mode_*` is `paper` by default, and `live` sends **real Kite orders** once armed for the day
 - `order_execution_enabled: False` — master switch
 - Max position value, max loss per trade, max daily loss limits
 - Stop-loss required for all trades
@@ -389,7 +389,7 @@ Learning Insights updates with combined data
 ## Smart Filters on Recommendations
 
 ### FII/DII Flow Bias (NEW)
-- Live NSE data via `nsepython` (cached 1 hour in `fii_dii_history` table)
+- NSE data via `nsepython`, an optional extra because it is GPL (`pip install -e ".[fii]"`), cached 1 hour in `fii_dii_history`; manual entry without it
 - `backend/fii_dii.py` — fetcher + manual entry fallback
 - `get_market_bias()` returns score adjustment -1.5 to +1.5 based on FII/DII net values
 - Recommender's `_apply_market_bias()` adjusts every stock score before classifying
@@ -534,7 +534,7 @@ Learning Insights updates with combined data
 Shipped after the initial feature set (see git history / PR #4):
 
 - **Browser authentication** (`backend/auth.py`, `backend/routers/auth.py`, `/login`) — single-user HMAC-signed session cookie (12h, revocable on logout), CSRF double-submit + Origin allowlist, WebSocket auth. **Optional for local** (open by default when no secret is set), **required + fail-closed for public** (`TRADINGAGENTS_AUTH_MODE=public`). Secret is env-only (`TRADINGAGENTS_LOCAL_AUTH_SECRET`, or `TRADINGAGENTS_AUTH_USERNAME`/`_PASSWORD`) — never stored in SQLite. Central `AuthMiddleware` wraps all `/api/*` HTTP + WS traffic in `app.py`.
-- **Zerodha Kite read-only integration** (`backend/brokers/kite.py`, `backend/routers/kite.py`) — OAuth login flow, daily access token, `holdings()` fetch, credential masking. **Read-only: no order placement, and no margin fetch yet.** `kiteconnect` is an **optional extra** (`pip install -e ".[kite]"`), lazy-imported in `_kite_connect_cls()`; without it the Kite routes return a 400 that says how to install it. It stays out of the default install and out of `requirements.txt` because kiteconnect pins `autobahn==19.11.2` (CVE-2020-35678, CVE-2026-77528), which would raise Dependabot alerts that can't be fixed. Only kiteconnect's live-feed client (`KiteTicker`) uses autobahn, and the app never opens that feed. Tests stub the client, so CI doesn't install it. Kite app **Redirect URL** must be the backend callback `http://localhost:8000/api/kite/callback` (exact match). The CSRF `state` is carried via Kite's `redirect_params` (URL-encoded) — Kite does **not** echo a bare top-level `state`, so passing it directly would fail every callback with `invalid_oauth_state` (issue #7).
+- **Zerodha Kite read-only integration** (`backend/brokers/kite.py`, `backend/routers/kite.py`) — OAuth login flow, daily access token, `holdings()` fetch, credential masking. **Holdings and login only; orders live in `backend/execution/`. No margin fetch yet.** `kiteconnect` is an **optional extra** (`pip install -e ".[kite]"`), lazy-imported in `_kite_connect_cls()`; without it the Kite routes return a 400 that says how to install it. It stays out of the default install and out of `requirements.txt` because kiteconnect pins `autobahn==19.11.2` (CVE-2020-35678, CVE-2026-77528), which would raise Dependabot alerts that can't be fixed. Only kiteconnect's live-feed client (`KiteTicker`) uses autobahn, and the app never opens that feed. Tests stub the client, so CI doesn't install it. Kite app **Redirect URL** must be the backend callback `http://localhost:8000/api/kite/callback` (exact match). The CSRF `state` is carried via Kite's `redirect_params` (URL-encoded) — Kite does **not** echo a bare top-level `state`, so passing it directly would fail every callback with `invalid_oauth_state` (issue #7).
 - **Equity portfolio analysis** (`backend/equity_portfolio.py`, `backend/routers/equity_portfolio.py`, `/equity-portfolio-analysis`) — P&L, actions, sector allocation, concentration warnings, winners/losers, persisted review history.
 - **Local positions tracking** (`backend/positions.py`, `backend/routers/positions.py`) — manual exchange-aware CRUD + explicit, manual-preserving Kite sync; feeds concentration checks.
 - **Telegram notifications** (`backend/notifications/telegram.py`, `backend/routers/telegram.py`) — test + portfolio-review alerts with safe local-URL button fallback.
@@ -601,7 +601,7 @@ Shipped after the initial feature set (see git history / PR #4):
 - ✅ Sector concentration checker — prevents over-exposure to single sector
 - ✅ Daily Verdict — market risk gauge with position size
 - ✅ **Phase 4a: Kite read-only sync** — live portfolio/holdings (order-free). ⚠️ Margin visibility still pending.
-- **Phase 4b: Kite order placement** — one-click bracket orders with safety checks (NOT implemented; Kite stays read-only)
+- **Phase 4b: Kite orders** — intraday books only, in Live mode, armed by hand each day (`backend/execution/`, `docs/live-trading.md`). One-click bracket orders from picks are not built
 
 ### Future Big Features
 - **Options/Futures Phase 3** — Derivatives analyst, option chains, Greeks, PCR, lot sizes

@@ -8,7 +8,7 @@
 	<array>
 		<string>/opt/homebrew/bin/llama-server</string>
 		<string>-m</string>
-		<string>~/models/Qwen3.5-9B-Q4_K_M.gguf</string>
+		<string>__HOME__/models/Qwen3.5-9B-Q4_K_M.gguf</string>
 		<string>--host</string>
 		<string>127.0.0.1</string>
 		<string>--port</string>
@@ -24,8 +24,8 @@
 	<key>ThrottleInterval</key>
 	<integer>60</integer>
 	<key>StandardOutPath</key>
-	<string>~/.tradingagents/logs/screener.log</string>
+	<string>__HOME__/.tradingagents/logs/screener.log</string>
 	<key>StandardErrorPath</key>
-	<string>~/.tradingagents/logs/screener.log</string>
+	<string>__HOME__/.tradingagents/logs/screener.log</string>
 </dict>
 </plist>

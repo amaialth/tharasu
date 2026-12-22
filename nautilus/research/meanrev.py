@@ -7,6 +7,7 @@ research/screen.py (first half, then second half). Rules below were fixed before
   target   "mean": the middle band at the signal. "1R": one times the risk.
   regime   "range": only when the day's efficiency ratio (net move / total bar-to-bar movement) is under 0.25.
 """
+import os
 import datetime as dtm, itertools, json, sys
 from datetime import time as T
 import numpy as np, pandas as pd
@@ -102,4 +103,4 @@ if __name__ == "__main__":
               + " | ".join(f"{h} n={res[h]['trades']:4d} win={res[h]['win']} net={res[h]['net']:8d} pf={res[h]['pf']} (no costs {res[h + '_gross']['pf']})"
                            for h in ("h1", "h2")), flush=True)
     S.FEE, S.HALF = costs
-    json.dump(rows, open("~/.tradingagents/research/meanrev_results.json", "w"), indent=1)
+    json.dump(rows, open(os.path.expanduser("~/.tradingagents/research/meanrev_results.json"), "w"), indent=1)

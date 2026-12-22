@@ -9,11 +9,12 @@ max Rs 2,00,000 per position. One trade per stock per day. No max-open-positions
 with the Nautilus equity result, only the variants against each other.
 """
 from __future__ import annotations
+import os
 import glob, itertools, json, sys
 from datetime import time as T
 import numpy as np, pandas as pd
 
-CAND = "~/.tradingagents/cache/candles/NSE_EQ_*_1m.csv"
+CAND = os.path.expanduser("~/.tradingagents/cache/candles/NSE_EQ_*_1m.csv")
 FEE, HALF = 0.00027, 0.00015
 RISK, MAXN = 1000.0, 200000.0
 
@@ -133,4 +134,4 @@ if __name__ == "__main__":
         h2 = backtest(data, kind, p, rr, trail, mid + dtm.timedelta(days=1), end)
         rows.append({"kind": kind, "params": p, "rr": rr, "trail": trail, "h1": h1, "h2": h2})
         print(f"{kind:9s} {json.dumps(p):55s} rr={rr} trail={trail} | H1 n={h1['trades']:4d} net={h1['net']:8d} pf={h1['pf']} | H2 n={h2['trades']:4d} net={h2['net']:8d} pf={h2['pf']}", flush=True)
-    json.dump(rows, open("~/.tradingagents/research/screen_results.json", "w"), indent=1)
+    json.dump(rows, open(os.path.expanduser("~/.tradingagents/research/screen_results.json"), "w"), indent=1)

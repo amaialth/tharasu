@@ -1,0 +1,27 @@
+name: Idea or feature request
+description: Suggest a change before building it
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the app to do?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: For a trading rule or signal, what evidence is there?
+      description: Backtest period, costs included, and results in separate periods. "None yet" is a fine answer.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to build it?
+      options:
+        - label: Yes, I can open a pull request

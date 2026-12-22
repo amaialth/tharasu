@@ -254,9 +254,9 @@ def risk_rules() -> list[dict[str, Any]]:
         },
         {
             "id": "no_live_orders",
-            "label": "No live broker orders",
-            "limit": "PAPER only — no order method is ever called",
-            "source": "backend/ (no place_order call exists)",
+            "label": "No live broker orders from the agents",
+            "limit": "AI analyses and swing trades are paper only. Only the intraday books can go live, when a person arms them for the day",
+            "source": "backend/execution/ (exec_mode_* settings)",
             "enforced": True,
         },
     ]

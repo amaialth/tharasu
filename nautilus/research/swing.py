@@ -7,6 +7,7 @@ Rules were fixed before the first run; every rule is listed, with random-day ent
   size     Rs 1000 risk / stop distance, at most Rs 2,00,000; one open trade per stock per rule
 Universe is TODAY's Nifty 100, so stocks that fell out are missing (survivorship flatters every row, the baseline too).
 """
+import os
 import datetime as dtm, json, sys
 import numpy as np, pandas as pd, yfinance as yf
 sys.path.insert(0, "..")
@@ -160,4 +161,4 @@ if __name__ == "__main__":
         rows.append({"rule": name, "h1": h1, "h2": h2, "avg_r_by_year": years})
         print(f"{name:24s} | " + " | ".join(f"n={s['trades']:5d} win={s['win']} pf={s['pf']} avgR={s['avg_r']} net={s['net']:8d}" for s in (h1, h2))
               + " | yearly avgR " + " ".join(f"{v}" for v in years.values()), flush=True)
-    json.dump(rows, open("~/.tradingagents/research/swing_results.json", "w"), indent=1)
+    json.dump(rows, open(os.path.expanduser("~/.tradingagents/research/swing_results.json"), "w"), indent=1)

@@ -5,16 +5,16 @@
   <key>Label</key><string>com.tradingagent.reactor</string>
   <key>ProgramArguments</key>
   <array>
-    <string>~/Projects/indian-trading-agent/nautilus/.venv-naut/bin/python</string>
+    <string>__REPO__/nautilus/.venv-naut/bin/python</string>
     <string>-m</string>
     <string>india_nt.run_live</string>
   </array>
-  <key>WorkingDirectory</key><string>~/Projects/indian-trading-agent/nautilus</string>
+  <key>WorkingDirectory</key><string>__REPO__/nautilus</string>
   <!-- Paper only: no execution client. Default mode is "alert" (record events, send Telegram, close nothing). -->
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardOutPath</key><string>~/.tradingagents/logs/reactor.log</string>
-  <key>StandardErrorPath</key><string>~/.tradingagents/logs/reactor.log</string>
+  <key>StandardOutPath</key><string>__HOME__/.tradingagents/logs/reactor.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.tradingagents/logs/reactor.log</string>
 </dict>
 </plist>

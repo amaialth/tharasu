@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "indian-trading-agent"
 version = "0.1.0"
-description = "Indian Market Trading Agent: AI-powered short-term trading decisions for NSE/BSE"
+description = "Tharasu: AI analysis, paper trading and research tools for NSE and BSE"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11.5"
 dependencies = [
     "langchain-core>=1.4.6",
@@ -36,7 +38,6 @@ dependencies = [
     "websockets>=16.0",
     "feedparser>=6.0.12",
     "numpy>=2.0",
-    "nsepython>=2.97",
 ]
 
 [project.optional-dependencies]
@@ -46,6 +47,10 @@ dependencies = [
 # CVE-2026-77528). Only kiteconnect's live-feed client uses autobahn, and the
 # app never opens that feed.
 kite = ["kiteconnect>=5.2.2"]
+# FII/DII fund-flow figures from NSE: pip install -e ".[fii]"
+# Optional (and not in requirements.txt) because nsepython is GPL-3.0 and this
+# project is Apache-2.0. Without it the app asks for the figures by hand.
+fii = ["nsepython>=2.97"]
 
 [project.scripts]
 indian-trading-agent = "cli.main:app"

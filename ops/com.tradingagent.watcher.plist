@@ -6,24 +6,24 @@
 	<string>com.tradingagent.watcher</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>~/Projects/indian-trading-agent/venv/bin/python</string>
+		<string>__REPO__/venv/bin/python</string>
 		<string>-m</string>
 		<string>backend.watcher</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>~/Projects/indian-trading-agent</string>
+	<string>__REPO__</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>PATH</key>
-		<string>~/.hermes/hermes-agent/.hermes/bin:~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>StartInterval</key>
 	<integer>300</integer>
 	<key>StandardOutPath</key>
-	<string>~/.tradingagents/logs/watcher.log</string>
+	<string>__HOME__/.tradingagents/logs/watcher.log</string>
 	<key>StandardErrorPath</key>
-	<string>~/.tradingagents/logs/watcher.log</string>
+	<string>__HOME__/.tradingagents/logs/watcher.log</string>
 </dict>
 </plist>

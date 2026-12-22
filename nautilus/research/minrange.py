@@ -1,6 +1,7 @@
 """Does skipping narrow opening ranges help? Same model, split and costs as research/screen.py (first half tune, second half untouched).
 Plain opening-range breakout (close beyond the 09:15-09:30 range, stop at the other side), skipping days whose range is narrower than MINRNG
 of price. Every threshold tried is listed. Fixed exits only: the live adaptive exits are not modelled here."""
+import os
 import datetime as dtm, json, sys
 sys.path.insert(0, ".")
 from research import screen as S
@@ -27,4 +28,4 @@ if __name__ == "__main__":
             h2 = S.backtest(data, "orb_min", p, rr, trail, mid + dtm.timedelta(days=1), end)
             rows.append({"minrng": minrng, "rr": rr, "trail": trail, "h1": h1, "h2": h2})
             print(f"minrng={minrng:.4f} rr={rr} trail={trail} | H1 n={h1['trades']:4d} net={h1['net']:8d} pf={h1['pf']} avg={h1.get('avg')} | H2 n={h2['trades']:4d} net={h2['net']:8d} pf={h2['pf']} avg={h2.get('avg')}", flush=True)
-    json.dump(rows, open("~/.tradingagents/research/minrange_results.json", "w"), indent=1)
+    json.dump(rows, open(os.path.expanduser("~/.tradingagents/research/minrange_results.json"), "w"), indent=1)

@@ -12,6 +12,7 @@ fills as research/screen.py. Rules were fixed before the first run; every config
   pdbreak  5-minute. First close beyond yesterday's high / low, entered at the next minute (no trigger). Stop 1 x ATR(14). Target 2R.
   vol      signal candle volume at least 1.0 x the average of the 12 before it.
 """
+import os
 import datetime as dtm, itertools, json, sys
 from datetime import time as T
 import numpy as np, pandas as pd
@@ -153,4 +154,4 @@ if __name__ == "__main__":
             f"{h} n={res[h]['trades']:4d} win={res[h]['win']} net={res[h]['net']:8d} pf={res[h]['pf']} (no costs {res[h + '_gross']['pf']})"
             for h in ("h1", "h2")), flush=True)
     S.FEE, S.HALF = costs
-    json.dump(rows_out, open("~/.tradingagents/research/priceaction_results.json", "w"), indent=1)
+    json.dump(rows_out, open(os.path.expanduser("~/.tradingagents/research/priceaction_results.json"), "w"), indent=1)
