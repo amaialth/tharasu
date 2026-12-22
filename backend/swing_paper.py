@@ -24,6 +24,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from backend import swing_backtest as sb
+from backend.circuits import locked_day
 
 TABLE = "swing_paper_trades"
 RULES = ("pullback", "breakout")
@@ -69,6 +70,8 @@ def step(day: str, cfg: sb.Config, p: Prepared, open_: list[sb.Trade], pending: 
         _d, o, h, l, c, _v = p.data[t.symbol][i]
         t.held += 1
         px = reason = None
+        if cfg.circuits and i and locked_day(h, l, p.data[t.symbol][i - 1][4]) == -1:
+            continue                                     # nobody was buying: tomorrow's bar decides again
         if o <= t.stop:
             px, reason = o, "stop (gap)"
         elif l <= t.stop:
@@ -97,6 +100,8 @@ def step(day: str, cfg: sb.Config, p: Prepared, open_: list[sb.Trade], pending: 
         i = p.idx.get(sym, {}).get(day)
         if i is None or i == 0:
             continue
+        if cfg.circuits and locked_day(p.data[sym][i][2], p.data[sym][i][3], p.data[sym][i - 1][4]) == 1:
+            continue                                     # nobody was selling
         a = p.atr[sym][i - 1]
         o = p.data[sym][i][1]
         if not a or o <= 0:

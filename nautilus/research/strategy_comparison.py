@@ -1,6 +1,8 @@
 """One common backtest of every intraday strategy in the app, on 5 years of 1-minute candles (2022-2026).
 
-Run from nautilus/:  .venv-naut/bin/python -m research.strategy_comparison
+Run from nautilus/:  .venv-naut/bin/python -m research.strategy_comparison                 # skips fills in locked stocks
+                     .venv-naut/bin/python -m research.strategy_comparison --circuits off   # fills anyway, as before 22 Dec 2026
+                     .venv-naut/bin/python -m research.strategy_comparison --compare        # both, on the core and on every cached stock
 
 Why a separate engine: replaying 5 years of ticks through Nautilus for every strategy would take many hours. This engine reuses the
 app's own pure signal code (india_nt/signals.py: orb_gate, gap_plan, CrossTrend, Vwap, vwap_plan) so the entry rules are the live
@@ -14,6 +16,8 @@ Common rules (fixed before the run, nothing tuned):
   * A plan whose stop is more than 3% from the entry is refused (as live).
   * Costs: the app's own fee rates per side (futures 0.0125%, equity 0.027%) plus a flat spread (Nifty 1 pt, BankNifty 2 pt, equity 0.03%).
   * Index = spot index as a proxy for the futures, current lot sizes (Nifty 65, BankNifty 30). Equity = Rs 1,00,000 notional per trade.
+  * Circuits: no entry while the next candle is locked against it (nobody selling to a buyer, or buying from a short), and an exit
+    waits for the first candle that isn't locked and takes its open, the next day if need be. backend/circuits.py finds the locks.
   * Equity trades of the 10 CORE stocks are pooled; the live cap of 3 open positions is NOT applied, so counts are higher than live.
 """
 from __future__ import annotations
@@ -32,6 +36,7 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "nautilus"))
+from backend.circuits import MIN_RUN, locked_minutes   # noqa: E402
 from india_nt import signals as sg                     # noqa: E402
 
 CACHE = Path("~/.tradingagents/cache/candles_long").expanduser()
@@ -48,21 +53,46 @@ STRATEGIES = ["ORB 15-min", "ORB + trend filter", "ORB + narrow filter", "ORB + 
 
 
 # ------------------------------------------------------------------ data
-def load_days(csv: Path) -> list[dict]:
+def load_days(csv: Path, min_run: int | None = MIN_RUN) -> list[dict]:
+    """Sessions, oldest first. "lock" is None when min_run is None (fill in locked stocks too)."""
     d = pd.read_csv(csv, header=None, usecols=range(6), names=["ts", "o", "h", "l", "c", "v"])
     ts = pd.to_datetime(d.ts.str[:19])
     d["day"], d["m"] = ts.dt.date, ts.dt.hour * 60 + ts.dt.minute
-    out = []
+    out, prev_close = [], None
     for day, g in d.groupby("day"):
         g = g[(g.m >= OR_START) & (g.m <= M(15, 29))]
         if len(g) < 300:                                       # half sessions / bad days
             continue
-        out.append({"date": day, "m": g.m.values, "o": g.o.values, "h": g.h.values, "l": g.l.values, "c": g.c.values, "v": g.v.values})
+        lock = None
+        if min_run is not None and prev_close is not None:
+            lock = locked_minutes(g.h.values.tolist(), g.l.values.tolist(), prev_close, min_run)
+            lock = lock if any(lock) else None
+        prev_close = float(g.c.values[-1])
+        out.append({"lock": lock, "date": day, "m": g.m.values, "o": g.o.values, "h": g.h.values, "l": g.l.values, "c": g.c.values, "v": g.v.values})
     return out
 
 
 # ------------------------------------------------------------------ trade simulation
-def simulate(day: dict, i: int, plan: sg.Plan, default_rr: float) -> tuple[int, float, str] | None:
+def can_enter(day: dict, i: int, side: int) -> bool:
+    """An order sent at the close of candle i fills in the next one: is anyone on the other side there?"""
+    lock = day.get("lock")
+    return lock is None or lock[min(i + 1, len(lock) - 1)] != side
+
+
+def get_out(day: dict, j: int, price: float, reason: str, side: int, later: list[dict]) -> tuple[int, float, str]:
+    """The exit due in candle j, or the first open after it when the stock was locked against us."""
+    lock = day.get("lock")
+    if lock is None or lock[j] != -side:
+        return j, price, reason
+    for n, d in enumerate([day, *later]):
+        lk = d.get("lock")
+        for k in range(j + 1 if n == 0 else 0, len(d["m"])):
+            if lk is None or lk[k] != -side:
+                return (k if n == 0 else len(day["m"]) - 1), d["o"][k], f"{reason} (locked)"
+    return j, price, reason                                    # still locked when the data ends
+
+
+def simulate(day: dict, i: int, plan: sg.Plan, default_rr: float, later: list[dict] | None = None) -> tuple[int, float, str] | None:
     entry, stop = plan.ref, plan.stop
     side = 1 if plan.side == "BUY" else -1
     risk = abs(entry - stop)
@@ -72,21 +102,24 @@ def simulate(day: dict, i: int, plan: sg.Plan, default_rr: float) -> tuple[int, 
     target = entry + side * rr * risk
     if plan.target is not None and side * (plan.target - entry) >= risk:
         target = plan.target
+    if not can_enter(day, i, side):
+        return None
+    out = lambda j, price, why: get_out(day, j, price, why, side, later or [])     # noqa: E731
     h, l, c, m = day["h"], day["l"], day["c"], day["m"]
     for j in range(i + 1, len(m)):
         if side > 0:
             if l[j] <= stop:
-                return j, stop, "stop"
+                return out(j, stop, "stop")
             if h[j] >= target:
                 return j, target, "target"
         else:
             if h[j] >= stop:
-                return j, stop, "stop"
+                return out(j, stop, "stop")
             if l[j] <= target:
                 return j, target, "target"
         if m[j] >= SQUARE:
-            return j, c[j], "time"
-    return len(m) - 1, c[-1], "time"
+            return out(j, c[j], "time")
+    return out(len(m) - 1, c[-1], "time")
 
 
 # ------------------------------------------------------------------ entry rules (pure signals reused from the app)
@@ -211,8 +244,8 @@ def vwap_pullback(day):
 
 # ------------------------------------------------------------------ one instrument
 def run_instrument(args):
-    name, kind, csv, qty_rule, spread = args
-    days = load_days(csv)
+    name, kind, csv, qty_rule, spread, min_run, only = args
+    days = load_days(csv, min_run)
     daily: list[tuple] = []
     trades = []
     for n, day in enumerate(days):
@@ -234,12 +267,14 @@ def run_instrument(args):
             "VWAP pullback": lambda: vwap_pullback(day),
         }
         for strat, fn in sigs.items():
+            if only and strat not in only:
+                continue
             try:
                 hit = fn()
                 if hit is None:
                     continue
                 i, plan = hit
-                res = simulate(day, i, plan, 1.5)
+                res = simulate(day, i, plan, 1.5, days[n + 1:n + 11])
                 if res is None:
                     continue
                 j, px_out, reason = res
@@ -256,12 +291,42 @@ def run_instrument(args):
     return trades
 
 
-def jobs():
-    out = [(n, "idx", CACHE / f, lot, sp) for n, (f, lot, sp) in INDEX.items()]
+def jobs(min_run: int | None = MIN_RUN, only: tuple = ()):
+    out = [(n, "idx", CACHE / f, lot, sp, min_run, only) for n, (f, lot, sp) in INDEX.items()]
     from india_nt.instruments import load_equities
     for sym, (_eq, key) in load_equities(list(CORE)).items():
-        out.append((sym, "eq", CACHE / (key.replace("|", "_").replace(" ", "_") + "_1m.csv"), 0, 0.0))
+        out.append((sym, "eq", CACHE / (key.replace("|", "_").replace(" ", "_") + "_1m.csv"), 0, 0.0, min_run, only))
     return out
+
+
+def every_stock(min_run: int | None, only: tuple):
+    return [(f.stem, "eq", f, 0, 0.0, min_run, only) for f in sorted(CACHE.glob("NSE_EQ_*_1m.csv"))]
+
+
+COLUMNS = ["inst", "strategy", "date", "exit_m", "side", "reason", "gross", "net", "r"]
+BREAKOUTS = ("ORB 15-min", "ORB 30-min", "PDH/PDL breakout", "Gap follow")
+
+
+def run(jobs_: list) -> pd.DataFrame:
+    with Pool(6) as pool:
+        rows = [t for part in pool.map(run_instrument, jobs_) for t in part]
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
+def compare() -> None:
+    """How much filling in locked stocks flattered the results. 1 flat minute is the strictest reading, 3 the normal one."""
+    result = {}
+    for label, make in (("10 core stocks", lambda k: [j for j in jobs(k) if j[1] == "eq"]), ("every cached stock", lambda k: every_stock(k, BREAKOUTS))):
+        for name, k in (("fills anyway", None), ("3 flat minutes", 3), ("1 flat minute", 1)):
+            df = run(make(k))
+            errs = int((df.side == "ERR").sum())
+            for s in STRATEGIES:
+                x = df[(df.strategy == s) & (df.side != "ERR")]
+                if len(x):
+                    result.setdefault(label, {}).setdefault(s, {})[name] = {**metrics(x), "late_exits": int(x.reason.str.contains("locked").sum()), "errors": errs}
+        for s, v in result[label].items():
+            print(f"{label:20s} {s:26s} " + " | ".join(f"{n}: n={m['n']} PF={m['pf']} R={m['exp_r']:+.4f} net={m['net']:+,} late={m['late_exits']} err={m['errors']}" for n, m in v.items()))
+    json.dump(result, open(OUT / "strategy_comparison_circuits.json", "w"), indent=1)
 
 
 # ------------------------------------------------------------------ reporting
@@ -279,9 +344,9 @@ def metrics(df: pd.DataFrame) -> dict:
 
 
 def main():
-    with Pool(6) as pool:
-        rows = [t for part in pool.map(run_instrument, jobs()) for t in part]
-    df = pd.DataFrame(rows, columns=["inst", "strategy", "date", "exit_m", "side", "reason", "gross", "net", "r"])
+    if "--compare" in sys.argv:
+        return compare()
+    df = run(jobs(None if sys.argv[1:] == ["--circuits", "off"] else MIN_RUN))
     errs = df[df.side == "ERR"]
     df = df[df.side != "ERR"]
     df["year"] = df.date.str[:4]
