@@ -8,7 +8,7 @@ Supports:
 
 import yfinance as yf
 import feedparser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from backend.db import get_setting, set_setting
 import json
@@ -165,6 +165,14 @@ def _safe_link(url) -> str:
     return url if scheme in ("http", "https") else ""
 
 
+def _epoch_to_iso(seconds) -> str:
+    """Yahoo's search results date an article in epoch seconds instead of pubDate."""
+    try:
+        return datetime.fromtimestamp(int(seconds), timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
 def get_news_sources_config() -> dict:
     """Get current news sources configuration (merge DB overrides with defaults)."""
     # RSS feeds
@@ -254,7 +262,7 @@ def _fetch_yf_news_for_query(query: str, max_items: int = 5) -> list[dict]:
                 provider = content.get("provider", {}).get("displayName", "") or article.get("publisher", "Unknown")
                 url_obj = content.get("canonicalUrl") or content.get("clickThroughUrl") or {}
                 url = url_obj.get("url", "") or article.get("link", "")
-                pub_date = content.get("pubDate", "")
+                pub_date = content.get("pubDate", "") or _epoch_to_iso(article.get("providerPublishTime"))
                 if pub_date:
                     try:
                         dt = datetime.fromisoformat(pub_date.replace("Z", "+00:00"))
@@ -329,7 +337,7 @@ def fetch_ticker_news(ticker: str, max_items: int = 15) -> list[dict]:
             provider = content.get("provider", {}).get("displayName", "") or article.get("publisher", "Unknown")
             url_obj = content.get("canonicalUrl") or content.get("clickThroughUrl") or {}
             url = url_obj.get("url", "") or article.get("link", "")
-            pub_date = content.get("pubDate", "")
+            pub_date = content.get("pubDate", "") or _epoch_to_iso(article.get("providerPublishTime"))
             if pub_date:
                 try:
                     dt = datetime.fromisoformat(pub_date.replace("Z", "+00:00"))

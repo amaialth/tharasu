@@ -308,6 +308,8 @@ Plus custom yfinance search queries (default: "Nifty Sensex", "RBI monetary poli
 
 All configurable: enable/disable, add custom RSS URLs, edit queries.
 
+Each article carries an `impact` (`backend/news_impact.py`): high, medium or low, with a reason, from fixed rules on the headline. News over 3 days old is low, and undated news can't be high. It is shown as a badge and filter on the News page only: **nothing in the recommender, the watcher or the paper-trade rules reads it**, and it has not been measured against price moves.
+
 ## Recommendation Engine Scoring
 
 The unified engine (`recommender.py`) uses weighted scoring:
